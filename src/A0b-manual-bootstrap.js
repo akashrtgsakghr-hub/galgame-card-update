@@ -69,7 +69,7 @@
     (Array.isArray(arr) ? arr : []).forEach(function (it) {
       const nm = String(it && (it.名字 || it.name) || '').trim();
       if (!nm) return;
-      map[nm] = { E: Math.max(-100, Math.min(100, Math.round(Number(it.好感度) || 0))), B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))), why: String(it.推断理由 || '') };
+      map[nm] = { E: Math.round(Number(it.好感度) || 0), B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))), why: String(it.推断理由 || '') };
     });
     return map;
   }

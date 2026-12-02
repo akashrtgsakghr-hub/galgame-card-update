@@ -431,7 +431,7 @@
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
       pocketFold('adv-roll', '重摇 / 查上限', '觉得这轮加少了，或者想知道上限清没清',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
-        '<button class="mp-btn" id="moon-phase-countdown"><span>检查每周上限</span><small>算一下这周的加分额度该清零了没</small></button></div>', true) +
+        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="characters" style="display:' + (activeMenuKey === 'characters' ? 'block' : 'none') + '"><div class="mp-sub-label">角色与存档</div>' +
       pocketFold('chr-files', '人物档案', '认错人、说话不像、想手改数值',
@@ -935,7 +935,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
     info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
     info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell + '（挑战难度不按周额度走，一条 0.01~0.05）');
+    info('好感度没有周额度也没有总上限：按每条回复结算，涨多少看这一轮发生了什么。阶段（0–100 六档）才有档次，数值本身可以一直往上走。');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -1010,7 +1010,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
 
     lines.push('<div class="mp-log-subhead">【测试3】公式仿真 (Amore 5210 + L+1.2)</div>');
     try {
-      const mockAmore = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false, 好感度周上限已用: 0 } };
+      const mockAmore = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false } };
       const mockLastRoll = { 事件类型: '日常', 方向: '正向', 主维度: 'E', 基础值: 1.2 };
       const result = computeCharDelta(mockAmore, mockLastRoll, 'normal');
       if (result) lines.push('✔ 公式计算成功 · E从 ' + result.oldValue + ' 变为 ' + result.newValue + '（Δ=' + result.delta + '）');
@@ -1019,32 +1019,30 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
 
     lines.push('<div class="mp-log-subhead">【测试4】公式仿真 (Amore 5210 + H+8.0)</div>');
     try {
-      const mockAmore2 = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false, 好感度周上限已用: 0 } };
+      const mockAmore2 = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false } };
       const mockLastRoll2 = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
       const result2 = computeCharDelta(mockAmore2, mockLastRoll2, 'normal');
       if (result2 && result2.delta !== 0) lines.push('✔ 重大事件计算成功 · Δ=' + result2.delta + '（应被单次上限压缩）');
       else lines.push('✖ 重大事件计算失败');
     } catch (e) { lines.push('✖ 公式仿真异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4A】负向好感必须扣分，且不占正向周额度</div>');
+    lines.push('<div class="mp-log-subhead">【测试4A】负向好感必须扣分（不设下限）</div>');
     try {
-      const mockNegative = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: { 好感度周上限已用: 1.0 } };
+      const mockNegative = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: {} };
       const negativeRoll = { 事件类型: '日常', 方向: '负向', 主维度: 'E', 基础值: 2.0 };
       const negativeResult = computeCharDelta(mockNegative, negativeRoll, 'hell');
-      const quotaUnchanged = Number(mockNegative._quota.好感度周上限已用) === 1.0;
-      if (negativeResult && negativeResult.delta < 0 && quotaUnchanged) lines.push('✔ 负向标签确实扣减 E，且没有消耗正向周额度');
-      else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta) + '，周额度未变=' + quotaUnchanged);
+      if (negativeResult && negativeResult.delta < 0) lines.push('✔ 负向标签确实扣减 E · Δ=' + negativeResult.delta);
+      else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta));
     } catch (e) { lines.push('✖ 负向结算测试异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4B】周上限必须压住超额正向加分</div>');
+    lines.push('<div class="mp-log-subhead">【测试4B】好感度没有天花板：过了 100 还能继续涨</div>');
     try {
-      const mockQuota = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: { 好感度周上限已用: 2.5 } };
-      const positiveRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
-      const quotaResult = computeCharDelta(mockQuota, positiveRoll, 'hell');
-      const withinCap = quotaResult && quotaResult.delta === 0.5 && Number(mockQuota._quota.好感度周上限已用) === 3.0;
-      if (withinCap) lines.push('✔ 地狱难度周额度剩余 0.5 时，实际只入账 0.5');
-      else lines.push('✖ 周上限异常：实际 Δ=' + (quotaResult && quotaResult.delta) + '，已用=' + (mockQuota._quota && mockQuota._quota.好感度周上限已用));
-    } catch (e) { lines.push('✖ 周上限测试异常：' + (e.message || e)); }
+      const mockOver = { 好感度: 100, 肉体值: 0, 阶段值: 5, 嫉妒值: 0, _quota: {} };
+      const overRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
+      const overResult = computeCharDelta(mockOver, overRoll, 'normal');
+      if (overResult && overResult.newValue > 100) lines.push('✔ 100 分再涨没有被截断 · ' + overResult.oldValue + ' → ' + overResult.newValue);
+      else lines.push('✖ 上限仍然存在：newValue=' + (overResult && overResult.newValue));
+    } catch (e) { lines.push('✖ 突破上限测试异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试5】阶段门仿真</div>');
     try {
@@ -1535,7 +1533,6 @@ const stateKey = getChatStateKey();
             if (snap.肉体值 !== undefined) clone.肉体值 = snap.肉体值;
             if (snap.阶段值 !== undefined) clone.阶段值 = snap.阶段值;
             if (snap.嫉妒值 !== undefined) clone.嫉妒值 = snap.嫉妒值;
-            if (clone._quota && snap.好感度周上限已用 !== undefined) clone._quota.好感度周上限已用 = snap.好感度周上限已用;
           }
           const result = computeCharDelta(clone, lastRoll, mode);
           if (!result) { infoEl.innerHTML = '<span style="color:#f87171">✖ 计算失败，请检查 _lastRoll 字段。</span>'; return; }
@@ -1544,7 +1541,6 @@ const stateKey = getChatStateKey();
             fieldName: result.fieldName,
             dimension: result.dimension,
             newValue: result.newValue,
-            newWeeklyUsed: clone._quota ? clone._quota.好感度周上限已用 : undefined,
             lastRoll: lastRoll
           };
           infoEl.innerHTML = '角色：<b style="color:#7dd3fc">' + escapeFeatureHtml(name) + '</b><br><b style="color:#6ee7b7">重Roll结果：</b>（来源：' + source + '）<br>' +

@@ -35,8 +35,16 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.1';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.1 换新界面：五个模块，一屏看全，桌面也变宽了】\n" +
+  const MOON_FORMULA_VERSION = '5.21.2';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.2 好感度重定口径：一条回复只加 0.1~0.5，且没有天花板】\n" +
+    "- **单条量级砍到十分之一**：以前一条回复能加 6~12 分，十轮就封顶，像在刷表格。现在按判定结果给 0.1 / 0.2 / 0.35 / 0.5，聊一场戏就是一点点往前挪。\n" +
+    "- **数值不再封顶**：100 只是阶段标尺的终点，过了 100 还能继续涨（阶段停在灵魂伴侣）。负数侧同理，掉破 -100 仍在「死敌」。\n" +
+    "- **周额度整体废除**：以前每周有 10/7/5/3 的加分上限，聊到额度就静默不动，玩家只能猜是不是脚本坏了。现在只受「3 加 3 冷」约束，冷却由脚本强制。\n" +
+    "- **旧标签彻底退役**：[Sylveina|L|+|3.5] 和 [转折|角色|+18|理由] 不再结算。它们让 AI 自己报数字，和你定的「值由脚本算」直接冲突；写进正文也会被剥掉，玩家看不到。\n" +
+    "- **重大转折改用判定表达**：记忆恢复、生死关头、关系挑明这类翻页时刻，判「重大 + 极大」就够了，不需要另开标签。\n" +
+    "- 阶段档位不变：陌生人 / 熟人 / 朋友 / 亲友 / 知己 / 灵魂伴侣，负档 疏远 / 嫌隙 / 交恶 / 结仇 / 死敌。\n" +
+    "\n" +
+    "📢【v5.21.1 换新界面：五个模块，一屏看全，桌面也变宽了】\n" +
     "- **一级导航只有五项**：首页 / 关系 / 编年与书 / 回忆娱乐 / 设置诊断。以前是八张平铺的卡，点之前得先想「这事归哪类」。\n" +
     "- **桌面左栏常驻**：左边固定五个模块，中间是内容，翻页不用回顶层；面板也从 460 撑到 880。\n" +
     "- **手机底部五个 tab**：单手拇指够得着；顶上的十字键和 A/B 收掉了，底部不再有两套控制区叠着。\n" +
@@ -177,7 +185,7 @@
       hell: { 日常: 0.5, 关键: 1.0, 重大: 2.0 },
       challenge: { 日常: 0, 关键: 0, 重大: 0 }
     },
-    singleCap: 8.0, weeklyCap: { easy: 10.0, normal: 7.0, hard: 5.0, hell: 3.0, challenge: 1.0 },
+    singleCap: 8.0,
     // 每种事件类型的基础值区间：注入时告诉 AI，结算时由脚本执行，AI 给超范围的值只取边界
     eventBaseRange: { 日常: [0.5, 2.0], 关键: [3.0, 5.0], 重大: [6.0, 10.0], 彩蛋: [6.0, 10.0] },
     dimToField: { E: '好感度', P: '肉体值', R: '阶段值', I: '嫉妒值' },
@@ -218,7 +226,7 @@
       /* ── 挑战难度：单独一套算法 ──────────────────────────────
          不走事件预算，回到「一条回复给一点」。
          数值是他定的 0.01~0.05，配 3 加 3 冷，均摊每条约 0.015。
-         加满 100 要 6600 条以上，按每小时 40 条算约 170 小时 ——
+         到灵魂伴侣线（100）要 6600 条以上，按每小时 40 条算约 170 小时 ——
          这个模式本来就是给「一整个月只玩一张卡」的人准备的，
          所以选项下面必须把时长写出来，不能让玩家选完才发现。
          estReplyPerHour 只用于算预计时长与文案，不参与结算。 */
@@ -232,13 +240,15 @@
        心情只做 ±10% 的方向校正，不单独定价 —— 否则「她笑了笑」就能换分。
        定价的主维度是影响程度：轻微到极大差 10 倍，这才是「写了多少东西」的量纲。 */
     judge: {
-      base: { 轻微: 0.6, 普通: 1.5, 显著: 3.0, 极大: 6.0 },
+      /* v5.21.2 口径：一条回复 0.1~0.5。四档直接就是这个区间，
+         不再靠乘系数把量级放大到 12 —— 那样玩家看到的「聊一句 +6」是没有意义的。 */
+      base: { 轻微: 0.1, 普通: 0.2, 显著: 0.35, 极大: 0.5 },
       typeMul: { 日常: 1.0, 重要: 1.5, 重大: 2.0 },
       /* 心情只动 10%：好 1.1 / 平 1.0 / 差 0.9。
          不设「心情差就扣分」—— 心情是状态，不是评价，扣分必须由方向判定给。 */
       moodMul: { 好: 1.1, 平: 1.0, 差: 0.9 },
       diffMul: { easy: 1.2, normal: 1.0, hard: 0.8, hell: 0.6 },
-      capPerReply: 12,          // 极大 × 重大 = 12，正好顶到这
+      capPerReply: 1.5,         // 极大 0.5 × 重大 2.0 × 简单 1.2 × 心情 1.1 ≈ 1.3，封在 1.5
       /* 冷却：正 3 加 → 3 回复；负 3 扣 → 1 回复（仅 safetyLock 开）。
          两个计数器分开存，互不清零。 */
       posStreak: 3, posCooldown: 3,
@@ -261,8 +271,9 @@
     challenge: {
       name: '挑战', glyph: '🌘', title: '残月', quota: '0.05',
       eta: '约 1111 小时 / 133 天',
-      detail: '有效回复只加 0.01~0.05，加满 100 点预计要 3300~10000 次有效互动。'
-        + '按每次 0.03、每小时 40 条、每天 50 条估算：约 6666 条回复、1111 小时、133 天。'
+      detail: '有效回复只加 0.01~0.05，到灵魂伴侣线（100）预计要 3300~10000 次有效互动。'
+        + '按每次 0.03、每小时 40 条、每天 50 条估算：约 6666 条回复、1111 小时、133 天到灵魂伴侣线（100）。'
+        + '过了 100 还能继续涨 —— 好感度本身没有上限，只是阶段不再变化。'
         + '这是给「一整个月只玩一张卡」的人准备的，图快别选。'
     }
   };
@@ -299,6 +310,12 @@
      全部抹成 0 或 0.5 —— 玩家看到「结算了但一点没动」。
      E 维度单独走这条，其余维度仍用 roundHalf（0.5 的颗粒度够用）。 */
   function roundCent(v) { return Math.round(Number(v) * 100) / 100; }
+  /* 好感度没有上下限（v5.21.2）。面板和注入里原来写死 'X/100'，
+     超过 100 会变成「137/100」这种自相矛盾的东西 —— 统一走这个格式化。 */
+  function formatEShow(v) {
+    const n = roundCent(Number(v) || 0);
+    return n > 100 ? String(n) : n + '/100';
+  }
   function getDimCoeff(v) {
     const n = Number(v) || 0;
     if (n < 30) return 0.5; if (n <= 60) return 1.5; if (n <= 80) return 1.0; return 0.5;
@@ -2132,9 +2149,6 @@ async function _collectAllWorldbooks(includeDisabled) {
         const I = Number(ch.嫉妒值) || 0; const R = Number(ch.阶段值) || 0;
         const stage = getRStageFromE(E);
         const q = ch._quota || {};
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-        const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-        const remain = Math.max(0, roundHalf(cap - used));
         const address = String(ch.对玩家称呼 || '').trim();
         lines.push('· ' + name + '｜好感 E=' + E + '（关系阶段：' + stage.name + ' / R=' + R + '）｜肉体 P=' + P + '｜嫉妒 I=' + I +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
@@ -2199,7 +2213,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         const _cool = [];
         if (_tr && _tr.正冷却 > 0) _cool.push('正向增长冷却中，还剩 ' + _tr.正冷却 + ' 次回复');
         if (_tr && _tr.负冷却 > 0) _cool.push('负向扣分冷却中，还剩 ' + _tr.负冷却 + ' 次回复');
-        lines.push('📊【关系状态】好感 ' + Math.round((Number(ch.好感度) || 0) * 100) / 100 + '/100 · ' + stage.name
+        lines.push('📊【关系状态】好感 ' + formatEShow(ch.好感度) + ' · ' + stage.name
           + (_cool.length ? ' · ' + _cool.join('，') : ''));
         lines.push('   → 阶段不是行为指令：它只说明「现在有多少关系基础」，不规定 Ta 该冷淡还是该亲近。');
         lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
@@ -2236,7 +2250,7 @@ async function _collectAllWorldbooks(includeDisabled) {
           }
           /* 周额度已经不在主线上了（v5.20.0 改成按回复判定，冷却由 judge 管）。
              这里不再播报额度 —— 播报一个不再生效的上限，只会让 AI 以为「这周加不了分」。
-             老标签 [Sylveina] 那条路仍然受周额度约束，但它已经不是主通道。 */
+             老标签 [Sylveina] 已在 v5.21.2 整体废弃，不再结算。 */
         }
         const db = q._debuff || {};
         if (db.冷战期 === true) lines.push('  💣 冷战期标记仍有效：持续时间与解除条件由脚本判定；该标记只提供关系背景，不指定角色必须采取的言行。');
@@ -2246,8 +2260,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         else if (q.表白期排除 === true) lines.push('  🚫 此角色已排除表白期（' + (q.表白期排除理由 || '无理由') + '）。');
       });
       lines.push('');
-      lines.push('标签格式：' + (multiCard ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]') + '，例：' + (multiCard ? '[Sylveina|长谷川茗|M|+|3.5]' : '[Sylveina|M|+|3.5]') + '。');
-      lines.push('基础值区间：L=0.5~2.0，M=3.0~5.0，H=6.0~10.0。');
+      lines.push('⚠️ 不要写 [Sylveina|L|+|3.5] 这类旧标签：它已经停止结算，写进正文只会被脚本剥掉。本轮的数值只走上面那一行 [判定|…]。');
       /* 分维度标签：肉体 / 嫉妒。
          
          以前只教了这一条 [Sylveina|…]，而它的维度默认是 E，
@@ -2270,19 +2283,13 @@ async function _collectAllWorldbooks(includeDisabled) {
       lines.push('  · 嫉妒值 = 醋意。出现第三方、玩家和别人亲近、或角色被晾在一边时写：' + (multiCard ? '[嫉妒|角色名|L/M/H|+|数值]' : '[嫉妒|L/M/H|+|数值]'));
       lines.push('    数值 0.5~5.0，按醋意强度给；玩家主动安抚或明确表态之后，写一条负向让它降下来（例：' + (multiCard ? '[嫉妒|角色名|L|-|1]' : '[嫉妒|L|-|1]') + '）。');
       lines.push('  这两行都是可选的：这一轮确实有欲望、有醋意才写，没有就不写，不要硬凑。');
-      /* 转折标签：把「这一轮算不算大事」的判断权真正交给模型。
-         脚本不再替它拿主意 —— 但要给出写法和量级，否则它会每轮都写一条。 */
-      lines.push('【重大转折 · 这一档的判断权在你手上】');
-      lines.push('  当这一轮发生了真正「翻页」的事——记忆恢复、生死关头、关系挑明、背叛、诀别、');
-      lines.push('  多年的心结被一句话解开——就写一行：');
-      lines.push('    ' + (multiCard ? '[转折|角色名|+18|他想起她跪在雪里]' : '[转折|+18|他想起她跪在雪里]'));
-      lines.push('  数值按情节给：±5 有触动但没跨过线 / ±10 明显偏转 / ±20 整段关系的走向变了 / ±30 是这种级别的上限。');
-      lines.push('  第三段必须是理由（一句话），没理由脚本直接丢掉这一行；这一行不受每周好感额度限制。');
-      lines.push('  写了 [转折] 的这一轮就不要再写 [Sylveina] 了——两个都写只认转折。');
-      lines.push('  但别每轮都用：日常的你来我往、吃饱了、递杯水，那不叫转折，用 [Sylveina|…] 就够。');
-      lines.push('  三个标签都可以交给脚本，正文里不要解释它们，也不要写它们算出了多少分。');
-      lines.push('【重要：正则美化触发格式】正文剧情结束后，最后单独输出一个 Sylveina 数值标签（如果这一轮还写了 [肉体] / [嫉妒] / [转折]，放在它前面），下一行只输出小写字母 s。示例：');
-      lines.push('[Sylveina|L|+|1.2]');
+      /* 转折不再是独立标签：它和「重大 + 极大」是同一件事。
+         多留一条通道，模型就会二选一写错，而那条通道给的还是 AI 自定的 ±30。 */
+      lines.push('【重大转折怎么表达】记忆恢复、生死关头、关系挑明、背叛、诀别——这种翻页的时刻，');
+      lines.push('  用判定标签的「重大 + 极大」表达就够（类型写重大、程度写极大），不需要另写标签。');
+      lines.push('  日常的你来我往、吃饱了、递杯水，判「日常 + 普通」即可，别每轮都往重大上靠。');
+      lines.push('【重要：正则美化触发格式】正文剧情结束后，最后单独输出判定标签（如果这一轮还写了 [肉体] / [嫉妒]，放在它前面），下一行只输出小写字母 s。示例：');
+      lines.push(multiCard ? '[判定|角色名|日常|平|正|普通|她把伞递过来，他接了才反应过来]' : '[判定|日常|平|正|普通|她把伞递过来，他接了才反应过来]');
       lines.push('s');
       lines.push('【后台变量块 · 每一轮都必须重写一遍】不是建档写一次就完事；这一轮漏写，脚本就收不到这一轮的情绪与心声，状态卡会停在上一轮。放在 s 之后、正文之外，脚本会自动收走，玩家看不到：');
       lines.push('世界.时间=<本轮结束时的世界时间，格式必须是 YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
@@ -2350,7 +2357,7 @@ async function _collectAllWorldbooks(includeDisabled) {
          但和历史遗留的「只输出一个 Sylveina 标签」放在同一屏，模型很容易记住后者、忘掉前者。
          这里只给最少的信息（有就写、没有别写），不重复讲触发条件——讲长了这一段就没人读了。 */
       lines.push('有欲望补 [肉体|角色名|L|+|3]，有醋意补 [嫉妒|角色名|L|+|2]，都没有就不写。');
-      lines.push('真翻页就用 [转折|角色名|数值|理由]，不写 Sylveina。');
+      lines.push('真翻页就把判定写成「重大 + 极大」，别另开标签。');
       _voiceTailNote = lines.join('\n');
       callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
     } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
@@ -2450,11 +2457,6 @@ async function _collectAllWorldbooks(includeDisabled) {
         const stage = getRStageFromE(E);
         const address = String(ch.对玩家称呼 || '').trim();
         const q = ch._quota || {};
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-        /* 和注入里那份口径一致：超额记录（老存档 / 手改过）不能再往上飘，
-           否则这里会出现「12.0/7.0（剩余 0.0）」这种自相矛盾的读数。 */
-        const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-        const remain = Math.max(0, roundHalf(cap - used));
         /* 关系事实：只陈述状态，不给行为指导（任务书第八节）。 */
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
         const _eShow = Math.round((Number(E) || 0) * 100) / 100;
@@ -2464,7 +2466,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」：好感=' + _eShow + '/100；关系阶段=' + stage.name + '；'
+        lines.push('角色「' + name + '」：好感=' + formatEShow(_eShow) + '；关系阶段=' + stage.name + '；'
           + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
@@ -2476,7 +2478,7 @@ async function _collectAllWorldbooks(includeDisabled) {
   function injectCardModeNotice() {
     const mode = getCardMode();
     if (mode === 'multi') {
-      const content = ['【卡组模式：多人卡】', '标签必须带角色名，格式：[Sylveina|角色名|L/M/H|+/-|基础值]，例：[Sylveina|长谷川茗|L|+|1.5]。', '标签里的角色名必须使用本轮剧情中实际互动的角色正名，不要用昵称或称呼。', '若本轮与多个角色有互动，为每一个角色分别输出各自的 Sylveina 标签。', '没有写角色名的标签只会结算给「主要攻略对象」一个人，其他角色不会加分。'].join('\n');
+      const content = ['【卡组模式：多人卡】', '判定标签必须带角色名，格式：[判定|角色名|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据]，例：[判定|长谷川茗|日常|平|正|普通|她把伞递过来，他接了]。', '标签里的角色名必须使用本轮剧情中实际互动的角色正名，不要用昵称或称呼。', '若本轮与多个角色有互动，为每一个角色分别输出各自的判定标签。', '没有写角色名的标签只会结算给「主要攻略对象」一个人，其他角色不会加分。'].join('\n');
       callSetPrompt(PROMPT_KEY + '_cardmode', content, 0, 1, false);
     } else {
       const content = ['【卡组模式：单人卡】', '本轮数值标签统一使用角色卡主名（即当前对话的角色名）。', '不要用剧情里的昵称、称呼、化名或别名作为 <名>。', '若剧情里出现其他配角，可以在正文中描写，但数值标签只针对角色卡主名这一条。'].join('\n');
@@ -2585,18 +2587,10 @@ async function _collectAllWorldbooks(includeDisabled) {
     if (dim !== 'P' && Math.abs(delta) > MOON_FORMULA_PARAMS.singleCap) delta = Math.sign(delta) * MOON_FORMULA_PARAMS.singleCap;
     /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平 */
     delta = (dim === 'E') ? roundCent(delta) : roundHalf(delta);
-    let weeklyBlocked = false;
-    if (dim === 'E' && delta > 0) {
-      if (!charData._quota) charData._quota = {};
-      const q = charData._quota;
-      const used = Number(q.好感度周上限已用) || 0;
-      const cap = MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal;
-      const remain = roundHalf(cap - used);
-      if (remain <= 0) { delta = 0; weeklyBlocked = true; }
-      else if (delta > remain) { delta = roundHalf(remain); weeklyBlocked = true; }
-      // 关键：被压缩后的实际增量也要记账，否则同一周内会反复领到「剩余额度」，把上限撑破
-      if (delta > 0) q.好感度周上限已用 = roundHalf(used + delta);
-    }
+    /* v5.21.2：好感度不再有周额度（用户要求取消）。
+       以前这里按 mode 卡每周上限，涨到额度就静默变 0；
+       跟「按回复条数累积」的定位冲突 —— 聊得再多，一周也就那几分。 */
+    const weeklyBlocked = false;
     if (dim === 'R') delta = 0;
     let newValue = (dim === 'E') ? roundCent(oldValue + delta) : roundHalf(oldValue + delta);
     /* 下限一律 0（负数没意义）；上限只有嫉妒有。
@@ -3414,7 +3408,8 @@ function judgeRollback(ch) {
   const j = judgeState(ch);
   const s = j.快照;
   if (!s) return false;
-  ch.好感度 = Math.max(-100, Math.min(100, Number(s.E) || 0));
+  /* 好感度不设上下限（v5.21.2）：回滚只把数值退回去，不截断。 */
+  ch.好感度 = roundCent(Number(s.E) || 0);
   j.正连加 = Number(s.正连加) || 0;
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
@@ -3521,8 +3516,8 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     if (typeof getSafetyLock !== 'function' || getSafetyLock()) j.负连扣 = 0;
   }
 
+  /* 不截断：好感度没有天花板，85 分以上一律是灵魂伴侣，数字还能继续走。 */
   let after = roundCent(before + delta);
-  after = Math.max(-100, Math.min(100, after));
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 
@@ -3533,6 +3528,9 @@ function applyJudge(ch, tag, evTag, mode, opts) {
   const stage = getRStageFromE(after);
   return {
     ok: true, dup: false, dir: dir, degree: tag ? tag.degree : '无',
+    /* type 给下游用：阶段门要按「这一轮是不是重大」决定要不要掷骰，
+       50-calc 要拿它写 _lastRoll（老标签废弃后，这是唯一来源）。 */
+    type: tag ? tag.type : '日常',
     delta: real, before: before, after: after,
     stage: stage, cooldown: cooldown, blocked: blocked,
     event: { 名: ev.名, 类型: ev.类型, 已用: ev.已用, 总回合: ev.总回合, 已完成: !!ev.已完成 },
@@ -3677,14 +3675,14 @@ function judgeTrackLine(ch) {
       const ACHV_COOLDOWN_TURNS = 60;
       const turnNo = Math.max(0, Math.floor(Number(world && world._回合) || 0));
 
-      const parsedTags = extractAllSylveinaTags(latestAiText);
+      /* v5.21.2：老标签 [Sylveina|L|+|3.5] 废弃，逐轮结算只剩判定标签一条通道。
+         这里不再解析它的数值；正则仍在 60-listeners 里负责把正文中的残留标签剥掉，
+         否则老存档里 AI 惯性写出来的标签会直接显示给玩家。 */
+      const parsedTags = [];
       /* 分维度标签单独收一份。以前四维里只有 E 会动，根因就在这里：
          注入只教 AI 写 [Sylveina|…]，解析器又把维度默认成 'E'，
          于是 P / I 永远等不到属于自己的那条标签，状态卡上两个数从建档起就没变过。 */
       const parsedDimTags = (typeof extractAllDimTags === 'function') ? extractAllDimTags(latestAiText) : [];
-      /* 转折标签单独收一份。它和分维度标签是两件事：维度标签说「哪一维动了」，
-         转折标签说「这一轮是剧情节点，数值由 AI 按情节定」。 */
-      const parsedTurnTags = (typeof extractAllTurnTags === 'function') ? extractAllTurnTags(latestAiText) : [];
       /* 事件标签单独收一份。它决定「这一场值多少钱」：
          AI 声明类型 / 回合数 / 心情，脚本按预算摊到每一回合（见 47-eventscore.js）。 */
       const parsedEventTags = (typeof extractAllEventTags === 'function') ? extractAllEventTags(latestAiText) : [];
@@ -3733,40 +3731,8 @@ function judgeTrackLine(ch) {
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
         } catch (e) {}
 
-        /* 转折标签优先：AI 明确判定「这一轮是重大转折」时，数值直接用它给的，
-           不走事件导演的档位、不占好感周额度、也不参与成就判定。
-           和普通标签互斥 —— 同一角色同一轮两个都写，只认转折
-           （能写出带理由的转折，说明它真的判断过；那条普通标签多半是惯性凑的）。 */
-        let turnApplied = null;
-        if (typeof pickTurnTagForCharacter === 'function') {
-          const turnTag = pickTurnTagForCharacter(parsedTurnTags, name, activeCharNames.length, primaryTarget);
-          const turnFloor = latestAi ? Number(latestAi.idx) : -1;
-          const lastTurnFloor = Number(ch._quota._lastTurnFloor);
-          /* 冷却：同一个角色 3 层内只吃一次转折。
-             不加这道闸，模型会把它当常规加分手短——每轮都写一条「他明白了」，
-             E 三天就满。转折之所以叫转折，是因为它不是每轮都有。 */
-          const turnCd = (typeof TURN_TAG_COOLDOWN === 'number') ? TURN_TAG_COOLDOWN : 3;
-          const turnTooSoon = isFinite(lastTurnFloor) && turnFloor >= 0
-            && (turnFloor - lastTurnFloor) < turnCd;
-          if (turnTag && !turnTooSoon && ch._quota._turnSig !== turnSignature) {
-            ch._quota._turnSig = turnSignature;
-            const rawV = Number(turnTag.value) || 0;
-            const capMax = (typeof TURN_TAG_MAX === 'number') ? TURN_TAG_MAX : 30;
-            const capped = Math.max(-capMax, Math.min(capMax, rawV));
-            const beforeE = Number(ch.好感度) || 0;
-            const afterE = Math.max(-100, Math.min(100, roundCent(beforeE + capped)));
-            if (afterE !== beforeE) {
-              ch.好感度 = afterE;
-              const turnDelta = roundCent(afterE - beforeE);
-              ch._quota._lastTurnFloor = turnFloor;
-              changedChars.push({ name: name, field: '好感度', delta: turnDelta, newValue: afterE, reason: turnTag.why });
-              turnApplied = ch._lastTurn = {
-                delta: turnDelta, why: turnTag.why, asked: rawV,
-                capped: rawV !== capped, sig: turnSignature
-              };
-            }
-          }
-        }
+        /* 转折标签已废弃（v5.21.2）：它让 AI 直接给 ±30 的数值，与「值由脚本算」冲突。
+           「剧情大翻页」现在用判定标签的「重大 + 极大」表达，脚本照样只认它自己的算法。 */
         /* ── 按回复判定（v5.20.0）─────────────────────────────────
            优先级：转折 > 判定 > 普通标签。
            转折是「AI 明确说这是剧情翻页，一次性给大分」，压过逐次判定；
@@ -3774,7 +3740,7 @@ function judgeTrackLine(ch) {
            去重靠 applyJudge 内部的「楼层号 + 签名」，不是靠 _quota 上的临时标记 ——
            后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
         let judgeApplied = null;
-        if (!turnApplied && typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
+        if (typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
           const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
           const evTag = (typeof pickEventTagForCharacter === 'function')
             ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
@@ -3803,33 +3769,27 @@ function judgeTrackLine(ch) {
             }
           }
         }
-        // 若本楼层检测到 Sylveina 标签且尚未对该角色结算，则自动写入 ch._lastRoll
-        const matchedTag = (turnApplied || (judgeApplied && judgeApplied.delta !== 0))
-          ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
+        /* v5.21.2：老标签废弃后，_lastRoll 改由判定标签驱动。
+           写 _applied: true —— 数值已经由 applyJudge 结算过，
+           下面那段 computeCharDelta 只处理「未结算」的 roll，不会重复加。 */
         const latestFloorIdx = latestAi ? Number(latestAi.idx) : -1;
         const floorNotRewound = (ch._quota._lastCalcFloor === undefined) || (latestFloorIdx >= Number(ch._quota._lastCalcFloor));
-        if (matchedTag && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
-          const esType = (ch._quota._eventState && ch._quota._eventState.事件类型) || '';
-          // 【脚本主导】事件类型只认事件导演的判定，AI 标签里的 L/M/H 一律不参与。
-          // 否则模型填一个 H 就能把日常戏升格成重大事件，绕过事件导演去触发成就与额外结算。
-          const resolvedEventType = (esType === '重大' || esType === '彩蛋') ? '重大' : (esType || '日常');
-          // 区间是脚本定的，结算时必须由脚本执行：给了超范围的值只取边界
-          const baseClamped = clampBaseToEventRange(Number(matchedTag.baseValue) || 0, resolvedEventType);
+        if (judgeApplied && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
+          const evType = judgeApplied.type || '日常';
           ch._lastRoll = {
-            事件类型: resolvedEventType,
-            方向: matchedTag.direction || '正向',
-            主维度: matchedTag.dimension || 'E',
-            基础值: baseClamped.value,
-            _applied: false,
+            事件类型: evType,
+            方向: judgeApplied.dir === '负' ? '负向' : '正向',
+            主维度: 'E',
+            基础值: Math.abs(Number(judgeApplied.delta) || 0),
+            _applied: true,
             _turnSig: turnSignature,
-            // 留痕：面板/自检能看出这一轮 AI 有没有越权，以及脚本怎么处理的
-            _脚本校准: {
-              标签等级: matchedTag.level || '',
-              标签基础值: Number(matchedTag.baseValue) || 0,
-              等级来源: esType ? '事件导演' : '默认日常',
-              基础值已夹紧: baseClamped.clamped
-            }
+            _来源: '判定标签'
           };
+          if (evType === '重大' || evType === '彩蛋') {
+            achievementRequests.push({ charName: name, eventType: '重大事件', reason: '判定为' + evType, key: turnSignature + '::' + name + '::major' });
+          }
+          ch._quota._lastCalculatedTurnSig = turnSignature;
+          if (latestFloorIdx >= 0) ch._quota._lastCalcFloor = latestFloorIdx;
         }
 
         const lastRoll = readLastRoll(ch);
@@ -3839,7 +3799,6 @@ function judgeTrackLine(ch) {
             肉体值: Number(ch.肉体值) || 0,
             阶段值: Number(ch.阶段值) || 0,
             嫉妒值: Number(ch.嫉妒值) || 0,
-            好感度周上限已用: Number(ch._quota.好感度周上限已用) || 0,
             turnSig: turnSignature
           };
           if (lastRoll.事件类型 === '重大') {
@@ -3850,9 +3809,6 @@ function judgeTrackLine(ch) {
             ch[result.fieldName] = result.newValue;
             changedChars.push({ name: name, field: result.fieldName, delta: result.delta, newValue: result.newValue });
           }
-          /* 被周上限压住：这一轮不是「脚本没跑」，而是额度真的用完了。
-             以前只写日志、界面上一点动静都没有，玩家只会觉得好感卡住不动了。 */
-          if (result && result.weeklyBlocked && Number(lastRoll.基础值) > 0) weeklyBlockedChars.push(name);
           // 保留 _lastRoll 供阶段门判定与面板「🎲 属性点重掷」读取，仅标记已结算
           ch._lastRoll = {
             事件类型: lastRoll.事件类型,
@@ -3998,26 +3954,13 @@ function judgeTrackLine(ch) {
       try { reverseMaybeRefreshShelves(false); } catch (e) {}
       try { reverseCheckAchievements(statData); } catch (e) {}
       try { reverseTickTasks(statData, changedChars); } catch (e) {}
-      if (weeklyBlockedChars.length) {
-        try {
-          const cap = Number((MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal)).toFixed(1);
-          const key = 'moon_quota_hint_' + getChatStateKey() + '_' + String(currentTime || '').slice(0, 11);
-          const store = getStorage();
-          const shown = store ? store.getItem(key) : '1';
-          if (!shown) {
-            if (store) store.setItem(key, '1');
-            toast('本周好感额度已满（' + cap + '）：' + weeklyBlockedChars.join('、') + ' 这轮只走剧情、不再加分。游戏内过满 7 天会自动重置。', 'warning');
-          }
-          console.log('[Doki] 周上限已满：', weeklyBlockedChars.join('、'), '上限', cap);
-        } catch (e) {}
-      }
       try { refreshPanel(); } catch (e) {}
       try {
         saveLastSettle({
           at: Date.now(),
           floor: latestAi ? Number(latestAi.idx) : -1,
           turn: Math.max(0, Math.floor(Number(world._回合) || 0)),
-          tags: parsedTags.length,
+          tags: parsedJudgeTags.length,
           changed: changedChars.map(function(c) { return { name: c.name, field: c.field, delta: c.delta, newValue: c.newValue }; }),
           blocked: weeklyBlockedChars.slice(),
           clamp: statData._最后推进 && statData._最后推进.是否拦截 ? String(statData._最后推进.来源 || '') : ''
@@ -4150,13 +4093,13 @@ function judgeTrackLine(ch) {
 
    玩家最常见的困惑是「我回复了，好感没动，是不是脚本没跑」。
    脚本有没有跑只有它自己知道，所以每轮把结论写下来（saveLastSettle），
-   面板直接读（renderSettleTraceHtml）：几个标签、谁涨了几分、被周上限压住、注入了多少段。
+   面板直接读（renderSettleTraceHtml）：几个标签、谁涨了几分、注入了多少段。
    维护提示：结算结论在 50-calc.js 里写入，这里只负责存与显示。 */
 
   /* ── 「上一轮到底结没结算」留痕 ────────────────────────────────────────────
      玩家最常见的困惑是「我回复了，好感没动，是不是脚本没跑」。
      脚本有没有跑只有它自己知道，所以每轮把结论写下来，面板直接读：
-     几个标签、谁涨了几分、有没有被周上限压住。 */
+     几个标签、谁涨了几分。 */
   const LAST_SETTLE_KEY = 'moon_last_settle_v1';
   function saveLastSettle(rec) {
     try {
@@ -4255,24 +4198,15 @@ function renderSettleTraceHtml(ch) {
       delta = Math.min(delta, 5.0); delta = roundHalf(delta);
       timeJumpCooldown = 5;
       const appliedChanges = [];
+      /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
+         按掷骰结果整笔给（单次仍是 delta ≤ 5）。 */
       if (delta !== 0 && statData.角色) {
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal);
         for (const name in statData.角色) {
           const ch = statData.角色[name];
           if (!ch || isCharSkeleton(ch) || ch.在场 === false) continue;
-          if (!ch._quota || typeof ch._quota !== 'object') ch._quota = {};
-          const q = ch._quota;
-          const used = Math.max(0, Number(q.好感度周上限已用) || 0);
-          const remain = Math.max(0, roundHalf(cap - used));
-          const applied = Math.min(delta, remain);
-          if (applied > 0) {
-            ch.好感度 = roundHalf((Number(ch.好感度) || 0) + applied);
-            q.好感度周上限已用 = roundHalf(used + applied);
-            syncStageWithAffection(ch);
-            appliedChanges.push(name + ' +' + applied.toFixed(1));
-          } else {
-            appliedChanges.push(name + ' +0（本周额度已满）');
-          }
+          ch.好感度 = roundHalf((Number(ch.好感度) || 0) + delta);
+          syncStageWithAffection(ch);
+          appliedChanges.push(name + ' +' + delta.toFixed(1));
         }
       }
       const saved = await writeMvuLatest(statData);
@@ -4321,12 +4255,11 @@ function renderSettleTraceHtml(ch) {
               const fullWeeks = Math.floor(diffDays / 7);
               // 按完整周数推进周期起点，保留不足 7 天的余数；跨一年也不会只重置一次后丢失周期。
               const newResetStr = addDaysToGameTime(quota.周上限起始, fullWeeks * 7);
-              quota.好感度周上限已用 = 0;
               quota.玩家本周已掷 = false;
               quota.周上限起始 = newResetStr;
               mutated = true;
               actions.push({ type: 'quota_reset', char: name,
-                msg: "【好感度周上限重置】角色【" + name + "】跨越 " + fullWeeks + " 个完整周，已重置本周好感上限与破门掷骰次数。" });
+                msg: "【破门掷骰重置】角色【" + name + "】跨越 " + fullWeeks + " 个完整周，破门掷骰次数已刷新。" });
             }
           }
         }
@@ -4543,8 +4476,11 @@ function renderSettleTraceHtml(ch) {
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return false;
       let mes = found.msg.mes;
-      const allTags = extractAllSylveinaTags(mes);
-      if (!allTags.length) return false;
+      /* v5.21.2：老标签废弃后，s 的兜底改看判定标签。
+         保留 Sylveina 分支 —— 老存档里的 AI 惯性还会写一两轮，先认出来剥掉再说。 */
+      const sylTags = extractAllSylveinaTags(mes);
+      const judgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(mes) : [];
+      if (!sylTags.length && !judgeTags.length) return false;
       let changed = false;
 
       // 将全角〔Sylveina|...〕或【Sylveina|...】等异体统一规范化为半角 [Sylveina|...]
@@ -4563,13 +4499,21 @@ function renderSettleTraceHtml(ch) {
       while ((m = reNorm.exec(mes)) !== null) {
         lastNorm = { index: m.index, text: m[0], end: reNorm.lastIndex };
       }
-      if (lastNorm) {
-        const suffix = mes.slice(lastNorm.end);
+      /* 判定标签可能是正文里最后一个标签 —— 取两者中靠后的那个位置补 s */
+      let lastJudgeEnd = -1;
+      try {
+        const jRe = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
+        let jm;
+        while ((jm = jRe.exec(mes)) !== null) lastJudgeEnd = jRe.lastIndex;
+      } catch (e) {}
+      const tailEnd = Math.max(lastNorm ? lastNorm.end : -1, lastJudgeEnd);
+      if (tailEnd >= 0) {
+        const suffix = mes.slice(tailEnd);
         const backendPattern = /(?:^|\r?\n)\s*(?:角色\.[^\r\n=]+=[^\r\n]*|世界\.时间=[^\r\n]*|<UpdateVariable>[\s\S]*?<\/UpdateVariable>|<StatusPlaceHolderImpl\s*\/>)/i;
         const alreadyHasPlaceholder = /^\s*\r?\n\s*s\s*$/.test(suffix);
         const isAtEnd = /^\s*$/.test(suffix);
         if (backendPattern.test(suffix) || (isAtEnd && !alreadyHasPlaceholder)) {
-          const cleanPrefix = mes.slice(0, lastNorm.end).replace(/[ \t]+$/, '');
+          const cleanPrefix = mes.slice(0, tailEnd).replace(/[ \t]+$/, '');
           mes = cleanPrefix + '\ns';
           changed = true;
         }
@@ -17152,6 +17096,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       var imp = c['重要度'] || '次要';
       var itemCode = 'EXH.' + String(index + 1).padStart(2, '0');
 
+      /* 这里是进度条宽度百分比，不是数值封顶 —— 好感度本身没有上限（v5.21.2），
+         超过 100 时条画满即可，旁边显示的数字照实。 */
       var emoBar = Math.min(100, Math.max(0, emo));
       var phyBar = Math.min(100, Math.max(0, phy));
       var relBar = Math.min(100, Math.max(0, rel));
@@ -19044,22 +18990,6 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
     const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
       (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    /* 周额度：这是「同一天里好感为什么会忽然不动」的唯一答案，
-       以前只在日志里写着，界面上完全看不到，玩家只能猜脚本是不是坏了。 */
-    let quotaHtml = '';
-    try {
-      const mode = getCurrentMode();
-      const cap = Number((MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal)) || 0;
-      const used = Math.max(0, Number((ch._quota || {}).好感度周上限已用) || 0);
-      const remain = Math.max(0, Math.round((cap - used) * 10) / 10);
-      const full = cap > 0 && remain <= 0;
-      quotaHtml = '<div class="mp-lcd-quota" style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(148,163,184,.10);' +
-        'border:1px solid rgba(148,163,184,.16);font-size:11px;line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;">' +
-        '<span style="color:#94a3b8;letter-spacing:.08em;">本周好感额度</span>' +
-        '<b style="color:' + (full ? '#fbbf24' : '#6ee7b7') + ';font-variant-numeric:tabular-nums;">' + used.toFixed(1) + ' / ' + cap.toFixed(1) + '</b>' +
-        '<span style="color:#94a3b8;font-size:10.5px;">' + (full ? '已满：剧情照走，加分等游戏内满 7 天重置' : '还能加 ' + remain.toFixed(1)) + '</span>' +
-        '</div>';
-    } catch (e) {}
     /* 「这轮到底跑没跑」+ 注入量：构造与渲染都在 51-settle-log.js 的 renderSettleTraceHtml 里 */
     return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
@@ -19070,7 +19000,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       playerAddressHtml +
       '<div class="mp-lcd-voice"><small>INNER VOICE · 心声</small>' + voiceStatusHtml + '<div>' +
         (voice ? lcdEscape(voice) : '<span style="color:#94a3b8;">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + quotaHtml + renderSettleTraceHtml(ch) + '</div>';
+      '</div></div>' + renderSettleTraceHtml(ch) + '</div>';
   }
 
   /* =========================================================
@@ -26244,7 +26174,7 @@ function wbUiBindFileInput() {
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
       pocketFold('adv-roll', '重摇 / 查上限', '觉得这轮加少了，或者想知道上限清没清',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
-        '<button class="mp-btn" id="moon-phase-countdown"><span>检查每周上限</span><small>算一下这周的加分额度该清零了没</small></button></div>', true) +
+        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="characters" style="display:' + (activeMenuKey === 'characters' ? 'block' : 'none') + '"><div class="mp-sub-label">角色与存档</div>' +
       pocketFold('chr-files', '人物档案', '认错人、说话不像、想手改数值',
@@ -26748,7 +26678,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
     info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
     info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell + '（挑战难度不按周额度走，一条 0.01~0.05）');
+    info('好感度没有周额度也没有总上限：按每条回复结算，涨多少看这一轮发生了什么。阶段（0–100 六档）才有档次，数值本身可以一直往上走。');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -26823,7 +26753,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
 
     lines.push('<div class="mp-log-subhead">【测试3】公式仿真 (Amore 5210 + L+1.2)</div>');
     try {
-      const mockAmore = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false, 好感度周上限已用: 0 } };
+      const mockAmore = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false } };
       const mockLastRoll = { 事件类型: '日常', 方向: '正向', 主维度: 'E', 基础值: 1.2 };
       const result = computeCharDelta(mockAmore, mockLastRoll, 'normal');
       if (result) lines.push('✔ 公式计算成功 · E从 ' + result.oldValue + ' 变为 ' + result.newValue + '（Δ=' + result.delta + '）');
@@ -26832,32 +26762,30 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
 
     lines.push('<div class="mp-log-subhead">【测试4】公式仿真 (Amore 5210 + H+8.0)</div>');
     try {
-      const mockAmore2 = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false, 好感度周上限已用: 0 } };
+      const mockAmore2 = { 好感度: 5, 肉体值: 2, 阶段值: 1, 嫉妒值: 0, _quota: { R阶段门: false } };
       const mockLastRoll2 = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
       const result2 = computeCharDelta(mockAmore2, mockLastRoll2, 'normal');
       if (result2 && result2.delta !== 0) lines.push('✔ 重大事件计算成功 · Δ=' + result2.delta + '（应被单次上限压缩）');
       else lines.push('✖ 重大事件计算失败');
     } catch (e) { lines.push('✖ 公式仿真异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4A】负向好感必须扣分，且不占正向周额度</div>');
+    lines.push('<div class="mp-log-subhead">【测试4A】负向好感必须扣分（不设下限）</div>');
     try {
-      const mockNegative = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: { 好感度周上限已用: 1.0 } };
+      const mockNegative = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: {} };
       const negativeRoll = { 事件类型: '日常', 方向: '负向', 主维度: 'E', 基础值: 2.0 };
       const negativeResult = computeCharDelta(mockNegative, negativeRoll, 'hell');
-      const quotaUnchanged = Number(mockNegative._quota.好感度周上限已用) === 1.0;
-      if (negativeResult && negativeResult.delta < 0 && quotaUnchanged) lines.push('✔ 负向标签确实扣减 E，且没有消耗正向周额度');
-      else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta) + '，周额度未变=' + quotaUnchanged);
+      if (negativeResult && negativeResult.delta < 0) lines.push('✔ 负向标签确实扣减 E · Δ=' + negativeResult.delta);
+      else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta));
     } catch (e) { lines.push('✖ 负向结算测试异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4B】周上限必须压住超额正向加分</div>');
+    lines.push('<div class="mp-log-subhead">【测试4B】好感度没有天花板：过了 100 还能继续涨</div>');
     try {
-      const mockQuota = { 好感度: 20, 肉体值: 0, 阶段值: 1, 嫉妒值: 0, _quota: { 好感度周上限已用: 2.5 } };
-      const positiveRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
-      const quotaResult = computeCharDelta(mockQuota, positiveRoll, 'hell');
-      const withinCap = quotaResult && quotaResult.delta === 0.5 && Number(mockQuota._quota.好感度周上限已用) === 3.0;
-      if (withinCap) lines.push('✔ 地狱难度周额度剩余 0.5 时，实际只入账 0.5');
-      else lines.push('✖ 周上限异常：实际 Δ=' + (quotaResult && quotaResult.delta) + '，已用=' + (mockQuota._quota && mockQuota._quota.好感度周上限已用));
-    } catch (e) { lines.push('✖ 周上限测试异常：' + (e.message || e)); }
+      const mockOver = { 好感度: 100, 肉体值: 0, 阶段值: 5, 嫉妒值: 0, _quota: {} };
+      const overRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
+      const overResult = computeCharDelta(mockOver, overRoll, 'normal');
+      if (overResult && overResult.newValue > 100) lines.push('✔ 100 分再涨没有被截断 · ' + overResult.oldValue + ' → ' + overResult.newValue);
+      else lines.push('✖ 上限仍然存在：newValue=' + (overResult && overResult.newValue));
+    } catch (e) { lines.push('✖ 突破上限测试异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试5】阶段门仿真</div>');
     try {
@@ -27348,7 +27276,6 @@ const stateKey = getChatStateKey();
             if (snap.肉体值 !== undefined) clone.肉体值 = snap.肉体值;
             if (snap.阶段值 !== undefined) clone.阶段值 = snap.阶段值;
             if (snap.嫉妒值 !== undefined) clone.嫉妒值 = snap.嫉妒值;
-            if (clone._quota && snap.好感度周上限已用 !== undefined) clone._quota.好感度周上限已用 = snap.好感度周上限已用;
           }
           const result = computeCharDelta(clone, lastRoll, mode);
           if (!result) { infoEl.innerHTML = '<span style="color:#f87171">✖ 计算失败，请检查 _lastRoll 字段。</span>'; return; }
@@ -27357,7 +27284,6 @@ const stateKey = getChatStateKey();
             fieldName: result.fieldName,
             dimension: result.dimension,
             newValue: result.newValue,
-            newWeeklyUsed: clone._quota ? clone._quota.好感度周上限已用 : undefined,
             lastRoll: lastRoll
           };
           infoEl.innerHTML = '角色：<b style="color:#7dd3fc">' + escapeFeatureHtml(name) + '</b><br><b style="color:#6ee7b7">重Roll结果：</b>（来源：' + source + '）<br>' +
@@ -30582,7 +30508,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function openAdaptiveResultDialog(charName, provider, initial) {
-    const initE = Math.max(-100, Math.min(100, Number(initial.好感度) || 0)); const initP = Number(initial.肉体值) || 0;
+    const initE = roundCent(Number(initial.好感度) || 0); const initP = Number(initial.肉体值) || 0;
     const initI = Number(initial.嫉妒值) || 0; const initEmoji = String(initial.情绪 || '😐');
     const initVoice = String(initial.心声 || '……'); const initReason = String(initial.推断理由 || '');
     const initStage = getRStageFromE(initE);
@@ -30595,7 +30521,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     showModalDialogCancelable('🌅 自适应开局 · 确认', html,
       function() {
         const mask = mainDoc.getElementById('moon-modal-mask');
-        const finalE = Math.max(-100, Math.min(100, Number(mask.querySelector('#moon-open-e').value) || 0)); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
+        const finalE = roundCent(Number(mask.querySelector('#moon-open-e').value) || 0); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
         const finalStage = getRStageFromE(finalE); try { mask.remove(); } catch (e) {}
         applyAdaptiveOpening(charName, { e: finalE, p: finalP, r: finalStage.r, i: initI, emoji: initEmoji, voice: initVoice });
       },
@@ -30968,7 +30894,7 @@ async function applyAdaptiveOpening(charName, values) {
     (Array.isArray(arr) ? arr : []).forEach(function (it) {
       const nm = String(it && (it.名字 || it.name) || '').trim();
       if (!nm) return;
-      map[nm] = { E: Math.max(-100, Math.min(100, Math.round(Number(it.好感度) || 0))), B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))), why: String(it.推断理由 || '') };
+      map[nm] = { E: Math.round(Number(it.好感度) || 0), B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))), why: String(it.推断理由 || '') };
     });
     return map;
   }
@@ -31413,7 +31339,7 @@ async function applyAdaptiveOpening(charName, values) {
       const rel = String(it.关系 || '').slice(0, 8);
       const past = String(it.共处时长 || it.相处时长 || '').slice(0, 30);
       map[nm] = {
-        E: Math.max(-100, Math.min(100, Math.round(Number(it.好感度) || 0))),
+        E: Math.round(Number(it.好感度) || 0),
         B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))),
         rel: rel,
         past: past,

@@ -321,7 +321,7 @@
       const rel = String(it.关系 || '').slice(0, 8);
       const past = String(it.共处时长 || it.相处时长 || '').slice(0, 30);
       map[nm] = {
-        E: Math.max(-100, Math.min(100, Math.round(Number(it.好感度) || 0))),
+        E: Math.round(Number(it.好感度) || 0),
         B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))),
         rel: rel,
         past: past,

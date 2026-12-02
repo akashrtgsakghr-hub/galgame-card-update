@@ -120,14 +120,14 @@
       const ACHV_COOLDOWN_TURNS = 60;
       const turnNo = Math.max(0, Math.floor(Number(world && world._回合) || 0));
 
-      const parsedTags = extractAllSylveinaTags(latestAiText);
+      /* v5.21.2：老标签 [Sylveina|L|+|3.5] 废弃，逐轮结算只剩判定标签一条通道。
+         这里不再解析它的数值；正则仍在 60-listeners 里负责把正文中的残留标签剥掉，
+         否则老存档里 AI 惯性写出来的标签会直接显示给玩家。 */
+      const parsedTags = [];
       /* 分维度标签单独收一份。以前四维里只有 E 会动，根因就在这里：
          注入只教 AI 写 [Sylveina|…]，解析器又把维度默认成 'E'，
          于是 P / I 永远等不到属于自己的那条标签，状态卡上两个数从建档起就没变过。 */
       const parsedDimTags = (typeof extractAllDimTags === 'function') ? extractAllDimTags(latestAiText) : [];
-      /* 转折标签单独收一份。它和分维度标签是两件事：维度标签说「哪一维动了」，
-         转折标签说「这一轮是剧情节点，数值由 AI 按情节定」。 */
-      const parsedTurnTags = (typeof extractAllTurnTags === 'function') ? extractAllTurnTags(latestAiText) : [];
       /* 事件标签单独收一份。它决定「这一场值多少钱」：
          AI 声明类型 / 回合数 / 心情，脚本按预算摊到每一回合（见 47-eventscore.js）。 */
       const parsedEventTags = (typeof extractAllEventTags === 'function') ? extractAllEventTags(latestAiText) : [];
@@ -176,40 +176,8 @@
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
         } catch (e) {}
 
-        /* 转折标签优先：AI 明确判定「这一轮是重大转折」时，数值直接用它给的，
-           不走事件导演的档位、不占好感周额度、也不参与成就判定。
-           和普通标签互斥 —— 同一角色同一轮两个都写，只认转折
-           （能写出带理由的转折，说明它真的判断过；那条普通标签多半是惯性凑的）。 */
-        let turnApplied = null;
-        if (typeof pickTurnTagForCharacter === 'function') {
-          const turnTag = pickTurnTagForCharacter(parsedTurnTags, name, activeCharNames.length, primaryTarget);
-          const turnFloor = latestAi ? Number(latestAi.idx) : -1;
-          const lastTurnFloor = Number(ch._quota._lastTurnFloor);
-          /* 冷却：同一个角色 3 层内只吃一次转折。
-             不加这道闸，模型会把它当常规加分手短——每轮都写一条「他明白了」，
-             E 三天就满。转折之所以叫转折，是因为它不是每轮都有。 */
-          const turnCd = (typeof TURN_TAG_COOLDOWN === 'number') ? TURN_TAG_COOLDOWN : 3;
-          const turnTooSoon = isFinite(lastTurnFloor) && turnFloor >= 0
-            && (turnFloor - lastTurnFloor) < turnCd;
-          if (turnTag && !turnTooSoon && ch._quota._turnSig !== turnSignature) {
-            ch._quota._turnSig = turnSignature;
-            const rawV = Number(turnTag.value) || 0;
-            const capMax = (typeof TURN_TAG_MAX === 'number') ? TURN_TAG_MAX : 30;
-            const capped = Math.max(-capMax, Math.min(capMax, rawV));
-            const beforeE = Number(ch.好感度) || 0;
-            const afterE = Math.max(-100, Math.min(100, roundCent(beforeE + capped)));
-            if (afterE !== beforeE) {
-              ch.好感度 = afterE;
-              const turnDelta = roundCent(afterE - beforeE);
-              ch._quota._lastTurnFloor = turnFloor;
-              changedChars.push({ name: name, field: '好感度', delta: turnDelta, newValue: afterE, reason: turnTag.why });
-              turnApplied = ch._lastTurn = {
-                delta: turnDelta, why: turnTag.why, asked: rawV,
-                capped: rawV !== capped, sig: turnSignature
-              };
-            }
-          }
-        }
+        /* 转折标签已废弃（v5.21.2）：它让 AI 直接给 ±30 的数值，与「值由脚本算」冲突。
+           「剧情大翻页」现在用判定标签的「重大 + 极大」表达，脚本照样只认它自己的算法。 */
         /* ── 按回复判定（v5.20.0）─────────────────────────────────
            优先级：转折 > 判定 > 普通标签。
            转折是「AI 明确说这是剧情翻页，一次性给大分」，压过逐次判定；
@@ -217,7 +185,7 @@
            去重靠 applyJudge 内部的「楼层号 + 签名」，不是靠 _quota 上的临时标记 ——
            后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
         let judgeApplied = null;
-        if (!turnApplied && typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
+        if (typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
           const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
           const evTag = (typeof pickEventTagForCharacter === 'function')
             ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
@@ -246,33 +214,27 @@
             }
           }
         }
-        // 若本楼层检测到 Sylveina 标签且尚未对该角色结算，则自动写入 ch._lastRoll
-        const matchedTag = (turnApplied || (judgeApplied && judgeApplied.delta !== 0))
-          ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
+        /* v5.21.2：老标签废弃后，_lastRoll 改由判定标签驱动。
+           写 _applied: true —— 数值已经由 applyJudge 结算过，
+           下面那段 computeCharDelta 只处理「未结算」的 roll，不会重复加。 */
         const latestFloorIdx = latestAi ? Number(latestAi.idx) : -1;
         const floorNotRewound = (ch._quota._lastCalcFloor === undefined) || (latestFloorIdx >= Number(ch._quota._lastCalcFloor));
-        if (matchedTag && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
-          const esType = (ch._quota._eventState && ch._quota._eventState.事件类型) || '';
-          // 【脚本主导】事件类型只认事件导演的判定，AI 标签里的 L/M/H 一律不参与。
-          // 否则模型填一个 H 就能把日常戏升格成重大事件，绕过事件导演去触发成就与额外结算。
-          const resolvedEventType = (esType === '重大' || esType === '彩蛋') ? '重大' : (esType || '日常');
-          // 区间是脚本定的，结算时必须由脚本执行：给了超范围的值只取边界
-          const baseClamped = clampBaseToEventRange(Number(matchedTag.baseValue) || 0, resolvedEventType);
+        if (judgeApplied && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
+          const evType = judgeApplied.type || '日常';
           ch._lastRoll = {
-            事件类型: resolvedEventType,
-            方向: matchedTag.direction || '正向',
-            主维度: matchedTag.dimension || 'E',
-            基础值: baseClamped.value,
-            _applied: false,
+            事件类型: evType,
+            方向: judgeApplied.dir === '负' ? '负向' : '正向',
+            主维度: 'E',
+            基础值: Math.abs(Number(judgeApplied.delta) || 0),
+            _applied: true,
             _turnSig: turnSignature,
-            // 留痕：面板/自检能看出这一轮 AI 有没有越权，以及脚本怎么处理的
-            _脚本校准: {
-              标签等级: matchedTag.level || '',
-              标签基础值: Number(matchedTag.baseValue) || 0,
-              等级来源: esType ? '事件导演' : '默认日常',
-              基础值已夹紧: baseClamped.clamped
-            }
+            _来源: '判定标签'
           };
+          if (evType === '重大' || evType === '彩蛋') {
+            achievementRequests.push({ charName: name, eventType: '重大事件', reason: '判定为' + evType, key: turnSignature + '::' + name + '::major' });
+          }
+          ch._quota._lastCalculatedTurnSig = turnSignature;
+          if (latestFloorIdx >= 0) ch._quota._lastCalcFloor = latestFloorIdx;
         }
 
         const lastRoll = readLastRoll(ch);
@@ -282,7 +244,6 @@
             肉体值: Number(ch.肉体值) || 0,
             阶段值: Number(ch.阶段值) || 0,
             嫉妒值: Number(ch.嫉妒值) || 0,
-            好感度周上限已用: Number(ch._quota.好感度周上限已用) || 0,
             turnSig: turnSignature
           };
           if (lastRoll.事件类型 === '重大') {
@@ -293,9 +254,6 @@
             ch[result.fieldName] = result.newValue;
             changedChars.push({ name: name, field: result.fieldName, delta: result.delta, newValue: result.newValue });
           }
-          /* 被周上限压住：这一轮不是「脚本没跑」，而是额度真的用完了。
-             以前只写日志、界面上一点动静都没有，玩家只会觉得好感卡住不动了。 */
-          if (result && result.weeklyBlocked && Number(lastRoll.基础值) > 0) weeklyBlockedChars.push(name);
           // 保留 _lastRoll 供阶段门判定与面板「🎲 属性点重掷」读取，仅标记已结算
           ch._lastRoll = {
             事件类型: lastRoll.事件类型,
@@ -441,26 +399,13 @@
       try { reverseMaybeRefreshShelves(false); } catch (e) {}
       try { reverseCheckAchievements(statData); } catch (e) {}
       try { reverseTickTasks(statData, changedChars); } catch (e) {}
-      if (weeklyBlockedChars.length) {
-        try {
-          const cap = Number((MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal)).toFixed(1);
-          const key = 'moon_quota_hint_' + getChatStateKey() + '_' + String(currentTime || '').slice(0, 11);
-          const store = getStorage();
-          const shown = store ? store.getItem(key) : '1';
-          if (!shown) {
-            if (store) store.setItem(key, '1');
-            toast('本周好感额度已满（' + cap + '）：' + weeklyBlockedChars.join('、') + ' 这轮只走剧情、不再加分。游戏内过满 7 天会自动重置。', 'warning');
-          }
-          console.log('[Doki] 周上限已满：', weeklyBlockedChars.join('、'), '上限', cap);
-        } catch (e) {}
-      }
       try { refreshPanel(); } catch (e) {}
       try {
         saveLastSettle({
           at: Date.now(),
           floor: latestAi ? Number(latestAi.idx) : -1,
           turn: Math.max(0, Math.floor(Number(world._回合) || 0)),
-          tags: parsedTags.length,
+          tags: parsedJudgeTags.length,
           changed: changedChars.map(function(c) { return { name: c.name, field: c.field, delta: c.delta, newValue: c.newValue }; }),
           blocked: weeklyBlockedChars.slice(),
           clamp: statData._最后推进 && statData._最后推进.是否拦截 ? String(statData._最后推进.来源 || '') : ''

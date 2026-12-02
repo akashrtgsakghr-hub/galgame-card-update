@@ -113,7 +113,8 @@ function judgeRollback(ch) {
   const j = judgeState(ch);
   const s = j.快照;
   if (!s) return false;
-  ch.好感度 = Math.max(-100, Math.min(100, Number(s.E) || 0));
+  /* 好感度不设上下限（v5.21.2）：回滚只把数值退回去，不截断。 */
+  ch.好感度 = roundCent(Number(s.E) || 0);
   j.正连加 = Number(s.正连加) || 0;
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
@@ -220,8 +221,8 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     if (typeof getSafetyLock !== 'function' || getSafetyLock()) j.负连扣 = 0;
   }
 
+  /* 不截断：好感度没有天花板，85 分以上一律是灵魂伴侣，数字还能继续走。 */
   let after = roundCent(before + delta);
-  after = Math.max(-100, Math.min(100, after));
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 
@@ -232,6 +233,9 @@ function applyJudge(ch, tag, evTag, mode, opts) {
   const stage = getRStageFromE(after);
   return {
     ok: true, dup: false, dir: dir, degree: tag ? tag.degree : '无',
+    /* type 给下游用：阶段门要按「这一轮是不是重大」决定要不要掷骰，
+       50-calc 要拿它写 _lastRoll（老标签废弃后，这是唯一来源）。 */
+    type: tag ? tag.type : '日常',
     delta: real, before: before, after: after,
     stage: stage, cooldown: cooldown, blocked: blocked,
     event: { 名: ev.名, 类型: ev.类型, 已用: ev.已用, 总回合: ev.总回合, 已完成: !!ev.已完成 },

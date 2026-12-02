@@ -180,8 +180,11 @@
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return false;
       let mes = found.msg.mes;
-      const allTags = extractAllSylveinaTags(mes);
-      if (!allTags.length) return false;
+      /* v5.21.2：老标签废弃后，s 的兜底改看判定标签。
+         保留 Sylveina 分支 —— 老存档里的 AI 惯性还会写一两轮，先认出来剥掉再说。 */
+      const sylTags = extractAllSylveinaTags(mes);
+      const judgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(mes) : [];
+      if (!sylTags.length && !judgeTags.length) return false;
       let changed = false;
 
       // 将全角〔Sylveina|...〕或【Sylveina|...】等异体统一规范化为半角 [Sylveina|...]
@@ -200,13 +203,21 @@
       while ((m = reNorm.exec(mes)) !== null) {
         lastNorm = { index: m.index, text: m[0], end: reNorm.lastIndex };
       }
-      if (lastNorm) {
-        const suffix = mes.slice(lastNorm.end);
+      /* 判定标签可能是正文里最后一个标签 —— 取两者中靠后的那个位置补 s */
+      let lastJudgeEnd = -1;
+      try {
+        const jRe = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
+        let jm;
+        while ((jm = jRe.exec(mes)) !== null) lastJudgeEnd = jRe.lastIndex;
+      } catch (e) {}
+      const tailEnd = Math.max(lastNorm ? lastNorm.end : -1, lastJudgeEnd);
+      if (tailEnd >= 0) {
+        const suffix = mes.slice(tailEnd);
         const backendPattern = /(?:^|\r?\n)\s*(?:角色\.[^\r\n=]+=[^\r\n]*|世界\.时间=[^\r\n]*|<UpdateVariable>[\s\S]*?<\/UpdateVariable>|<StatusPlaceHolderImpl\s*\/>)/i;
         const alreadyHasPlaceholder = /^\s*\r?\n\s*s\s*$/.test(suffix);
         const isAtEnd = /^\s*$/.test(suffix);
         if (backendPattern.test(suffix) || (isAtEnd && !alreadyHasPlaceholder)) {
-          const cleanPrefix = mes.slice(0, lastNorm.end).replace(/[ \t]+$/, '');
+          const cleanPrefix = mes.slice(0, tailEnd).replace(/[ \t]+$/, '');
           mes = cleanPrefix + '\ns';
           changed = true;
         }

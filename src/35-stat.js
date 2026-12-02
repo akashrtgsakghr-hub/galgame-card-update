@@ -167,9 +167,6 @@
         const I = Number(ch.嫉妒值) || 0; const R = Number(ch.阶段值) || 0;
         const stage = getRStageFromE(E);
         const q = ch._quota || {};
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-        const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-        const remain = Math.max(0, roundHalf(cap - used));
         const address = String(ch.对玩家称呼 || '').trim();
         lines.push('· ' + name + '｜好感 E=' + E + '（关系阶段：' + stage.name + ' / R=' + R + '）｜肉体 P=' + P + '｜嫉妒 I=' + I +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
@@ -234,7 +231,7 @@
         const _cool = [];
         if (_tr && _tr.正冷却 > 0) _cool.push('正向增长冷却中，还剩 ' + _tr.正冷却 + ' 次回复');
         if (_tr && _tr.负冷却 > 0) _cool.push('负向扣分冷却中，还剩 ' + _tr.负冷却 + ' 次回复');
-        lines.push('📊【关系状态】好感 ' + Math.round((Number(ch.好感度) || 0) * 100) / 100 + '/100 · ' + stage.name
+        lines.push('📊【关系状态】好感 ' + formatEShow(ch.好感度) + ' · ' + stage.name
           + (_cool.length ? ' · ' + _cool.join('，') : ''));
         lines.push('   → 阶段不是行为指令：它只说明「现在有多少关系基础」，不规定 Ta 该冷淡还是该亲近。');
         lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
@@ -271,7 +268,7 @@
           }
           /* 周额度已经不在主线上了（v5.20.0 改成按回复判定，冷却由 judge 管）。
              这里不再播报额度 —— 播报一个不再生效的上限，只会让 AI 以为「这周加不了分」。
-             老标签 [Sylveina] 那条路仍然受周额度约束，但它已经不是主通道。 */
+             老标签 [Sylveina] 已在 v5.21.2 整体废弃，不再结算。 */
         }
         const db = q._debuff || {};
         if (db.冷战期 === true) lines.push('  💣 冷战期标记仍有效：持续时间与解除条件由脚本判定；该标记只提供关系背景，不指定角色必须采取的言行。');
@@ -281,8 +278,7 @@
         else if (q.表白期排除 === true) lines.push('  🚫 此角色已排除表白期（' + (q.表白期排除理由 || '无理由') + '）。');
       });
       lines.push('');
-      lines.push('标签格式：' + (multiCard ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]') + '，例：' + (multiCard ? '[Sylveina|长谷川茗|M|+|3.5]' : '[Sylveina|M|+|3.5]') + '。');
-      lines.push('基础值区间：L=0.5~2.0，M=3.0~5.0，H=6.0~10.0。');
+      lines.push('⚠️ 不要写 [Sylveina|L|+|3.5] 这类旧标签：它已经停止结算，写进正文只会被脚本剥掉。本轮的数值只走上面那一行 [判定|…]。');
       /* 分维度标签：肉体 / 嫉妒。
          
          以前只教了这一条 [Sylveina|…]，而它的维度默认是 E，
@@ -305,19 +301,13 @@
       lines.push('  · 嫉妒值 = 醋意。出现第三方、玩家和别人亲近、或角色被晾在一边时写：' + (multiCard ? '[嫉妒|角色名|L/M/H|+|数值]' : '[嫉妒|L/M/H|+|数值]'));
       lines.push('    数值 0.5~5.0，按醋意强度给；玩家主动安抚或明确表态之后，写一条负向让它降下来（例：' + (multiCard ? '[嫉妒|角色名|L|-|1]' : '[嫉妒|L|-|1]') + '）。');
       lines.push('  这两行都是可选的：这一轮确实有欲望、有醋意才写，没有就不写，不要硬凑。');
-      /* 转折标签：把「这一轮算不算大事」的判断权真正交给模型。
-         脚本不再替它拿主意 —— 但要给出写法和量级，否则它会每轮都写一条。 */
-      lines.push('【重大转折 · 这一档的判断权在你手上】');
-      lines.push('  当这一轮发生了真正「翻页」的事——记忆恢复、生死关头、关系挑明、背叛、诀别、');
-      lines.push('  多年的心结被一句话解开——就写一行：');
-      lines.push('    ' + (multiCard ? '[转折|角色名|+18|他想起她跪在雪里]' : '[转折|+18|他想起她跪在雪里]'));
-      lines.push('  数值按情节给：±5 有触动但没跨过线 / ±10 明显偏转 / ±20 整段关系的走向变了 / ±30 是这种级别的上限。');
-      lines.push('  第三段必须是理由（一句话），没理由脚本直接丢掉这一行；这一行不受每周好感额度限制。');
-      lines.push('  写了 [转折] 的这一轮就不要再写 [Sylveina] 了——两个都写只认转折。');
-      lines.push('  但别每轮都用：日常的你来我往、吃饱了、递杯水，那不叫转折，用 [Sylveina|…] 就够。');
-      lines.push('  三个标签都可以交给脚本，正文里不要解释它们，也不要写它们算出了多少分。');
-      lines.push('【重要：正则美化触发格式】正文剧情结束后，最后单独输出一个 Sylveina 数值标签（如果这一轮还写了 [肉体] / [嫉妒] / [转折]，放在它前面），下一行只输出小写字母 s。示例：');
-      lines.push('[Sylveina|L|+|1.2]');
+      /* 转折不再是独立标签：它和「重大 + 极大」是同一件事。
+         多留一条通道，模型就会二选一写错，而那条通道给的还是 AI 自定的 ±30。 */
+      lines.push('【重大转折怎么表达】记忆恢复、生死关头、关系挑明、背叛、诀别——这种翻页的时刻，');
+      lines.push('  用判定标签的「重大 + 极大」表达就够（类型写重大、程度写极大），不需要另写标签。');
+      lines.push('  日常的你来我往、吃饱了、递杯水，判「日常 + 普通」即可，别每轮都往重大上靠。');
+      lines.push('【重要：正则美化触发格式】正文剧情结束后，最后单独输出判定标签（如果这一轮还写了 [肉体] / [嫉妒]，放在它前面），下一行只输出小写字母 s。示例：');
+      lines.push(multiCard ? '[判定|角色名|日常|平|正|普通|她把伞递过来，他接了才反应过来]' : '[判定|日常|平|正|普通|她把伞递过来，他接了才反应过来]');
       lines.push('s');
       lines.push('【后台变量块 · 每一轮都必须重写一遍】不是建档写一次就完事；这一轮漏写，脚本就收不到这一轮的情绪与心声，状态卡会停在上一轮。放在 s 之后、正文之外，脚本会自动收走，玩家看不到：');
       lines.push('世界.时间=<本轮结束时的世界时间，格式必须是 YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
@@ -385,7 +375,7 @@
          但和历史遗留的「只输出一个 Sylveina 标签」放在同一屏，模型很容易记住后者、忘掉前者。
          这里只给最少的信息（有就写、没有别写），不重复讲触发条件——讲长了这一段就没人读了。 */
       lines.push('有欲望补 [肉体|角色名|L|+|3]，有醋意补 [嫉妒|角色名|L|+|2]，都没有就不写。');
-      lines.push('真翻页就用 [转折|角色名|数值|理由]，不写 Sylveina。');
+      lines.push('真翻页就把判定写成「重大 + 极大」，别另开标签。');
       _voiceTailNote = lines.join('\n');
       callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
     } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
@@ -485,11 +475,6 @@
         const stage = getRStageFromE(E);
         const address = String(ch.对玩家称呼 || '').trim();
         const q = ch._quota || {};
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-        /* 和注入里那份口径一致：超额记录（老存档 / 手改过）不能再往上飘，
-           否则这里会出现「12.0/7.0（剩余 0.0）」这种自相矛盾的读数。 */
-        const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-        const remain = Math.max(0, roundHalf(cap - used));
         /* 关系事实：只陈述状态，不给行为指导（任务书第八节）。 */
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
         const _eShow = Math.round((Number(E) || 0) * 100) / 100;
@@ -499,7 +484,7 @@
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」：好感=' + _eShow + '/100；关系阶段=' + stage.name + '；'
+        lines.push('角色「' + name + '」：好感=' + formatEShow(_eShow) + '；关系阶段=' + stage.name + '；'
           + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
@@ -511,7 +496,7 @@
   function injectCardModeNotice() {
     const mode = getCardMode();
     if (mode === 'multi') {
-      const content = ['【卡组模式：多人卡】', '标签必须带角色名，格式：[Sylveina|角色名|L/M/H|+/-|基础值]，例：[Sylveina|长谷川茗|L|+|1.5]。', '标签里的角色名必须使用本轮剧情中实际互动的角色正名，不要用昵称或称呼。', '若本轮与多个角色有互动，为每一个角色分别输出各自的 Sylveina 标签。', '没有写角色名的标签只会结算给「主要攻略对象」一个人，其他角色不会加分。'].join('\n');
+      const content = ['【卡组模式：多人卡】', '判定标签必须带角色名，格式：[判定|角色名|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据]，例：[判定|长谷川茗|日常|平|正|普通|她把伞递过来，他接了]。', '标签里的角色名必须使用本轮剧情中实际互动的角色正名，不要用昵称或称呼。', '若本轮与多个角色有互动，为每一个角色分别输出各自的判定标签。', '没有写角色名的标签只会结算给「主要攻略对象」一个人，其他角色不会加分。'].join('\n');
       callSetPrompt(PROMPT_KEY + '_cardmode', content, 0, 1, false);
     } else {
       const content = ['【卡组模式：单人卡】', '本轮数值标签统一使用角色卡主名（即当前对话的角色名）。', '不要用剧情里的昵称、称呼、化名或别名作为 <名>。', '若剧情里出现其他配角，可以在正文中描写，但数值标签只针对角色卡主名这一条。'].join('\n');
@@ -620,18 +605,10 @@
     if (dim !== 'P' && Math.abs(delta) > MOON_FORMULA_PARAMS.singleCap) delta = Math.sign(delta) * MOON_FORMULA_PARAMS.singleCap;
     /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平 */
     delta = (dim === 'E') ? roundCent(delta) : roundHalf(delta);
-    let weeklyBlocked = false;
-    if (dim === 'E' && delta > 0) {
-      if (!charData._quota) charData._quota = {};
-      const q = charData._quota;
-      const used = Number(q.好感度周上限已用) || 0;
-      const cap = MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal;
-      const remain = roundHalf(cap - used);
-      if (remain <= 0) { delta = 0; weeklyBlocked = true; }
-      else if (delta > remain) { delta = roundHalf(remain); weeklyBlocked = true; }
-      // 关键：被压缩后的实际增量也要记账，否则同一周内会反复领到「剩余额度」，把上限撑破
-      if (delta > 0) q.好感度周上限已用 = roundHalf(used + delta);
-    }
+    /* v5.21.2：好感度不再有周额度（用户要求取消）。
+       以前这里按 mode 卡每周上限，涨到额度就静默变 0；
+       跟「按回复条数累积」的定位冲突 —— 聊得再多，一周也就那几分。 */
+    const weeklyBlocked = false;
     if (dim === 'R') delta = 0;
     let newValue = (dim === 'E') ? roundCent(oldValue + delta) : roundHalf(oldValue + delta);
     /* 下限一律 0（负数没意义）；上限只有嫉妒有。

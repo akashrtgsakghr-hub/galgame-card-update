@@ -4396,6 +4396,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       var imp = c['重要度'] || '次要';
       var itemCode = 'EXH.' + String(index + 1).padStart(2, '0');
 
+      /* 这里是进度条宽度百分比，不是数值封顶 —— 好感度本身没有上限（v5.21.2），
+         超过 100 时条画满即可，旁边显示的数字照实。 */
       var emoBar = Math.min(100, Math.max(0, emo));
       var phyBar = Math.min(100, Math.max(0, phy));
       var relBar = Math.min(100, Math.max(0, rel));

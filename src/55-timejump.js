@@ -36,24 +36,15 @@
       delta = Math.min(delta, 5.0); delta = roundHalf(delta);
       timeJumpCooldown = 5;
       const appliedChanges = [];
+      /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
+         按掷骰结果整笔给（单次仍是 delta ≤ 5）。 */
       if (delta !== 0 && statData.角色) {
-        const cap = Number(MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal);
         for (const name in statData.角色) {
           const ch = statData.角色[name];
           if (!ch || isCharSkeleton(ch) || ch.在场 === false) continue;
-          if (!ch._quota || typeof ch._quota !== 'object') ch._quota = {};
-          const q = ch._quota;
-          const used = Math.max(0, Number(q.好感度周上限已用) || 0);
-          const remain = Math.max(0, roundHalf(cap - used));
-          const applied = Math.min(delta, remain);
-          if (applied > 0) {
-            ch.好感度 = roundHalf((Number(ch.好感度) || 0) + applied);
-            q.好感度周上限已用 = roundHalf(used + applied);
-            syncStageWithAffection(ch);
-            appliedChanges.push(name + ' +' + applied.toFixed(1));
-          } else {
-            appliedChanges.push(name + ' +0（本周额度已满）');
-          }
+          ch.好感度 = roundHalf((Number(ch.好感度) || 0) + delta);
+          syncStageWithAffection(ch);
+          appliedChanges.push(name + ' +' + delta.toFixed(1));
         }
       }
       const saved = await writeMvuLatest(statData);
@@ -102,12 +93,11 @@
               const fullWeeks = Math.floor(diffDays / 7);
               // 按完整周数推进周期起点，保留不足 7 天的余数；跨一年也不会只重置一次后丢失周期。
               const newResetStr = addDaysToGameTime(quota.周上限起始, fullWeeks * 7);
-              quota.好感度周上限已用 = 0;
               quota.玩家本周已掷 = false;
               quota.周上限起始 = newResetStr;
               mutated = true;
               actions.push({ type: 'quota_reset', char: name,
-                msg: "【好感度周上限重置】角色【" + name + "】跨越 " + fullWeeks + " 个完整周，已重置本周好感上限与破门掷骰次数。" });
+                msg: "【破门掷骰重置】角色【" + name + "】跨越 " + fullWeeks + " 个完整周，破门掷骰次数已刷新。" });
             }
           }
         }

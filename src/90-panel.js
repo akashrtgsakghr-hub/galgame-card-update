@@ -114,22 +114,6 @@
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
     const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
       (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    /* 周额度：这是「同一天里好感为什么会忽然不动」的唯一答案，
-       以前只在日志里写着，界面上完全看不到，玩家只能猜脚本是不是坏了。 */
-    let quotaHtml = '';
-    try {
-      const mode = getCurrentMode();
-      const cap = Number((MOON_FORMULA_PARAMS.weeklyCap[mode] || MOON_FORMULA_PARAMS.weeklyCap.normal)) || 0;
-      const used = Math.max(0, Number((ch._quota || {}).好感度周上限已用) || 0);
-      const remain = Math.max(0, Math.round((cap - used) * 10) / 10);
-      const full = cap > 0 && remain <= 0;
-      quotaHtml = '<div class="mp-lcd-quota" style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(148,163,184,.10);' +
-        'border:1px solid rgba(148,163,184,.16);font-size:11px;line-height:1.5;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;">' +
-        '<span style="color:#94a3b8;letter-spacing:.08em;">本周好感额度</span>' +
-        '<b style="color:' + (full ? '#fbbf24' : '#6ee7b7') + ';font-variant-numeric:tabular-nums;">' + used.toFixed(1) + ' / ' + cap.toFixed(1) + '</b>' +
-        '<span style="color:#94a3b8;font-size:10.5px;">' + (full ? '已满：剧情照走，加分等游戏内满 7 天重置' : '还能加 ' + remain.toFixed(1)) + '</span>' +
-        '</div>';
-    } catch (e) {}
     /* 「这轮到底跑没跑」+ 注入量：构造与渲染都在 51-settle-log.js 的 renderSettleTraceHtml 里 */
     return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
@@ -140,7 +124,7 @@
       playerAddressHtml +
       '<div class="mp-lcd-voice"><small>INNER VOICE · 心声</small>' + voiceStatusHtml + '<div>' +
         (voice ? lcdEscape(voice) : '<span style="color:#94a3b8;">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + quotaHtml + renderSettleTraceHtml(ch) + '</div>';
+      '</div></div>' + renderSettleTraceHtml(ch) + '</div>';
   }
 
   /* =========================================================

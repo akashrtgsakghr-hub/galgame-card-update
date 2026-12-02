@@ -411,7 +411,7 @@
   }
 
   function openAdaptiveResultDialog(charName, provider, initial) {
-    const initE = Math.max(-100, Math.min(100, Number(initial.好感度) || 0)); const initP = Number(initial.肉体值) || 0;
+    const initE = roundCent(Number(initial.好感度) || 0); const initP = Number(initial.肉体值) || 0;
     const initI = Number(initial.嫉妒值) || 0; const initEmoji = String(initial.情绪 || '😐');
     const initVoice = String(initial.心声 || '……'); const initReason = String(initial.推断理由 || '');
     const initStage = getRStageFromE(initE);
@@ -424,7 +424,7 @@
     showModalDialogCancelable('🌅 自适应开局 · 确认', html,
       function() {
         const mask = mainDoc.getElementById('moon-modal-mask');
-        const finalE = Math.max(-100, Math.min(100, Number(mask.querySelector('#moon-open-e').value) || 0)); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
+        const finalE = roundCent(Number(mask.querySelector('#moon-open-e').value) || 0); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
         const finalStage = getRStageFromE(finalE); try { mask.remove(); } catch (e) {}
         applyAdaptiveOpening(charName, { e: finalE, p: finalP, r: finalStage.r, i: initI, emoji: initEmoji, voice: initVoice });
       },
