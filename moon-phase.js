@@ -9,6 +9,17 @@
     return null;
   }
 
+  /* 酒馆页面里本来就有 <select id="world_info">，浏览器的「id 即全局变量」
+     会把那个 DOM 元素挂到 window.world_info 上。脚本用 `mainWin.world_info` 取世界书时，
+     拿到的可能就是这个下拉框 —— 当成世界书去遍历，结果是一条都认不出来。
+     所有读世界书的入口统一过一遍这个闸门。 */
+  function asWorldInfoObj(v) {
+    if (!v || typeof v !== 'object') return null;
+    if (typeof v.nodeType === 'number') return null;                       // Element / Document
+    if (typeof v.item === 'function' && typeof v.length === 'number') return null; // NodeList / HTMLCollection
+    return v;
+  }
+
   const SETTINGS_KEY = 'moon_phase_system_settings';
   const BIO_LIBRARY_KEY = 'moon_phase_bio_library';
   const TIMELINE_KEYWORDS_KEY = 'moon_phase_timeline_keywords';
@@ -24,17 +35,37 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.18.4';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.18.4 掌机滚动不漂了；终幕结算走后台；阶段锚定去掉】\n" +
-    "- **掌机面板上下滑不再「漂」**：显示屏的点阵背景和内阴影以前是跟文字一起重绘的，滚动时慢半拍，看起来像屏在自己游动。现在屏是独立绘制区，点阵挪到背景层，面板也不再跟着地址栏伸缩。顺手去了按钮的 300ms 点击延迟。\n" +
-    "- **终幕结算不用再往聊天框里塞提示词**：点「后台写终幕」，脚本自己调模型——先出结算卡（结局名 / 复盘 / 独白 / CG 提示词），再写 600~1000 字终幕正文，直接弹成报幕卡。想让它演在公屏上，还有「写进聊天」。\n" +
-    "- **后日谈也走后台**：点一下就分三章写完，不往聊天里塞几千字；阅读器里可以再选择「写进当前对话」。\n" +
-    "- **新增「脚本档案」**：终幕结算、副本战绩、结算旁白、后日谈都存在脚本本体里，不跟对话走——换聊天、换角色卡、换玩家设定，打开面板还能看到，也能导出 TXT。主菜单 → 脚本档案。「存进脚本」可以关，关掉就只留在当前对话。\n" +
-    "- **阶段锚定去掉了**：以前每个关系档都会下发一条「不得有肢体接触」「不得谈长期承诺」，把「相处三年的兄妹」压成刚认识。现在只给数值和阶段名，怎么演以你的设定和世界书为准。\n" +
-    "- **「在场」回归成事实**：以前判了 false 的角色，下一轮提醒里就没他了，状态卡停在离场那一刻；主要角色也容易被硬拉回来。现在离场角色仍会被提醒刷新状态，而且明确允许连续多轮不在场——他要回来得有由头。\n" +
-    "- **副本结算也走后台**：分数当场算完，结算旁白后台写（180~260 字 + 一句「主神：」评语），不占公屏，在「最近几局」里点「看结算」回看。\n" +
-    "- **建档先读你的人设**：以前只在开场白里找证据，你写的「相处三年」「我们是兄妹」被整段忽略。现在两处人设都读，先做关系摘要再定档；亲属 / 一起长大 / 十年以上 65~85，三年以上 50~70，真陌生人才 0~10 并走初见骰。\n" +
-    "- **重大转折由 AI 给数值**：`[转折|角色名|±数值|理由]`，±30 以内、必须带理由、不占每周额度。日常仍走脚本档位。";
+  const MOON_FORMULA_VERSION = '5.21.1';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.1 换新界面：五个模块，一屏看全，桌面也变宽了】\n" +
+    "- **一级导航只有五项**：首页 / 关系 / 编年与书 / 回忆娱乐 / 设置诊断。以前是八张平铺的卡，点之前得先想「这事归哪类」。\n" +
+    "- **桌面左栏常驻**：左边固定五个模块，中间是内容，翻页不用回顶层；面板也从 460 撑到 880。\n" +
+    "- **手机底部五个 tab**：单手拇指够得着；顶上的十字键和 A/B 收掉了，底部不再有两套控制区叠着。\n" +
+    "- **设置回了自己的模块**：以前「玩法与手感 / 外观与阅读 / AI 怎么演 / 开了就回不了头」挂在首页底部，现在跟着「设置诊断」走；进了模块也不再顶着那块掌机屏，内容直接从顶部开始。\n" +
+    "- **掌机屏限宽居中**：屏幕那块保持原比例，不跟着面板一起拉长（否则进度条会横贯整屏、数值飘到最右）。\n" +
+    "- 这一版**只换外壳和版式**：七个二级页、三十多个按钮、数值、存档、世界书全部原样，894 项回归全绿。\n" +
+    "\n" +
+    "📢【v5.21.0 世界书工坊：自己的设定书可以直接在月相里写、改、导】\n" +
+    "- **两类世界书分开管**：酒馆里那些只动「启用开关」，正文一个字都不碰；导进月相的存在脚本里，能改能删能导出。\n" +
+    "- **导入 / 新建**：酒馆导出的 JSON 直接吃进来。顶层字段、条目里不认识的字段全部原样保留，导出时一并写回，不会悄悄丢东西。\n" +
+    "- **条目编辑器**：标题、关键词、次要关键词、正文、常驻、启用、顺序都能改；正文用整屏大输入框，手机上也不会挤成一条缝。\n" +
+    "- **接管与还原**：打开「接管」才去动酒馆的开关，并记下接管前的样子；关掉就还回去。你自己在酒馆里改过的书，月相一律不覆盖。\n" +
+    "- **自有书真的会进 prompt**：常驻条目每轮都发，其余要等关键词在最近 4 条消息里出现才发，整本上限 6000 字。\n" +
+    "\n" +
+    "📢【v5.20.1 修三个「自动建档才犯」的毛病：心声不更新 / 阶段卡在 0 / 同一个角色两份档】\n" +
+    "- **心声不更新**：档案按卡名建（「长谷川 茗」），AI 写的是剧情里的名字（「长谷川」）时，`[心声|…]` 整条被当成查无此人丢回正文 —— 好感度照涨，心声永远「……」。现在名字按全半角 / 空格 / 括号归一化后再认。\n" +
+    "- **阶段一直是 0**：破门期以前会冻结阶段值，自动建档从 E=0 起步，过了 18 就冻住，能看到「好感 45 / 阶段 0 陌生人」。现在阶段每轮由好感度直接推，破门只保留「表白 / 承诺这类跨档结果要等解锁」这一层意思。\n" +
+    "- **一个角色两个档**：同一个角色的名字变体以前会被当成新角色补建一份 0 值档案，好感记在一份上、心声和情绪记在另一份上。现在先按归一化名字找已有档案再决定要不要新建。\n" +
+    "\n" +
+    "📢【v5.20.0 好感改成一轮一判：AI 只说发生了什么，值由脚本算】\n" +
+    "- **判定和数值分家**：以前脚本按「事件预算 ÷ 回合」摊分，等于替你预测还没发生的互动。现在 AI 只判这一轮发生了什么（日常/重要/重大、心情、方向、程度、依据），数值由脚本按「程度 × 类型 × 难度」算。\n" +
+    "- **不打分了也能写「无」**：没有足够依据就判无变化，不会被逼着给分；Ta 心情差 ≠ 好感下降，Ta 拒绝你 ≠ 该扣分。\n" +
+    "- **3 加 3 冷**：连续三轮有效增长后锁三轮，锁的回合弹「+0（冷却中，还剩 N 回合）」。负向另有独立的 3 扣 1 冷，只在安全锁开启时生效。\n" +
+    "- **阶段边界改成整数**：0–16 陌生人 / 17–33 熟人 / 34–50 朋友 / 51–67 亲友 / 68–84 知己 / 85–100 灵魂伴侣。\n" +
+    "- **阶段只说明关系基础，不是行为指令**：只保留一条硬约束 —— 不许在没有正文依据时演出超出当前阶段的关系基础。\n" +
+    "- **事件进度由脚本记**：日常 5 轮、重要/重大 10 轮，每轮告诉你第几轮；事件走完不额外送分。\n" +
+    "- **新增挑战难度**：有效回复只加 0.01~0.05，选项下面写清了预计时长。\n" +
+    "- **不再重复结算**：同一楼层同一内容只算一次；swipe / 删楼会把上一轮的分退回去再按新版算。\n" +
+    "- **存档兼容**：老存档不重置好感，阶段按新边界自动对齐，旧事件记录继续有效。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -143,27 +174,97 @@
       easy: { 日常: 1.0, 关键: 1.5, 重大: 3.0 },
       normal: { 日常: 0.5, 关键: 1.0, 重大: 2.0 },
       hard: { 日常: 0.5, 关键: 1.0, 重大: 2.0 },
-      hell: { 日常: 0.5, 关键: 1.0, 重大: 2.0 }
+      hell: { 日常: 0.5, 关键: 1.0, 重大: 2.0 },
+      challenge: { 日常: 0, 关键: 0, 重大: 0 }
     },
-    singleCap: 8.0, weeklyCap: { easy: 10.0, normal: 7.0, hard: 5.0, hell: 3.0 },
+    singleCap: 8.0, weeklyCap: { easy: 10.0, normal: 7.0, hard: 5.0, hell: 3.0, challenge: 1.0 },
     // 每种事件类型的基础值区间：注入时告诉 AI，结算时由脚本执行，AI 给超范围的值只取边界
     eventBaseRange: { 日常: [0.5, 2.0], 关键: [3.0, 5.0], 重大: [6.0, 10.0], 彩蛋: [6.0, 10.0] },
     dimToField: { E: '好感度', P: '肉体值', R: '阶段值', I: '嫉妒值' },
     abyssCoeff: {
       easy: { pos: 0.8, neg: 1.0 }, normal: { pos: 0.5, neg: 1.5 },
-      hard: { pos: 0.5, neg: 2.0 }, hell: { pos: 0.5, neg: 2.0 }
+      hard: { pos: 0.5, neg: 2.0 }, hell: { pos: 0.5, neg: 2.0 },
+      challenge: { pos: 0.5, neg: 2.0 }
     },
-    iceBreakProtect: { easy: true, normal: false, hard: false, hell: false },
+    iceBreakProtect: { easy: true, normal: false, hard: false, hell: false, challenge: false },
     iceBreakBonus: 5.0,
     ninetyPlus: { 日常: { crit: 0.5, success: 0.5, threshold: 11 }, 重大: { crit: 4.0, critHell: 3.0, success: 2.0, threshold: 11 } },
-    confessionPlayerMod: { easy: 5, normal: 0, hard: -3, hell: -5 }
+    confessionPlayerMod: { easy: 5, normal: 0, hard: -3, hell: -5, challenge: -5 },
+
+    /* ── 事件计分（v5.19.0）─────────────────────────────────────
+       AI 只负责「这一场是日常还是重大、大概几个回合、角色现在心情如何」，
+       数值由脚本按「事件预算 ÷ 回合数」摊到每一回合。为什么不让 AI 直接给数字：
+       模型对 0.03 和 0.05 没有校准能力，给出来的永远是那几个数，还解释不清。
+
+       一场事件的总分预算写死，是为了让「聊得多 ≠ 涨得多」：
+       玩家把一场重大写足 10 回合，拿满 14 分；赶着 3 回合收掉，只拿到 4 分左右。 */
+    eventScore: {
+      rounds: { 日常: 5, 重大: 10 },        // AI 没写回合数时的默认长度
+      minRounds: 3, maxRounds: 20,          // AI 写超了就夹，别让一场事件拖成 40 回合
+      budget: { 日常: 3.0, 重大: 14.0 },     // 一场事件的总分预算
+      /* 心情决定这一场值多少钱。恶劣是负的：写崩了要真扣，
+         否则「心情差」只是一句台词，玩家感觉不到代价。 */
+      moodMul: { 好: 1.3, 平: 1.0, 差: 0.35, 恶劣: -0.6 },
+      /* 难度只调分值，不调回合数 —— 回合数是叙事节奏，
+         难度改了回合数，同一个本在简单档要聊 5 句、地狱档要聊 10 句，很割裂。 */
+      diffMul: { easy: 1.2, normal: 1.0, hard: 0.8, hell: 0.6 },
+      /* 3 加 3 冷：连续加满 3 回合就锁 3 回合，锁的回合弹「+0（冷却中）」。
+         不加这道闸，模型会把「每次都在加」当成常态，节奏就没有起伏了。
+         因为只有一半回合在付钱，所以预算按付钱回合摊（见 payRatio），
+         一场事件的总额不变，变得只是「什么时候拿到」。 */
+      cooldownAfter: 3, cooldownRounds: 3, payRatio: 0.5,
+      capPerRound: { 日常: 1.6, 重大: 4.0 }, // 单回合硬顶，防止 AI 一次给爆
+
+      /* ── 挑战难度：单独一套算法 ──────────────────────────────
+         不走事件预算，回到「一条回复给一点」。
+         数值是他定的 0.01~0.05，配 3 加 3 冷，均摊每条约 0.015。
+         加满 100 要 6600 条以上，按每小时 40 条算约 170 小时 ——
+         这个模式本来就是给「一整个月只玩一张卡」的人准备的，
+         所以选项下面必须把时长写出来，不能让玩家选完才发现。
+         estReplyPerHour 只用于算预计时长与文案，不参与结算。 */
+      challenge: { perReplyMin: 0.01, perReplyMax: 0.05, estReplyPerHour: 40 }
+    },
+
+    /* ── 按回复判定（v5.20.0）─────────────────────────────────────
+       任务书的口径：AI 只判「这一轮发生了什么」，值由脚本算。
+       AI 输出四件事：互动类型 / 心情 / 方向 / 影响程度 + 一句依据。
+
+       心情只做 ±10% 的方向校正，不单独定价 —— 否则「她笑了笑」就能换分。
+       定价的主维度是影响程度：轻微到极大差 10 倍，这才是「写了多少东西」的量纲。 */
+    judge: {
+      base: { 轻微: 0.6, 普通: 1.5, 显著: 3.0, 极大: 6.0 },
+      typeMul: { 日常: 1.0, 重要: 1.5, 重大: 2.0 },
+      /* 心情只动 10%：好 1.1 / 平 1.0 / 差 0.9。
+         不设「心情差就扣分」—— 心情是状态，不是评价，扣分必须由方向判定给。 */
+      moodMul: { 好: 1.1, 平: 1.0, 差: 0.9 },
+      diffMul: { easy: 1.2, normal: 1.0, hard: 0.8, hell: 0.6 },
+      capPerReply: 12,          // 极大 × 重大 = 12，正好顶到这
+      /* 冷却：正 3 加 → 3 回复；负 3 扣 → 1 回复（仅 safetyLock 开）。
+         两个计数器分开存，互不清零。 */
+      posStreak: 3, posCooldown: 3,
+      negStreak: 3, negCooldown: 1,
+      /* 事件完成奖励：默认 0。任务书 6.2 —— 逐次结算已经付过了，
+         结束再给一次就是重复计分，而且会诱导 AI 把事件硬写成成功。 */
+      eventBonus: 0,
+      /* 挑战难度：有效正向 +0.01~0.05，负向同量级，不走程度表。 */
+      challenge: { min: 0.01, max: 0.05 }
+    }
   };
 
   const LUNAR_META = {
     easy: { name: '简单', glyph: '🌕', title: '满月', quota: '10.0', detail: '加分最多、也不容易翻脸。想慢慢谈恋爱的卡选这个。' },
     normal: { name: '普通', glyph: '🌗', title: '下弦月', quota: '7.0', detail: '加分适中，日常和冲突都能跑。不知道选哪个就选这个。' },
     hard: { name: '困难', glyph: '🌙', title: '峨眉月', quota: '5.0', detail: '每周能加的分更少，更难哄。适合冲突多、节奏快的卡。' },
-    hell: { name: '地狱', glyph: '🌑', title: '新月', quota: '3.0', detail: '加分最少，而且默认锁剧情（回不了头）。适合重度虐恋、黑深残的卡。' }
+    hell: { name: '地狱', glyph: '🌑', title: '新月', quota: '3.0', detail: '加分最少，而且默认锁剧情（回不了头）。适合重度虐恋、黑深残的卡。' },
+    /* 挑战：不是「更难的 hell」，是另一套算法 —— 不用事件预算，一条回复给 0.01~0.05。
+       eta 是给选项下面那行警告用的，口径写死在 detail 里，玩家选之前就知道要多久。 */
+    challenge: {
+      name: '挑战', glyph: '🌘', title: '残月', quota: '0.05',
+      eta: '约 1111 小时 / 133 天',
+      detail: '有效回复只加 0.01~0.05，加满 100 点预计要 3300~10000 次有效互动。'
+        + '按每次 0.03、每小时 40 条、每天 50 条估算：约 6666 条回复、1111 小时、133 天。'
+        + '这是给「一整个月只玩一张卡」的人准备的，图快别选。'
+    }
   };
   const ARCADE_DIFFICULTY_HINTS = {
     easy: '低速巡航 · 适合熟悉操作',
@@ -174,20 +275,30 @@
 
   function getRStageFromE(E) {
     const e = Number(E) || 0;
-    if (e <= -80) return { r: -5, name: '势不两立', desc: '你死我活的仇敌' };
-    if (e < -60) return { r: -4, name: '不共戴天', desc: '深仇大恨，拒绝一切和解' };
-    if (e < -40) return { r: -3, name: '仇视', desc: '主动排斥，言语攻击性强' };
-    if (e < -20) return { r: -2, name: '明确敌意', desc: '抗拒对方，不掩饰厌恶' };
-    if (e < 0) return { r: -1, name: '轻微反感', desc: '保持戒心，不主动靠近' };
-    if (e < 18) return { r: 0, name: '拒绝认识', desc: '陌生人，不熟不厌' };
-    if (e < 38) return { r: 1, name: '愿意认识', desc: '初步接触，保持礼貌距离' };
-    if (e < 58) return { r: 2, name: '犹豫观望', desc: '情感萌芽，立场摇摆' };
-    if (e < 78) return { r: 3, name: '愿意尝试', desc: '愿意投入心力，态度转正' };
-    if (e < 98) return { r: 4, name: '认真经营', desc: '已认定对方，主动付出，长期投入' };
-    return { r: 5, name: '渴望永恒', desc: '至死不渝的爱，此生唯一' };
+    /* 阶段边界集中在这一处（v5.20.0）：任务书要求整数区间，每档 17 点。
+       0–16 陌生人 / 17–33 熟人 / 34–50 朋友 / 51–67 亲友 / 68–84 知己 / 85–100 灵魂伴侣。
+       别把 17/34/51 这些数散到别处 —— 改一次边界要保证面板、注入、阶段门读的是同一份。
+
+       负档沿用旧口径（-20 一档），命名与正档同语感：
+       疏远 / 嫌隙 / 交恶 / 结仇 / 死敌。 */
+    if (e <= -80) return { r: -5, name: '死敌', desc: '已经动手，没有回头路' };
+    if (e < -60) return { r: -4, name: '结仇', desc: '公开对立，不再掩饰' };
+    if (e < -40) return { r: -3, name: '交恶', desc: '见面就刺，话里带刃' };
+    if (e < -20) return { r: -2, name: '嫌隙', desc: '有了芥蒂，能不往来就不往来' };
+    if (e < 0) return { r: -1, name: '疏远', desc: '客气，但刻意保持距离' };
+    if (e <= 16) return { r: 0, name: '陌生人', desc: '不认识，也谈不上印象' };
+    if (e <= 33) return { r: 1, name: '熟人', desc: '认得，会打招呼，有事能说上两句' };
+    if (e <= 50) return { r: 2, name: '朋友', desc: '能聊私事，愿意帮忙' };
+    if (e <= 67) return { r: 3, name: '亲友', desc: '关系非常亲近的朋友，愿意示弱、愿意托付小事' };
+    if (e <= 84) return { r: 4, name: '知己', desc: '你的判断会影响Ta的选择，反过来也一样' };
+    return { r: 5, name: '灵魂伴侣', desc: '此生只有这一个' };
   }
 
   function roundHalf(v) { return Math.round(Number(v) * 2) / 2; }
+  /* 百分位取整。事件计分一回合只有 0.6~2.2，roundHalf 会把这些零头
+     全部抹成 0 或 0.5 —— 玩家看到「结算了但一点没动」。
+     E 维度单独走这条，其余维度仍用 roundHalf（0.5 的颗粒度够用）。 */
+  function roundCent(v) { return Math.round(Number(v) * 100) / 100; }
   function getDimCoeff(v) {
     const n = Number(v) || 0;
     if (n < 30) return 0.5; if (n <= 60) return 1.5; if (n <= 80) return 1.0; return 0.5;
@@ -1181,6 +1292,146 @@
     return out;
   }
 
+  /* ── 事件标签：把「这一场是日常还是重大」交给 AI ─────────────
+     格式： [事件|事件名|日常或重大|总回合|心情]
+     例：   [事件|雨夜送伞|重大|10|好]
+
+     AI 只声明四件事，数值一律由脚本按预算摊分（见 47-eventscore.js）：
+       · 事件名整场不许改，改了就算另一个事件（同名满回合后重开，速率不变）
+       · 回合数只是这一场的长度，脚本每轮注入「第 N/M 回合」，
+         不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
+       · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
+     没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
+  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*事件\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+
+  function normalizeEventMood(raw) {
+    const s = String(raw || '').trim();
+    if (/恶劣|极差|崩溃|糟透|糟糕透顶/.test(s)) return '恶劣';
+    if (/差|低落|难过|烦躁|生气|冷淡|失望/.test(s)) return '差';
+    if (/好|不错|愉快|开心|愉悦|心动|暧昧/.test(s)) return '好';
+    return '平';
+  }
+
+  function extractAllEventTags(mes) {
+    const out = [];
+    if (!mes) return out;
+    const text = String(mes);
+    const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!parts.length) continue;
+      let name = '', type = '', rounds = 0, mood = '';
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (/^(日常|重大|关键|彩蛋)$/.test(p)) { type = (p === '重大' || p === '彩蛋') ? '重大' : '日常'; continue; }
+        if (/^\d{1,2}$/.test(p)) { rounds = parseInt(p, 10) || 0; continue; }
+        if (/^(好|平|差|恶劣)$/.test(p)) { mood = p; continue; }
+        if (!name) { name = p; continue; }
+        if (!mood) mood = normalizeEventMood(p);
+      }
+      name = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!name || name.length > 24) continue;           // 没名字就没法续接，直接丢
+      out.push({
+        name: name,
+        type: type || '日常',
+        rounds: rounds,
+        mood: mood || '平',
+        index: m.index, end: re.lastIndex, fullMatch: m[0]
+      });
+    }
+    return out;
+  }
+
+  /* 同一角色同一轮只认一条事件标签：写两条说明模型在试探，取第一条。
+     多人同场时只给主目标 —— 一场事件写两份，两个人的预算各算一遍，
+     等于凭空多出一倍的分。 */
+  function pickEventTagForCharacter(tags, charName, activeCharCount, primaryName) {
+    if (!Array.isArray(tags) || !tags.length) return null;
+    const t = tags[0] || null;
+    if (!t) return null;
+    if (activeCharCount > 1) {
+      const clean = String(charName || '').trim();
+      const target = String(primaryName || '').trim();
+      if (!clean || clean !== target) return null;
+    }
+    return t;
+  }
+
+  /* ── 判定标签（v5.20.0）：AI 只描述发生了什么，值由脚本算 ─────
+     格式： [判定|角色名|互动类型|心情|方向|影响程度|依据]
+     例：   [判定|长谷川茗|日常|平|正|普通|他把伞塞回她手里，她愣了一下才接]
+
+     · 互动类型 日常 / 重要 / 重大 —— 决定量纲
+     · 心情     好 / 平 / 差 —— 只做 ±10% 校正，不单独定价
+     · 方向     正 / 负 / 无 —— 无变化必须能写，不能被逼着给分
+     · 影响程度 轻微 / 普通 / 显著 / 极大 —— 主维度
+     · 依据     必须引正文里真实发生的事；写不出来就判「无」
+
+     放宽与收紧的地方：
+       放宽 —— 字段顺序不敏感，可少写角色名（单人场景），「无」只要一个方向词。
+       收紧 —— 没有依据（<4 字）整条丢弃；方向和程度互相矛盾（正向 + 轻微缺程度）按缺省补。 */
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
+  const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
+
+  function normalizeJudgeDir(raw) {
+    const s = String(raw || '').trim();
+    return JUDGE_DIRS[s] || JUDGE_DIRS[s.replace(/[^正负无向变化增加减少升降不持平均]/g, '')] || '';
+  }
+
+  function extractAllJudgeTags(mes) {
+    const out = [];
+    if (!mes) return out;
+    const text = String(mes);
+    const re = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!parts.length) continue;
+      let charName = '', type = '', mood = '', dir = '', degree = '', why = '';
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!type && /^(日常|重要|重大)$/.test(p)) { type = p; continue; }
+        if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
+        if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
+        if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
+        if (!charName && (type || dir || degree || mood)) { why = p; continue; }   // 前面的类别字段后面的都算依据
+        if (!charName) { charName = p; continue; }
+        why = why ? (why + ' ' + p) : p;
+      }
+      if (!dir) continue;                                  // 没有方向就不结算
+      why = String(why || '').replace(/\s+/g, ' ').trim();
+      if (dir !== '无' && why.length < 4) continue;          // 没依据不许加分，也不许扣分
+      if (dir === '无') degree = '普通';
+      if (!degree) degree = '普通';
+      out.push({
+        charName: charName, type: type || '日常', mood: mood || '平',
+        dir: dir, degree: degree, why: why.slice(0, 60),
+        index: m.index, end: re.lastIndex, fullMatch: m[0]
+      });
+    }
+    return out;
+  }
+
+  /* 同一轮同一角色只认第一条：写两条说明它在试探 */
+  function pickJudgeTagForCharacter(tags, charName, activeCharCount, primaryName) {
+    if (!Array.isArray(tags) || !tags.length) return null;
+    const clean = String(charName || '').trim();
+    let named = null;
+    for (let i = 0; i < tags.length; i++) {
+      const t = tags[i];
+      if (!t.charName) continue;
+      if (t.charName === clean || clean.indexOf(t.charName) >= 0 || t.charName.indexOf(clean) >= 0) { named = t; break; }
+    }
+    if (named) return named;
+    const nameless = tags.filter(function (t) { return !t.charName; });
+    if (!nameless.length) return null;
+    if (activeCharCount <= 1) return nameless[0];
+    const target = String(primaryName || '').trim();
+    return (clean && clean === target) ? nameless[0] : null;
+  }
+
   /* 转折标签只取一条：同一角色同一轮写两条，后面那条大概率是模型凑数 */
   function pickTurnTagForCharacter(tags, charName, activeCharCount, primaryName) {
     if (!Array.isArray(tags) || !tags.length) return null;
@@ -1298,7 +1549,7 @@
     const before = Number(ch.好感度) || 0;
     const newE = roundHalf(before + inv.delta);
     ch.好感度 = newE;
-    // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却写着愿意认识」的自相矛盾
+    // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却已经写着熟人」的自相矛盾
     ch.阶段值 = getRStageFromE(newE).r;
     quota._firstMeetDone = true;
     try { delete quota._初见待结算; } catch (e) { quota._初见待结算 = false; }
@@ -1315,7 +1566,7 @@
     if (tag) { try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {} }
     const diceTxt = '1d20=' + inv.dice + (inv.adv || inv.dis ? '（优势 ' + inv.adv + ' / 劣势 ' + inv.dis + '）' : '');
     let resultText = '';
-    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入愿意认识';
+    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入熟人';
     else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E-10，第一印象就是负的';
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';
@@ -1653,7 +1904,8 @@
 async function _collectAllWorldbooks(includeDisabled) {
   const all = [];
   const ctx = getSTCtx();
-  const raw = (mainWin && mainWin.world_info) || (window && window.world_info) || (ctx && ctx.world_info) || null;
+  const raw = asWorldInfoObj((mainWin && mainWin.world_info) || (window && window.world_info)) ||
+    asWorldInfoObj(ctx && ctx.world_info);
   if (raw) {
     const books = [];
     if (Array.isArray(raw)) {
@@ -1686,7 +1938,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         });
       }
     }
-    if (all.length > 0) return all;
+    if (all.length > 0) { try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {} return all; }
   }
     let names = [];
     try { if (ctx && typeof ctx.getWorldInfoNames === 'function') names = await ctx.getWorldInfoNames(); } catch (e) {}
@@ -1703,6 +1955,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), content: content, constant: e.constant === true });
       }
     }
+    try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {}
     return all;
   }
 
@@ -1759,7 +2012,7 @@ async function _collectAllWorldbooks(includeDisabled) {
     const mod = MOON_FORMULA_PARAMS.confessionPlayerMod[mode] || 0;
     const dice = Math.floor(Math.random() * 20) + 1;
     const total = dice + mod + Math.floor(E / 10) + 3; const passed = total >= 20;
-    if (passed) { quota.表白期已通过 = true; if (R < 5) ch.阶段值 = R + 1; }
+    if (passed) { quota.表白期已通过 = true; }
     else { const penalty = roundHalf(0.5 * 2.0); ch.好感度 = roundHalf(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
     return { passed: passed, dice: dice, mod: mod, total: total };
   }
@@ -1780,7 +2033,7 @@ async function _collectAllWorldbooks(includeDisabled) {
       const dice = Math.floor(Math.random() * 20) + 1; q.下次暗掷 = addDaysToGameTime(currentTime, GATE_CHAR_ROLL_DAYS);
       const roll = { side: '角色侧', dice: dice, threshold: threshold, result: '' };
       if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { ch.阶段值 = R + 1; q.R阶段门 = false; roll.result = '成功，R+1'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: R + 1, side: '角色侧' }; }
+      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
       else roll.result = '失败，R不变，继续冻结';
       rolls.push(roll);
     }
@@ -1789,7 +2042,7 @@ async function _collectAllWorldbooks(includeDisabled) {
       const dice = Math.floor(Math.random() * 20) + 1; q.玩家本周已掷 = true;
       const roll = { side: '玩家侧', dice: dice, threshold: threshold, result: '' };
       if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { ch.阶段值 = R + 1; q.R阶段门 = false; roll.result = '成功，R+1'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: R + 1, side: '玩家侧' }; }
+      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
       else { q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '失败，3天内不能再掷'; }
       rolls.push(roll);
     }
@@ -1816,17 +2069,17 @@ async function _collectAllWorldbooks(includeDisabled) {
       }
       if (g.type === 'gate_enter') {
         lines.push('【' + g.char + '】好感度 E=' + g.E + ' 已到达破门节点 ' + g.node + '。');
-        lines.push('  → 进入破门期：R 阶段冻结（角色心中有过不去的坎），但 E 依然可以正常增加。阈值 = ' + g.threshold);
-        lines.push('  → 状态说明：R 阶段暂时冻结，E 仍可结算；此状态不规定角色必须如何回应玩家。');
+        lines.push('  → 进入破门期：本档的关系权限尚未解锁（表白、承诺这类"跨档"内容要等这次破门）。E 与阶段数值照常随剧情走，不冻结。阈值 = ' + g.threshold);
+        lines.push('  → 状态说明：破门期只影响解锁，不规定角色必须如何回应玩家。');
       } else if (g.type === 'gate_success') {
-        lines.push('【' + g.char + '】阶段门突破！由' + g.side + '掷骰成功。');
-        lines.push('  → 阶段值 R 上升至 ' + g.newR + '，关系正式进入新阶段。');
-        lines.push('  → 状态说明：脚本已将 R 阶段推进至新值；具体关系表现仍由角色性格和实际剧情决定。');
+        lines.push('【' + g.char + '】破门成功！由' + g.side + '掷骰成功。');
+        lines.push('  → 本档关系权限已解锁（当前阶段 R=' + g.newR + '）。');
+        lines.push('  → 状态说明：解锁只代表"可以走到这一步"，具体关系表现仍由角色性格和实际剧情决定。');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + r.result); }
       } else if (g.type === 'gate_roll') {
-        lines.push('【' + g.char + '】阶段门判定（未突破）：');
+        lines.push('【' + g.char + '】破门判定（未通过）：');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + r.result); }
-        lines.push('  → 状态说明：本次判定未突破，R 保持不变；不要求角色采取固定的停滞或退缩行为。');
+        lines.push('  → 状态说明：本次破门未通过，解锁继续推迟；E 与阶段数值不受影响，也不要求角色采取固定的停滞行为。');
       } else if (g.type === 'event_update') {
         const e = g.event;
         if (e.type === 'world_event') {
@@ -1886,7 +2139,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         lines.push('· ' + name + '｜好感 E=' + E + '（关系阶段：' + stage.name + ' / R=' + R + '）｜肉体 P=' + P + '｜嫉妒 I=' + I +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
           (address ? '｜已登记对玩家称呼「' + address + '」' : ''));
-        lines.push('  本周正向好感额度：' + used.toFixed(1) + '/' + cap.toFixed(1) + '，剩余 ' + remain.toFixed(1) + '（脚本按游戏内满 7 天重置）');
+        /* 周额度只约束老标签那条路，不再往这里播报（v5.20.0 主线改成按回复判定） */
         if (address) {
           lines.push('  对玩家的专属称呼已固定为「' + address + '」；后续自然使用，不要擅自更改，也不要每句话都重复。');
         } else if (E >= 58 || R >= 3) {
@@ -1923,20 +2176,47 @@ async function _collectAllWorldbooks(includeDisabled) {
         else if (importance === '次要') lines.push('  · 角色定位：次要角色 —— 可以互动，但不要抢主线攻略对象的戏份。');
         else lines.push('  · 角色定位：NPC —— 只做功能性出场，不展开情感线。');
         const _es = (ch._quota || {})._eventState || {};
-        if (_es.当前事件 && Number(_es.剩余回合) > 0) {
-          lines.push('🎬【事件导演·本轮已定事件】「' + _es.当前事件 + '」（' + (_es.事件类型 || '日常') + '），还剩 ' + _es.剩余回合 + ' 回合。');
-          lines.push('  → 你只负责扩写：把这件事的场面、对话、心理、细节写足，每轮只推进一小步。');
-          lines.push('  → 这件事没走完之前，不要另起新事件、不要跳过时间、不要突然转场，剧情必须围着它转。');
+        /* 这一个 forEach 是独立作用域：阶段名要在这里重新推一次 */
+        const stage = getRStageFromE(Number(ch.好感度) || 0);
+        const _tr = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
+        /* 事件进度：脚本记，AI 只读。不让模型自己数回合 —— 数不准，
+           而且它会把「现在是第三回合」写进正文。 */
+        if (_tr && _tr.事件) {
+          const ev = _tr.事件;
+          lines.push('🎬【事件】「' + ev.名 + '」（' + ev.类型 + '）第 ' + Math.max(1, ev.已用) + '/' + ev.总回合 + ' 回合。');
+          if (ev.已完成) lines.push('  → 这一场已经走完，本轮收尾；下一段可以开新事件。');
+          else lines.push('  → 把这一场推完再收尾，不要提前跳到结果。');
+          lines.push('  → 事件名整场不变；换新事件时输出 [事件|事件名|日常或重要或重大|回合数]。');
+        } else {
+          if (_es.当前事件 && Number(_es.剩余回合) > 0) {
+            lines.push('🎬【事件导演·本轮已定事件】「' + _es.当前事件 + '」（' + (_es.事件类型 || '日常') + '），还剩 ' + _es.剩余回合 + ' 回合。');
+          }
+          lines.push('🎬【事件】当前没有进行中的事件。');
+          lines.push('  → 开新事件时输出一行：[事件|事件名|日常或重要或重大|回合数]（日常 5、重要/重大 10 回合）。');
+          lines.push('  → 玩家发起的事同样算：玩家约 Ta、摊牌、做出决定性举动，也按这个标准分类。');
         }
-        lines.push('【' + name + '】本轮事件类型：' + eventType + '，请在区间 ' + range + ' 内挑一个基础值。');
-        lines.push('  输出格式：' + (multiCard ? '[Sylveina|' + name + '|' + levelTag + '|+/-|基础值]' : '[Sylveina|' + levelTag + '|+/-|基础值]') + '，例：' + (multiCard ? '[Sylveina|' + name + '|' + levelTag + '|+|3.5]' : '[Sylveina|' + levelTag + '|+|3.5]'));
+        /* 关系状态 + 唯一硬约束。只给事实和一条底线，不写「该阶段应该怎样表现」。 */
+        const _cool = [];
+        if (_tr && _tr.正冷却 > 0) _cool.push('正向增长冷却中，还剩 ' + _tr.正冷却 + ' 次回复');
+        if (_tr && _tr.负冷却 > 0) _cool.push('负向扣分冷却中，还剩 ' + _tr.负冷却 + ' 次回复');
+        lines.push('📊【关系状态】好感 ' + Math.round((Number(ch.好感度) || 0) * 100) / 100 + '/100 · ' + stage.name
+          + (_cool.length ? ' · ' + _cool.join('，') : ''));
+        lines.push('   → 阶段不是行为指令：它只说明「现在有多少关系基础」，不规定 Ta 该冷淡还是该亲近。');
+        lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
+          + '」这个阶段所能支撑的关系基础（长期默契、深厚信任、稳定依恋、伴侣式关系）。'
+          + '这条只限制「没有依据的关系基础」，不限制吸引、主动、拥抱、救助等具体行为。');
+        lines.push('🔎【本轮判定】正文结束后输出一行：');
+        lines.push('   [判定|' + name + '|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据（引正文）]');
+        lines.push('   → 只判已经发生的事；依据写不出就判「无」，不要为了给分编一个理由。');
+        lines.push('   → 方向、心情、程度分开判：Ta 心情差 ≠ 好感下降；Ta 拒绝你 ≠ 该扣分。');
+        lines.push('   → 数值不用你给，脚本按「程度 × 类型 × 难度」结算；写超范围也只取边界。');
         const days = Number(es._距离主线天数);
         if (!isNaN(days) && isFinite(days)) {
           if (days <= 0) lines.push('  ⚡ 主线节点已触发：请全力演绎当前剧情，不得回避核心冲突。');
           else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：剧情应快速升温，为即将到来的大事件做最后铺垫，营造暴风雨前的宁静。');
           else if (days <= 9) lines.push('  ⚠️ 距主线节点还有 ' + Math.floor(days) + ' 天：请开始铺垫、埋伏笔，适时通过NPC或环境暗示危机逼近。');
         }
-        if (q.R阶段门 === true) lines.push('  ⚠️ 阶段门冻结中：R 暂时不变，E 仍可正常结算；这是数值状态，不规定角色必须如何表现。');
+        if (q.R阶段门 === true) lines.push('  ⚠️ 破门期：这一档的关系权限还没解锁（表白/承诺这类跨档内容要等破门成功）；数值本身照常走，不规定角色必须如何表现。');
         /* 本轮的关系边界。这是「分数锁死了、演出还在涨」的正面解法：
            光报一个 E=71 给它，AI 只会按剧情惯性往上推；把「这一档不许出现什么」列出来，
            它才有东西可以对照。和上面的阶段门提示不重复——那条讲数值，
@@ -1954,15 +2234,9 @@ async function _collectAllWorldbooks(includeDisabled) {
                 + '不要因为当前数值不高，就把老熟人演成刚认识。');
             }
           }
-          const _cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-          const _used = Math.min(_cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-          const _remain = roundHalf(_cap - _used);
-          if (_remain <= 0) {
-            lines.push('  🔒 【' + name + '】本周好感额度已用尽（' + _used.toFixed(1) + '/' + _cap.toFixed(1) + '）：这一轮 E 不会再涨，写标签也会被丢弃。');
-            lines.push('     → 叙事上同样停住：把这一场写「厚」（细节、气氛、心理、对白的停顿），不要写「深」（关系跃迁、新的亲密推进、升级性质的措辞）。');
-          } else if (_remain <= 1.5) {
-            lines.push('  ⚠️ 【' + name + '】本周好感额度只剩 ' + _remain.toFixed(1) + '：这一轮最多只能再往前一点点，不要写成关系大跃进。');
-          }
+          /* 周额度已经不在主线上了（v5.20.0 改成按回复判定，冷却由 judge 管）。
+             这里不再播报额度 —— 播报一个不再生效的上限，只会让 AI 以为「这周加不了分」。
+             老标签 [Sylveina] 那条路仍然受周额度约束，但它已经不是主通道。 */
         }
         const db = q._debuff || {};
         if (db.冷战期 === true) lines.push('  💣 冷战期标记仍有效：持续时间与解除条件由脚本判定；该标记只提供关系背景，不指定角色必须采取的言行。');
@@ -2181,7 +2455,17 @@ async function _collectAllWorldbooks(includeDisabled) {
            否则这里会出现「12.0/7.0（剩余 0.0）」这种自相矛盾的读数。 */
         const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
         const remain = Math.max(0, roundHalf(cap - used));
-        lines.push('角色「' + name + '」：E=' + E + '；关系阶段=' + stage.name + '；脚本阶段值 R=' + R + '；P=' + P + '；I=' + I + '；本周正向 E 额度=' + used.toFixed(1) + '/' + cap.toFixed(1) + '（剩余 ' + remain.toFixed(1) + '）。');
+        /* 关系事实：只陈述状态，不给行为指导（任务书第八节）。 */
+        const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
+        const _eShow = Math.round((Number(E) || 0) * 100) / 100;
+        const _evTxt = (_jf && _jf.事件)
+          ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
+          : '当前事件=无';
+        const _cdTxt = [];
+        if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
+        if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
+        lines.push('角色「' + name + '」：好感=' + _eShow + '/100；关系阶段=' + stage.name + '；'
+          + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
       lines.push('不要在正文中解释这些数值或复述关系分析；它们只用于维持上下文一致。');
@@ -2299,7 +2583,8 @@ async function _collectAllWorldbooks(includeDisabled) {
        每回合做一次自然回落（见 applyEnvyDecay）。 */
     if (dim === 'I' && Math.abs(delta) > 5) delta = Math.sign(delta) * 5;
     if (dim !== 'P' && Math.abs(delta) > MOON_FORMULA_PARAMS.singleCap) delta = Math.sign(delta) * MOON_FORMULA_PARAMS.singleCap;
-    delta = roundHalf(delta);
+    /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平 */
+    delta = (dim === 'E') ? roundCent(delta) : roundHalf(delta);
     let weeklyBlocked = false;
     if (dim === 'E' && delta > 0) {
       if (!charData._quota) charData._quota = {};
@@ -2313,7 +2598,7 @@ async function _collectAllWorldbooks(includeDisabled) {
       if (delta > 0) q.好感度周上限已用 = roundHalf(used + delta);
     }
     if (dim === 'R') delta = 0;
-    let newValue = roundHalf(oldValue + delta);
+    let newValue = (dim === 'E') ? roundCent(oldValue + delta) : roundHalf(oldValue + delta);
     /* 下限一律 0（负数没意义）；上限只有嫉妒有。
        肉体不封顶 —— 用户要的是「可以一口气加很多」，
        硬塞一个 100 的天花板，剧情里真要连着写几场亲密戏就会卡住不动，
@@ -2372,26 +2657,24 @@ async function _collectAllWorldbooks(includeDisabled) {
     return { oldValue: cur, newValue: next, delta: roundHalf(next - cur), fieldName: '嫉妒值', dimension: 'I', days: days, base: base };
   }
 
+  /* 阶段值永远等于 E 推出来的那一档。
+     v5.20.0 之前这里留了一道「破门期冻结」：E 冲到 18/38/58 这些节点时把 R 卡住，
+     要等掷骰成功才放行。问题出在「自动建档」——那份档案从 E=0、R=0 起步，
+     一旦 E 涨到 18 就进破门期，而破门骰按游戏日（7 天）才掷一次，
+     玩家会连续几十轮看到「好感 45 / 阶段 0 陌生人」，AI 也跟着把老熟人演成刚认识。
+     现在阶段只是状态，跟 E 一一对应；破门降级成「解锁标记」（见 processGateForChar），
+     它记录的是「这段关系有没有走完一次正式跨档」，不再否定已经发生的好感。 */
   function syncStageWithAffection(ch) {
     if (!ch || typeof ch !== 'object') return false;
     const E = Number(ch.好感度) || 0;
     const curR = Number(ch.阶段值) || 0;
-    const targetStage = getRStageFromE(E);
-    const targetR = targetStage.r;
+    const targetR = getRStageFromE(E).r;
     const q = ch._quota || (ch._quota = {});
-    if (targetR < curR) {
-      ch.阶段值 = targetR;
-      if (targetR < 0) q.R阶段门 = false;
-      return true;
-    }
-    if (targetR > curR && q.R阶段门 !== true) {
-      const nextGate = getNextGateNode(curR);
-      if (nextGate === null || E < nextGate || curR < 0) {
-        ch.阶段值 = targetR;
-        return true;
-      }
-    }
-    return false;
+    if (targetR === curR) return false;
+    ch.阶段值 = targetR;
+    /* 掉回负档/回到陌生人以下时，破门标记一并作废，下一档要从头走 */
+    if (targetR < 0) q.R阶段门 = false;
+    return true;
   }
 
   // 无名标签（AI 没写名字）只归属一个「主目标」，避免多人卡里一个标签打到所有角色
@@ -2595,18 +2878,24 @@ async function _collectAllWorldbooks(includeDisabled) {
       });
     }
     _applyBackendVarLines(text, statData, out.applied);
-    // [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
-    // 名字对不上任何角色时原样留着 —— 宁可让玩家看到一行怪东西，也别吞掉可能是伏笔的内容。
-    // 和「角色.X.心声=…」共用同一套「已收到 / 本轮重复」登记，状态卡不用另做一套。
+    /* [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
+       名字解析走和「角色.X.心声=」同一条 _findCharKey（全半角 / 空格 / 括号后缀都会归一化）。
+       以前这里直接用 statData.角色[nm] 做精确匹配 —— 档案是按卡名建的（「长谷川 茗」），
+       AI 写的是剧情里的名字（「长谷川」），于是整条标签被当成"对不上的人"丢回正文：
+       好感度因为判定标签走模糊匹配照常涨，心声却永远是「……」。这就是
+       「自动建档之后只有好感度在动、心声不更新」的直接原因。
+       名字确实对不上任何角色时仍然原样留着 —— 那可能是还没入档的新人，宁可让玩家
+       看到一行怪东西，也别吞掉可能是伏笔的内容。 */
     try {
       text = text.replace(new RegExp(VOICE_TAG_GLOBAL_RE.source, 'gi'), function(full, name, value) {
         const nm = String(name == null ? '' : name).trim();
         const v = String(value == null ? '' : value).trim();
-        const ch = statData.角色 && statData.角色[nm];
+        const key = (statData.角色 && _findCharKey(statData.角色, nm)) || '';
+        const ch = key ? statData.角色[key] : null;
         if (!ch || !v) return full;
         const prev = String(ch.心声 == null ? '' : ch.心声);
         ch.心声 = v;
-        out.applied.push(nm + (prev === v ? '.心声重复' : '.心声'));
+        out.applied.push(key + (prev === v ? '.心声重复' : '.心声'));
         return '';
       });
     } catch (e) {}
@@ -3010,6 +3299,262 @@ async function _collectAllWorldbooks(includeDisabled) {
     return formatGameTime(newDate);
   }
 
+/* ══════════════════════════════════════════════════════════════════════
+   按回复判定（v5.20.0）
+
+   任务书口径：AI 只描述「这一轮发生了什么」，数值一律由脚本算。
+   旧版按事件预算摊分，等于用「预测的未来互动量」定价 —— 与 6.2 冲突，已废弃。
+
+   一轮的结算：
+     base = 影响程度(0.6 / 1.5 / 3.0 / 6.0)
+          × 互动类型(日常 1.0 / 重要 1.5 / 重大 2.0)
+          × 难度(1.2 / 1.0 / 0.8 / 0.6)
+          × 心情(好 1.1 / 平 1.0 / 差 0.9)      ← 只 ±10%，不单独定价
+
+   冷却（两个计数器分开）：
+     正向 3 连 → 3 回合不给涨；负向 3 连 → 1 回合不给扣（仅 safetyLock 开）
+     冷却只拦同方向，不拦反方向 —— 「锁了加分」不等于「锁了解释」。
+
+   防重复：
+     每楼层记 楼层号 + 消息签名，同签名不二次结算；
+     结算前拍一份快照，swipe / 删楼时按快照回滚，避免「同一条回复算两遍」。
+   ══════════════════════════════════════════════════════════════════════ */
+
+function judgeConfig() {
+  return (MOON_FORMULA_PARAMS && MOON_FORMULA_PARAMS.judge) || {};
+}
+
+/* 把老存档里可能缺失的字段补齐，统一从这一处读 */
+function judgeState(ch) {
+  if (!ch._judge || typeof ch._judge !== 'object') {
+    ch._judge = {
+      v: 1, 正连加: 0, 正冷却: 0, 负连扣: 0, 负冷却: 0,
+      事件: { 名: '', 类型: '', 总回合: 0, 已用: 0 },
+      最后楼层: -1, 最后签名: '', 快照: null
+    };
+  }
+  const j = ch._judge;
+  ['正连加', '正冷却', '负连扣', '负冷却'].forEach(function (k) {
+    if (typeof j[k] !== 'number' || !isFinite(j[k])) j[k] = 0;
+  });
+  if (!j.事件 || typeof j.事件 !== 'object') j.事件 = { 名: '', 类型: '', 总回合: 0, 已用: 0 };
+  if (typeof j.最后楼层 !== 'number') j.最后楼层 = -1;
+  if (typeof j.最后签名 !== 'string') j.最后签名 = '';
+  /* 老版本把「连加」记在 _eventTrack 里，迁过来免得玩家白白重新起算 */
+  if (!j.正连加 && ch._quota && ch._quota._eventTrack && Number(ch._quota._eventTrack.连加) > 0) {
+    j.正连加 = Math.min(2, Number(ch._quota._eventTrack.连加) || 0);
+  }
+  return j;
+}
+
+/* 一条判定折成数值。challenge 走独立区间，不吃程度表。 */
+function judgeValue(tag, mode) {
+  const cfg = judgeConfig();
+  if (!tag || tag.dir === '无') return 0;
+  const sign = (tag.dir === '负') ? -1 : 1;
+
+  if (mode === 'challenge') {
+    const c = cfg.challenge || { min: 0.01, max: 0.05 };
+    const lo = Number(c.min) || 0.01;
+    const hi = Number(c.max) || 0.05;
+    return roundCent(sign * (lo + Math.random() * Math.max(0, hi - lo)));
+  }
+
+  const base = (cfg.base && cfg.base[tag.degree]) || 1.5;
+  const typeMul = (cfg.typeMul && cfg.typeMul[tag.type] !== undefined) ? cfg.typeMul[tag.type] : 1;
+  const moodMul = (cfg.moodMul && cfg.moodMul[tag.mood] !== undefined) ? cfg.moodMul[tag.mood] : 1;
+  const diffMul = (cfg.diffMul && cfg.diffMul[mode] !== undefined) ? cfg.diffMul[mode] : 1;
+  let v = base * typeMul * moodMul * diffMul;
+  const cap = Number(cfg.capPerReply) || 12;
+  if (Math.abs(v) > cap) v = cap;
+  return roundCent(sign * v);
+}
+
+/* 事件进度：脚本记，AI 不算。evTag 存在就（重新）开一场。 */
+function judgeAdvanceEvent(ch, evTag, mode) {
+  const cfg = judgeConfig();
+  const j = judgeState(ch);
+  if (evTag && evTag.name) {
+    const type = evTag.type === '重大' ? '重大' : (evTag.type === '重要' ? '重要' : '日常');
+    const def = type === '日常' ? 5 : 10;
+    const want = Math.round(Number(evTag.rounds) || def);
+    const total = Math.max(3, Math.min(20, want));
+    const same = (j.事件.名 === evTag.name && j.事件.类型 === type && j.事件.已用 < j.事件.总回合);
+    if (!same) {
+      j.事件 = { 名: evTag.name, 类型: type, 总回合: total, 已用: 0 };
+    }
+  }
+  if (j.事件.名) {
+    j.事件.已用 = Math.min(j.事件.总回合, (Number(j.事件.已用) || 0) + 1);
+    if (j.事件.已用 >= j.事件.总回合) {
+      /* 事件完成：按任务书不额外给分（eventBonus 默认 0）。
+         这里只记一个「刚结束」的标记，注入里让 AI 收尾。 */
+      j.事件.已完成 = true;
+    } else {
+      j.事件.已完成 = false;
+    }
+  }
+  return j.事件;
+}
+
+/* 快照 / 回滚 —— 只保一层，够覆盖 swipe 与删楼 */
+function judgeSnapshot(ch) {
+  const j = judgeState(ch);
+  j.快照 = {
+    E: Number(ch.好感度) || 0,
+    正连加: j.正连加, 正冷却: j.正冷却,
+    负连扣: j.负连扣, 负冷却: j.负冷却,
+    事件: { 名: j.事件.名, 类型: j.事件.类型, 总回合: j.事件.总回合, 已用: j.事件.已用 },
+    楼层: j.最后楼层, 签名: j.最后签名, 时间: Date.now()
+  };
+}
+
+/* 回滚到上一次结算之前。返回是否真的回滚了。 */
+function judgeRollback(ch) {
+  const j = judgeState(ch);
+  const s = j.快照;
+  if (!s) return false;
+  ch.好感度 = Math.max(-100, Math.min(100, Number(s.E) || 0));
+  j.正连加 = Number(s.正连加) || 0;
+  j.正冷却 = Number(s.正冷却) || 0;
+  j.负连扣 = Number(s.负连扣) || 0;
+  j.负冷却 = Number(s.负冷却) || 0;
+  j.事件 = { 名: (s.事件 && s.事件.名) || '', 类型: (s.事件 && s.事件.类型) || '', 总回合: (s.事件 && s.事件.总回合) || 0, 已用: (s.事件 && s.事件.已用) || 0 };
+  j.最后楼层 = -1;
+  j.最后签名 = '';
+  j.快照 = null;
+  return true;
+}
+
+/* 结算前检查：同一楼层被 swipe、或被删掉，就把上一次的分退回去，再按新版算。
+   不做这一步，swipe 一次就白拿一次加分 —— 玩家滑两下就能刷满。
+   latestIdx 传当前最后一条 AI 的楼层号；-1 表示拿不到。 */
+function judgeRollbackIfStale(ch, latestIdx) {
+  const j = ch && ch._judge;
+  if (!j || !j.快照) return false;
+  const idx = Number(latestIdx);
+  if (!isFinite(idx) || idx < 0) return false;
+  if (idx <= Number(j.最后楼层)) return judgeRollback(ch);
+  return false;
+}
+
+/* swipe / 删楼事件里对全体角色做一次回滚检查 */
+function judgeRollbackAll(statData, latestIdx) {
+  try {
+    const chars = statData && statData.角色;
+    if (!chars || typeof chars !== 'object') return false;
+    let hit = false;
+    Object.keys(chars).forEach(function (n) {
+      const ch = chars[n];
+      if (!ch || !ch._judge) return;
+      if (judgeRollbackIfStale(ch, latestIdx)) hit = true;
+    });
+    return hit;
+  } catch (e) { return false; }
+}
+
+/* 一轮结算。
+   returns {
+     ok, dup, dir, degree, delta, before, after, stage,
+     cooldown: { kind:'正'|'负', left } | null,
+     event: { 名, 类型, 已用, 总回合, 已完成 },
+     blocked: '正冷却'|'负冷却'|'' ,
+     safetyLock
+   } */
+function applyJudge(ch, tag, evTag, mode, opts) {
+  opts = opts || {};
+  const cfg = judgeConfig();
+  const j = judgeState(ch);
+  const floorIdx = (opts.floorIdx === undefined || opts.floorIdx === null) ? -1 : Number(opts.floorIdx);
+  const sig = String(opts.sig || '');
+
+  /* 同一楼层同一签名只结算一次：重新渲染、重复触发、刷新都不能再算 */
+  if (floorIdx >= 0 && sig && j.最后楼层 === floorIdx && j.最后签名 === sig) {
+    return { ok: true, dup: true, delta: 0, before: Number(ch.好感度) || 0, after: Number(ch.好感度) || 0 };
+  }
+  /* 楼层被 swipe 掉了（同号不同签名）：先把上一次的分退回去，再按新版算 */
+  judgeRollbackIfStale(ch, floorIdx);
+
+  judgeSnapshot(ch);
+  const before = Number(ch.好感度) || 0;
+  let delta = 0;
+  let blocked = '';
+  let cooldown = null;
+
+  const dir = tag ? tag.dir : '无';
+  if (dir === '正') {
+    if (Number(j.正冷却) > 0) {
+      j.正冷却 = Math.max(0, Number(j.正冷却) - 1);
+      blocked = '正冷却';
+      cooldown = { kind: '正', left: j.正冷却 };
+    } else {
+      delta = judgeValue(tag, mode);
+      j.正连加 = (Number(j.正连加) || 0) + 1;
+      j.负连扣 = 0;
+      if (j.正连加 >= (Number(cfg.posStreak) || 3)) {
+        j.正连加 = 0;
+        j.正冷却 = Number(cfg.posCooldown) || 3;
+      }
+    }
+  } else if (dir === '负') {
+    const guard = (typeof getSafetyLock === 'function') ? getSafetyLock() : true;
+    if (guard && Number(j.负冷却) > 0) {
+      j.负冷却 = Math.max(0, Number(j.负冷却) - 1);
+      blocked = '负冷却';
+      cooldown = { kind: '负', left: j.负冷却 };
+    } else {
+      delta = judgeValue(tag, mode);
+      j.正连加 = 0;
+      if (guard) {
+        j.负连扣 = (Number(j.负连扣) || 0) + 1;
+        if (j.负连扣 >= (Number(cfg.negStreak) || 3)) {
+          j.负连扣 = 0;
+          j.负冷却 = Number(cfg.negCooldown) || 1;
+        }
+      } else {
+        j.负连扣 = 0;      // 安全锁关闭：不启用连续扣分保护
+      }
+    }
+  } else {
+    /* 无变化：不涨不跌，但会打断两个「连续」计数（连续的定义就是没被打断） */
+    j.正连加 = 0;
+    if (typeof getSafetyLock !== 'function' || getSafetyLock()) j.负连扣 = 0;
+  }
+
+  let after = roundCent(before + delta);
+  after = Math.max(-100, Math.min(100, after));
+  if (after !== before) ch.好感度 = after;
+  const real = roundCent(after - before);
+
+  const ev = judgeAdvanceEvent(ch, evTag, mode);
+
+  if (floorIdx >= 0) { j.最后楼层 = floorIdx; j.最后签名 = sig; }
+
+  const stage = getRStageFromE(after);
+  return {
+    ok: true, dup: false, dir: dir, degree: tag ? tag.degree : '无',
+    delta: real, before: before, after: after,
+    stage: stage, cooldown: cooldown, blocked: blocked,
+    event: { 名: ev.名, 类型: ev.类型, 已用: ev.已用, 总回合: ev.总回合, 已完成: !!ev.已完成 },
+    safetyLock: (typeof getSafetyLock === 'function') ? getSafetyLock() : true
+  };
+}
+
+/* 注入用：只给事实，不给行为指导 */
+function judgeTrackLine(ch) {
+  const j = (ch && ch._judge) || null;
+  if (!j) return null;
+  const ev = j.事件 || {};
+  return {
+    正冷却: Number(j.正冷却) || 0,
+    负冷却: Number(j.负冷却) || 0,
+    事件: ev.名 ? {
+      名: String(ev.名), 类型: String(ev.类型 || '日常'),
+      已用: Math.min(Number(ev.已用) || 0, Number(ev.总回合) || 0),
+      总回合: Number(ev.总回合) || 0, 已完成: !!ev.已完成
+    } : null
+  };
+}
   /* 时钟指纹用的文本：把脚本自己会删掉的东西先抠干净。
 
      为什么要这一步 —— 同一楼层 message_received 可能触发两次（再来一次 / 手滑）。
@@ -3140,6 +3685,12 @@ async function _collectAllWorldbooks(includeDisabled) {
       /* 转折标签单独收一份。它和分维度标签是两件事：维度标签说「哪一维动了」，
          转折标签说「这一轮是剧情节点，数值由 AI 按情节定」。 */
       const parsedTurnTags = (typeof extractAllTurnTags === 'function') ? extractAllTurnTags(latestAiText) : [];
+      /* 事件标签单独收一份。它决定「这一场值多少钱」：
+         AI 声明类型 / 回合数 / 心情，脚本按预算摊到每一回合（见 47-eventscore.js）。 */
+      const parsedEventTags = (typeof extractAllEventTags === 'function') ? extractAllEventTags(latestAiText) : [];
+      /* 判定标签：AI 只描述「这轮发生了什么」（类型 / 心情 / 方向 / 程度 / 依据），
+         数值由 47-judge.js 算。这是 v5.20.0 的主通道。 */
+      const parsedJudgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(latestAiText) : [];
       /* 嫉妒的自然回落按「游戏日」走（读 _invidia.每日衰减基数），所以这里要一份当前游戏日。
          和 processEventSystem 用的是同一个口径，不另立一套时间轴。 */
       const dimGameDay = Math.max(0, Math.floor(Number(world._游戏日) || Number(world._内部流逝天数) || 0));
@@ -3203,10 +3754,10 @@ async function _collectAllWorldbooks(includeDisabled) {
             const capMax = (typeof TURN_TAG_MAX === 'number') ? TURN_TAG_MAX : 30;
             const capped = Math.max(-capMax, Math.min(capMax, rawV));
             const beforeE = Number(ch.好感度) || 0;
-            const afterE = Math.max(-100, Math.min(100, roundHalf(beforeE + capped)));
+            const afterE = Math.max(-100, Math.min(100, roundCent(beforeE + capped)));
             if (afterE !== beforeE) {
               ch.好感度 = afterE;
-              const turnDelta = roundHalf(afterE - beforeE);
+              const turnDelta = roundCent(afterE - beforeE);
               ch._quota._lastTurnFloor = turnFloor;
               changedChars.push({ name: name, field: '好感度', delta: turnDelta, newValue: afterE, reason: turnTag.why });
               turnApplied = ch._lastTurn = {
@@ -3216,8 +3767,45 @@ async function _collectAllWorldbooks(includeDisabled) {
             }
           }
         }
+        /* ── 按回复判定（v5.20.0）─────────────────────────────────
+           优先级：转折 > 判定 > 普通标签。
+           转折是「AI 明确说这是剧情翻页，一次性给大分」，压过逐次判定；
+           判定在跑的时候不再认普通标签，否则同一轮算两遍。
+           去重靠 applyJudge 内部的「楼层号 + 签名」，不是靠 _quota 上的临时标记 ——
+           后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
+        let judgeApplied = null;
+        if (!turnApplied && typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
+          const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
+          const evTag = (typeof pickEventTagForCharacter === 'function')
+            ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
+          const jFloor = latestAi ? Number(latestAi.idx) : -1;
+          /* 没有判定标签也要推进事件：事件进度是脚本的事，不能因为模型漏写一行就停住 */
+          if (jTag || evTag || (ch._judge && ch._judge.事件 && ch._judge.事件.名)) {
+            judgeApplied = applyJudge(ch, jTag, evTag, mode, { floorIdx: jFloor, sig: turnSignature });
+            if (judgeApplied && judgeApplied.dup) {
+              judgeApplied = null;                       // 已结算过，别再动
+            } else if (judgeApplied) {
+              if (judgeApplied.cooldown) {
+                /* 用户要求的格式：+0（冷却中，还剩 N 回合）
+                   后面补当前好感与阶段，一个 toast 说完，不用再去翻状态卡。 */
+                try {
+                  const _st = judgeApplied.stage ? judgeApplied.stage.name : '';
+                  toast(name + ' 好感 +0（冷却中，还剩 ' + judgeApplied.cooldown.left + ' 回合）'
+                    + ' · 当前 ' + judgeApplied.after + '/100' + (_st ? ' · ' + _st : ''), 'info');
+                } catch (e) {}
+              } else if (judgeApplied.delta !== 0) {
+                changedChars.push({
+                  name: name, field: '好感度',
+                  delta: judgeApplied.delta, newValue: judgeApplied.after,
+                  reason: judgeApplied.dir + '向·' + judgeApplied.degree + '（' + judgeApplied.stage.name + '）'
+                });
+              }
+            }
+          }
+        }
         // 若本楼层检测到 Sylveina 标签且尚未对该角色结算，则自动写入 ch._lastRoll
-        const matchedTag = turnApplied ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
+        const matchedTag = (turnApplied || (judgeApplied && judgeApplied.delta !== 0))
+          ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
         const latestFloorIdx = latestAi ? Number(latestAi.idx) : -1;
         const floorNotRewound = (ch._quota._lastCalcFloor === undefined) || (latestFloorIdx >= Number(ch._quota._lastCalcFloor));
         if (matchedTag && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
@@ -3394,7 +3982,10 @@ async function _collectAllWorldbooks(includeDisabled) {
           /* 转折那一条带上 AI 给的理由 —— 玩家得看得见「这 18 分是为什么加的」，
              否则跟以前一样像黑箱。 */
           const msg = changedChars.map(function(c) {
-            return c.name + ' ' + c.field + ' ' + (c.delta >= 0 ? '+' : '') + c.delta + ' → ' + c.newValue
+            /* 事件计分一回合是 2.8、1.56 这种，直接拼会带出 2.8000000000000003 */
+            const d = Math.round((Number(c.delta) || 0) * 100) / 100;
+            const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
+            return c.name + ' ' + c.field + ' ' + (d >= 0 ? '+' : '') + d + ' → ' + nv
               + (c.reason ? '（' + c.reason + '）' : '');
           }).join('；');
           console.log('[Doki] 数值更新：', msg);
@@ -3883,6 +4474,9 @@ function renderSettleTraceHtml(ch) {
       injectFanficEnhanceNotice();
       injectEnabledBios();
       injectUserBio();
+      /* 月相自有世界书：酒馆只认识它自己目录里的书，
+         存在脚本里这些得自己拼进 prompt，否则玩家编辑半天等于没写。 */
+      try { injectMoonWorldbookPrompt(); } catch (e) {}
       if (loadAnchor()) { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); }
       injectCorePrompt();
       injectGlossaryPrompt();
@@ -3998,8 +4592,8 @@ function renderSettleTraceHtml(ch) {
   /* 正文里所有「给脚本算账用」的标签，算完必须一起删。
      Sylveina 是主维度（好感），肉体和嫉妒是后加的两个分维度标签。
      漏剥哪一个，玩家就会在剧情里看到「[嫉妒|长谷川茗|L|+|2]」这种字样。 */
-  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折)\s*[|｜]/i;
-  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折)\s*[|｜][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
+  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜]/i;
+  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
 
   function stripSylveinaTagsFromMessage() {
     try {
@@ -4781,6 +5375,16 @@ function renderSettleTraceHtml(ch) {
     } catch (e) {}
   }
   function onMessageDeletedOrSwiped() {
+    /* 楼层被删 / 被 swipe：把上一轮已发的分退回去，否则滑两下就能刷满。
+       只在「被删的楼层 >= 上次结算楼层」时回滚 —— 删一条很早的楼不该动当前数值。 */
+    try {
+      const st = readMvuLatest();
+      const msg = getLatestAiMessage && getLatestAiMessage();
+      const idx = msg ? Number(msg.idx) : -1;
+      if (st && st.stat_data && typeof judgeRollbackAll === 'function' && judgeRollbackAll(st.stat_data, idx)) {
+        writeMvuLatest(st.stat_data).then(function() { try { refreshPanel(); } catch (e) {} });
+      }
+    } catch (e) {}
     // swipe/删除后，酒馆可能在同一个楼层索引写入新回复；清掉旧同步楼层标记，让新版本重新摄入。
     try {
       const state = readMvuLatest();
@@ -8299,6 +8903,15 @@ ruled, .mp-ruled{display:none !important;}
 #moon-phase-panel .mp-mode-btn div:last-child { font-size: 9.5px !important; opacity: .8; line-height: 1.3; }
 #moon-phase-panel .mp-mode-description { font-size: 10.5px !important; line-height: 1.6 !important; color: var(--k-fg-3) !important; }
 #moon-phase-panel .mp-mode-description b { color: var(--k-fg) !important; font-size: 11px !important; }
+/* 挑战难度：单独占一整行，时长警告用琥珀色 —— 这档不是「再难一点」，
+   是另一套算法（一条 0.01~0.05），选之前必须看见要多久。 */
+#moon-phase-panel .mp-mode-btn[data-mode="challenge"] { grid-column: 1 / -1; }
+#moon-phase-panel .mp-mode-eta { margin-top: 6px; padding: 5px 8px; border-left: 2px solid #f59e0b; background: rgba(245, 158, 11, .1); color: #fcd34d !important; font-size: 10px; line-height: 1.65; }
+#moon-phase-panel .mp-mode-eta b { color: #fde68a !important; }
+#moon-phase-panel .mp-eta-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 9.5px; color: var(--k-fg-3) !important; }
+#moon-phase-panel .mp-eta-table th { text-align: left; font-weight: 600; color: var(--k-fg-2, #c9d4e0) !important; padding: 2px 4px; border-bottom: 1px solid rgba(245, 158, 11, .3); }
+#moon-phase-panel .mp-eta-table td { padding: 2px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
+#moon-phase-panel .mp-eta-note { margin-top: 5px; font-size: 9px; line-height: 1.6; color: var(--k-fg-3) !important; opacity: .85; }
 
 /* ── 掌机按键条：保留实体感，压到一行，放在内容之后 ──────────────────── */
 #moon-phase-panel .mp-console-cluster {
@@ -8742,6 +9355,279 @@ ruled, .mp-ruled{display:none !important;}
 #moon-phase-panel .mp-subpage-tab {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.22 · 宽屏工作台
+
+   只改版式与质感，不碰任何 DOM 结构、class 名与 data-* 契约 —— 上面那一层
+   的渲染结果、事件绑定、测试断言全部原样有效。
+
+   为什么不做成 1140px 三栏：现有内容主体是「设置表单流」，不是三栏工作区。
+   单列正文的可读宽度上限在 640~720px，撑到 1140 只会让每行拉得太长、留白过多。
+   880px 是「主菜单能两列排开」与「表单不被拉断」的交点。
+
+   断点取 680px：两张卡片各需约 300px + 间隙 + 内边距 ≈ 660，低于它双列会挤。
+
+  为什么选择器要写成两级 id（#moon-phase-mask #moon-phase-panel）：
+  注入顺序上我们并不是最后一个 —— 88b-theme 会在这之后再写一条
+  #moon-phase-panel{max-width:520px!important}，85-style 的护眼层还有一条 480px。
+  同为单 id + !important 时后写者胜，880 会被压回 480。抬到两级 id 之后
+  无论后面再叠几条单 id 规则都盖不掉，也不必去改那两个文件各自的职责。
+  （注意：本段是模板字符串，注释里不要出现反引号，否则会提前闭合。）
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 680px) {
+  #moon-phase-mask { padding: 22px !important; }
+
+  #moon-phase-mask #moon-phase-panel {
+    max-width: min(880px, 94vw) !important;
+    max-height: 88dvh !important;
+    padding: 16px 20px 18px !important;
+  }
+
+  /* 主菜单：8 张卡从「竖排长条」变「2×4 磁贴」，一屏看全，不必滚 */
+  #moon-phase-mask .mp-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  #moon-phase-mask .mp-menu-card {
+    min-height: 66px !important;
+    padding: 12px 14px !important;
+  }
+  #moon-phase-mask .mp-menu-card small { line-height: 1.5 !important; }
+
+  /* 子页：给表单留出舒适宽度，不再在 460px 里反复折行 */
+  #moon-phase-mask .mp-menu-subpage { padding-top: 2px; }
+  #moon-phase-mask .mp-fold-inner { padding: 12px 14px 14px !important; }
+
+  /* 页签条：宽屏时按等分铺开，像一条真正的 tab bar */
+  #moon-phase-mask .mp-subpage-switch {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)) !important;
+  }
+  #moon-phase-mask .mp-subpage-tab { min-height: 38px !important; }
+
+  /* 掌机 LCD 屏：这块原本是按 460px 设计的一整块屏，放到 880 宽的面板里
+     会被拉成横贯全屏 —— 进度条长得离谱、数值飘到最右端、中间全空。
+     限宽居中，保住「一块屏」的比例感，两侧留白反而更像掌机面板。 */
+  #moon-phase-mask .mp-lcd-card,
+  #moon-phase-mask .mp-pocket-card {
+    max-width: 640px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+}
+
+/* ── 头部收尾线：交代「HUD 结束 / 内容开始」，比再加一道边框轻 ──────────── */
+#moon-phase-panel .mp-head { position: relative !important; }
+#moon-phase-panel .mp-head::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--k-accent-rgb), .42) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+/* ── 主菜单卡片左侧强调条：只有「首选」常亮，其余仅悬停时出现，
+      避免回到「满屏都在喊点我」那种老问题 ──────────────────────────────── */
+#moon-phase-panel .mp-menu-card { position: relative !important; }
+#moon-phase-panel .mp-menu-card::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 12px; bottom: 12px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: transparent;
+  transition: background .16s var(--k-ease);
+  pointer-events: none;
+}
+#moon-phase-panel .mp-menu-card:hover::before,
+#moon-phase-panel .mp-menu-card:focus-visible::before {
+  background: rgba(var(--k-accent-rgb), .58);
+}
+#moon-phase-panel .mp-menu-card[data-primary="1"]::before {
+  background: var(--k-accent);
+  box-shadow: 0 0 9px rgba(var(--k-accent-rgb), .68);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.23 · 掌机 OS 三层骨架
+
+   结构：HUD（顶） / shell（左导航 + 中主视口） / bottom-nav（底部 tab，仅窄屏）
+
+   全部用两级 id，理由同上一段：88b-theme 与护眼层都会在之后写单 id 规则，
+   单 id 的 !important 盖不过去。
+
+   一个关键改动：面板自身 padding 归 0、overflow 改 hidden，滚动交给
+   .mp-os-main —— 否则整块 panel 一起滚，左导航和底部 tab 会跟着内容滚走。
+   ══════════════════════════════════════════════════════════════════════════ */
+#moon-phase-mask #moon-phase-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+/* 顶部 HUD：沿用 .mp-head 的排布，去掉它当「卡片头部」时那圈外边距 */
+#moon-phase-mask .mp-os-hud.mp-head {
+  flex: 0 0 auto;
+  margin: 0 !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--k-line) !important;
+  background: linear-gradient(180deg, rgba(var(--k-accent-rgb), .07), transparent);
+}
+
+/* 两栏：固定左导航 + 可滚主视口 */
+#moon-phase-mask .mp-os-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 186px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+#moon-phase-mask .mp-os-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  /* 底部留 20px：面板右下角是大圆角（16px 16px 30px 16px），
+     按 12px 留会把这最后一个按钮的字切掉一半 */
+  padding: 10px 8px 20px;
+  border-right: 1px solid var(--k-line);
+  background: rgba(var(--k-shadow-rgb), .26);
+  overflow-y: auto;
+}
+#moon-phase-mask .mp-os-nav-section {
+  font: 600 9px/1.2 var(--k-font-pixel);
+  letter-spacing: 1.4px;
+  color: var(--k-fg-3);
+  padding: 2px 8px 6px;
+}
+#moon-phase-mask .mp-os-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--k-fg-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s var(--k-ease), color .14s, border-color .14s;
+}
+#moon-phase-mask .mp-os-nav-btn:hover { background: rgba(var(--k-accent-rgb), .08); color: var(--k-fg); }
+#moon-phase-mask .mp-os-nav-btn.active {
+  background: rgba(var(--k-accent-rgb), .14);
+  border-color: var(--k-line-2);
+  color: var(--k-accent-2);
+  box-shadow: inset 3px 0 0 var(--k-accent);
+}
+#moon-phase-mask .mp-os-nav-ico { flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; opacity: .9; }
+#moon-phase-mask .mp-os-nav-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#moon-phase-mask .mp-os-nav-num { font: 600 9px/1 var(--k-font-pixel); color: var(--k-fg-3); opacity: .7; }
+#moon-phase-mask .mp-os-nav-btn.active .mp-os-nav-num { color: var(--k-accent-2); opacity: 1; }
+
+#moon-phase-mask .mp-os-nav-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--k-line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#moon-phase-mask .mp-os-nav-util {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+  background: rgba(var(--k-shadow-rgb), .34);
+  color: var(--k-fg-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#moon-phase-mask .mp-os-nav-util:hover { border-color: var(--k-line-2); color: var(--k-accent-2); }
+#moon-phase-mask .mp-os-nav-util small { font-size: 9.5px; color: var(--k-fg-3); }
+#moon-phase-mask .mp-os-nav-util.is-ok small { color: #7fd8a8; }
+
+#moon-phase-mask .mp-os-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 18px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--k-accent-rgb), .28) transparent;
+}
+
+/* 底部 tab：宽屏不显示 —— 左栏已经在做同一件事，两处同时出现只是噪音 */
+#moon-phase-mask .mp-os-bottom-nav { display: none; }
+
+/* ── 窄屏：单栏 + 底部 5 tab（单手拇指够得着） ───────────────────────────── */
+@media (max-width: 679px) {
+  #moon-phase-mask #moon-phase-panel {
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+  #moon-phase-mask .mp-os-hud.mp-head {
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px !important;
+  }
+  #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
+  #moon-phase-mask .mp-os-nav { display: none !important; }
+  #moon-phase-mask .mp-os-main { padding: 10px 12px 14px; }
+  #moon-phase-mask .mp-os-bottom-nav {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px 4px calc(env(safe-area-inset-bottom, 0px) + 4px);
+    border-top: 1px solid var(--k-line);
+    background: rgba(var(--k-shadow-rgb), .42);
+  }
+  #moon-phase-mask .mp-os-btab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--k-fg-3);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #moon-phase-mask .mp-os-btab.active { color: var(--k-accent-2); background: rgba(var(--k-accent-rgb), .14); }
+  #moon-phase-mask .mp-os-btab-ico { display: inline-flex; }
+
+  /* 底部已经有一排 5 个 tab 了，再叠一层十字键 + B/A 就是两套控制区挤在一起。
+     只留「说明书 / AI 钥匙」这一行（那两个 id 有绑定，不能整块删），
+     十字键与 AB 键在触屏上没有对应操作，收掉更清爽。
+     LCD 屏内的 < > 翻页按钮仍在，翻页功能不受影响。 */
+  #moon-phase-mask .mp-dpad,
+  #moon-phase-mask .mp-action-block { display: none !important; }
+  #moon-phase-mask .mp-console-cluster {
+    min-height: 0 !important;
+    padding: 6px 0 !important;
+    justify-content: flex-start !important;
+  }
 }
 `;
   }
@@ -17104,7 +17990,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '防备不是拒绝，只是还没决定要不要打开门。'
     },
     '0': {
-      name: '拒绝认识',
+      name: '陌生人',
       head: '尚未进入本报视野',
       kicker: '本市人事',
       deck: '双方目前尚无正式往来，本报将持续关注后续进展',
@@ -17112,7 +17998,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '本报提醒读者：一切尚未开始的故事，都还有很长的余地。'
     },
     '1': {
-      name: '愿意认识',
+      name: '熟人',
       head: '一段新关系悄然成形',
       kicker: '本市人事',
       deck: '有邻居称，近来常见两人同行，虽未言明，气氛已不似从前',
@@ -17120,7 +18006,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '本报将持续关注这段关系的下一步走向。'
     },
     '2': {
-      name: '犹豫观望',
+      name: '朋友',
       head: '态度出现微妙松动',
       kicker: '社交专栏',
       deck: '知情人士称Ta仍在观望，尚未决定要不要再靠近一步',
@@ -17128,7 +18014,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '观望本身，也是一种已经作出了一半的决定。'
     },
     '3': {
-      name: '愿意尝试',
+      name: '亲友',
       head: '被目击与某人同行',
       kicker: '社交专栏',
       deck: '两人关系正处于试探阶段，知情者称Ta「嘴上不说，脚步倒是没停」',
@@ -17136,7 +18022,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '试探阶段的每一步，都算数。'
     },
     '4': {
-      name: '认真经营',
+      name: '知己',
       head: '关系升温引发关注',
       kicker: '社交专栏',
       deck: '身边人已把这段关系视作「认真」在处理，不再是随口的玩笑',
@@ -17144,7 +18030,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '从「试试看」到「认真」，中间隔着的往往只是一句话。'
     },
     '5': {
-      name: '渴望永恒',
+      name: '灵魂伴侣',
       head: '已对未来作出暗示',
       kicker: '社交专栏',
       deck: '据最亲近的人透露，Ta近日多次提起「很久以后」，语气笃定',
@@ -17254,8 +18140,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function prophetArticleHtml(leadName, c, world, others, msgId) {
-    const stage = prophetStageOf(c && c.阶段值);
-    const stageVal = prophetNum(c && c.阶段值);
+    /* 阶段名按 E 推（v5.20.0）；R 只是阶段门解锁进度 */
+    const stage = prophetStageOf(getRStageFromE(Number(c && c.好感度) || 0).r);
+    const stageVal = prophetNum(getRStageFromE(Number(c && c.好感度) || 0).r);
     const slot = prophetSlot(world.时间);
     const place = prophetText(world.地点, '');
     const weather = prophetText(world.天气, '');
@@ -17514,7 +18401,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '存而不论，俟其自明。'
     },
     '0': {
-      name: '拒绝认识',
+      name: '陌生人',
       head: '尚未入本报纪载',
       kicker: '本市人事',
       deck: '查双方尚无正式往还，本报当续观其后',
@@ -17522,7 +18409,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '凡未始者，皆有余地，谨识于此。'
     },
     '1': {
-      name: '愿意认识',
+      name: '熟人',
       head: '一段新交悄然成形',
       kicker: '本市人事',
       deck: '邻右言：近颇见偕行，虽未明言，气色已异于前',
@@ -17530,7 +18417,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '其后如何，当续登报端。'
     },
     '2': {
-      name: '犹豫观望',
+      name: '朋友',
       head: '态度微有松动',
       kicker: '社交纪事',
       deck: '知者云其尚在观望，未决再进与否',
@@ -17538,7 +18425,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '观望亦已半决，姑并存之。'
     },
     '3': {
-      name: '愿意尝试',
+      name: '亲友',
       head: '被目击与某人同行',
       kicker: '社交纪事',
       deck: '知者称「口虽不言，足未尝止」',
@@ -17546,7 +18433,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '试探之步，亦当在录。'
     },
     '4': {
-      name: '认真经营',
+      name: '知己',
       head: '两人过从渐密',
       kicker: '社交纪事',
       deck: '左右称其相见有常，言笑不设防',
@@ -17554,7 +18441,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '此事不烦饰词，据实以书。'
     },
     '5': {
-      name: '渴望永恒',
+      name: '灵魂伴侣',
       head: '闻有久远之约',
       kicker: '宫门钞',
       deck: '近侍言其语及来日，辞气甚定',
@@ -17828,9 +18715,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
   const CL_STAGES = {
     '-5': '势不两立', '-4': '不共戴天', '-3': '仇视敌对',
-    '-2': '明确敌意', '-1': '轻微反感', '0': '拒绝认识',
-    '1': '愿意认识', '2': '犹豫观望', '3': '愿意尝试',
-    '4': '认真经营', '5': '渴望永恒'
+    '-2': '明确敌意', '-1': '轻微反感', '0': '陌生人',
+    '1': '熟人', '2': '朋友', '3': '亲友',
+    '4': '知己', '5': '灵魂伴侣'
   };
 
   function getClTheme() {
@@ -18065,9 +18952,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
   /* ── 月氏藏书票：移植自原正则（换数据入口 + 主题作用域）── */
   const SKIN_BOOK_STAGES = {
     '-5': '势不两立', '-4': '不共戴天', '-3': '仇视敌对',
-    '-2': '明确敌意', '-1': '轻微反感', '0': '拒绝认识',
-    '1': '愿意认识', '2': '犹豫观望', '3': '愿意尝试',
-    '4': '认真经营', '5': '渴望永恒'
+    '-2': '明确敌意', '-1': '轻微反感', '0': '陌生人',
+    '1': '熟人', '2': '朋友', '3': '亲友',
+    '4': '知己', '5': '灵魂伴侣'
   };
 
   const SKIN_BOOK_COUPLETS = {
@@ -20394,7 +21281,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     /* 「这轮到底跑没跑」+ 注入量：构造与渲染都在 51-settle-log.js 的 renderSettleTraceHtml 里 */
     return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
-      '<span>阶段 <b>' + lcdEscape(ch.阶段值 ?? 0) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
+      '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
       '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="color:' + impColor + ';font-weight:600;">' + lcdEscape(imp) + '</span>' +
       '<span style="color:' + (ch.在场 === false ? '#94a3b8' : '#6ee7b7') + ';">' + (ch.在场 === false ? '不在场' : '在场') + '</span></div>' +
       '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
@@ -24552,7 +25439,8 @@ function reverseEstimateTokens(text) {
 function reverseWorldbookText() {
   let raw = null;
   try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-  if (!raw) { try { const c = getSTCtx(); raw = (c && c.world_info) || null; } catch (e) { raw = null; } }
+  raw = asWorldInfoObj(raw);
+  if (!raw) { try { const c = getSTCtx(); raw = asWorldInfoObj(c && c.world_info); } catch (e) { raw = null; } }
   if (!raw) return '';
   const out = [];
   /* 世界书是三层结构（books → 每本书 → entries → 条目），得一层层往下钻，
@@ -25828,25 +26716,1370 @@ function reverseFmtTokens(n) {
     /* 档案柜（跨对话）：点击 / 开关都用委托，面板重绘也不会重复绑 */
     archiveBind(panel);
   }
+/* ══════════════════════════════════════════════════════════════════════
+   世界书工坊 · 数据层（v5.21.0）
+
+   两类世界书必须分开管：
+   · 外部（酒馆自己的）：月相只读、只改「启用状态」，正文一个字都不碰。
+   · 自有（导入/新建到月相的）：存在脚本自己的 localStorage 里，整套 CRUD + 注入。
+
+   为什么自有书要自己注入：酒馆只认识它自己目录里的世界书文件。
+   我们存在 localStorage 里的书，酒馆的 World Info 引擎看不见，
+   不自己拼一段 prompt 进去，玩家编辑半天等于白编。
+
+   兼容原则（任务书第三节）：
+   条目对象原样保存，编辑器只改它展示的那几个字段；
+   不认识的字段、顶层元数据一律留着，导出时按原结构还原。
+   ══════════════════════════════════════════════════════════════════════ */
+
+const WB_LIB_KEY = 'moon_phase_worldbook_library_v1';
+const WB_PROMPT_KEY = 'moon_phase_worldbook';
+/* 自有书的注入预算。定死的理由是它和核心规则抢的是同一块上下文，
+   一个世界书条目动辄两三千字，不设上限会把剧情规则挤没。 */
+const WB_PROMPT_BUDGET = 6000;
+const WB_ENTRY_TITLE_FALLBACK = '(未命名条目)';
+
+function wbStore() {
+  try { return getStorage(); } catch (e) { return null; }
+}
+function wbClone(v) {
+  try { return JSON.parse(JSON.stringify(v)); } catch (e) { return null; }
+}
+function wbGenId(prefix) {
+  return String(prefix || 'wb') + '_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e6).toString(36);
+}
+function wbNow() { return Date.now(); }
+
+function wbEmptyLib() {
+  return { v: 1, books: [], external: { master: false, selected: {}, snapshot: {}, applied: {} } };
+}
+
+/* 读库：任何一层坏掉都退回空库，不让一个坏 JSON 把整个面板打死。 */
+function wbReadLib() {
+  const store = wbStore();
+  let raw = null;
+  try { raw = store ? store.getItem(WB_LIB_KEY) : null; } catch (e) { raw = null; }
+  if (!raw) return wbEmptyLib();
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) { data = null; }
+  if (!data || typeof data !== 'object') return wbEmptyLib();
+  const lib = wbEmptyLib();
+  if (Array.isArray(data.books)) {
+    lib.books = data.books.filter(function(b) { return b && typeof b === 'object'; }).map(function(b) {
+      return {
+        id: String(b.id || wbGenId('wb')),
+        name: String(b.name || '(未命名世界书)').slice(0, 120),
+        enabled: b.enabled !== false,
+        entries: Array.isArray(b.entries) ? b.entries.filter(function(e) { return e && typeof e === 'object'; }) : [],
+        meta: (b.meta && typeof b.meta === 'object') ? b.meta : {},
+        createdAt: Number(b.createdAt) || wbNow(),
+        updatedAt: Number(b.updatedAt) || wbNow()
+      };
+    });
+  }
+  const ext = (data.external && typeof data.external === 'object') ? data.external : {};
+  lib.external.master = ext.master === true;
+  ['selected', 'snapshot', 'applied'].forEach(function(k) {
+    const src = ext[k];
+    if (src && typeof src === 'object') {
+      const dst = {};
+      Object.keys(src).forEach(function(n) { if (typeof n === 'string') dst[n] = src[n]; });
+      lib.external[k] = dst;
+    }
+  });
+  return lib;
+}
+
+function wbSaveLib(lib) {
+  const store = wbStore();
+  if (!store) return false;
+  try { store.setItem(WB_LIB_KEY, JSON.stringify(lib)); return true; } catch (e) { return false; }
+}
+
+/* ── 条目：读写都走这一层，避免十处各写一份字段名 ───────────────── */
+function wbEntryTitle(e) {
+  if (!e || typeof e !== 'object') return WB_ENTRY_TITLE_FALLBACK;
+  const t = String(e.comment || e.name || e.title || '').trim();
+  if (t) return t;
+  const k = wbEntryKeys(e);
+  return k.length ? String(k[0]) : WB_ENTRY_TITLE_FALLBACK;
+}
+function wbKeyList(v) {
+  if (Array.isArray(v)) return v.map(function(s) { return String(s == null ? '' : s).trim(); }).filter(Boolean);
+  if (typeof v === 'string') {
+    /* ST 存的是数组，但玩家手写的 JSON 常见「a,b,c」或「a，b」 */
+    return v.split(/[,，\n]/).map(function(s) { return s.trim(); }).filter(Boolean);
+  }
+  return [];
+}
+function wbEntryKeys(e) { return e ? wbKeyList(e.key !== undefined ? e.key : e.keys) : []; }
+function wbEntryKeysSecondary(e) { return e ? wbKeyList(e.keysecondary !== undefined ? e.keysecondary : e.secondary_keys) : []; }
+function wbEntryContent(e) { return e ? String(e.content !== undefined ? e.content : (e.value !== undefined ? e.value : '')) : ''; }
+function wbEntryEnabled(e) {
+  if (!e) return false;
+  return !(e.disable === true || e.enabled === false);
+}
+/* 只改「这一条到底表示启用还是禁用」的那个字段：
+   ST 用 disable，自造的用 enabled，别为了统一把两个都写进去 —— 那等于替玩家改了数据。 */
+function wbSetEntryEnabled(e, on) {
+  if (!e) return;
+  if (Object.prototype.hasOwnProperty.call(e, 'enabled') && !Object.prototype.hasOwnProperty.call(e, 'disable')) e.enabled = !!on;
+  else e.disable = !on;
+}
+function wbEntryOrder(e) {
+  const n = Number(e && e.order);
+  return isFinite(n) ? n : 0;
+}
+function wbNextUid(entries) {
+  let max = -1;
+  (entries || []).forEach(function(e) {
+    const n = Number(e && e.uid);
+    if (isFinite(n) && n > max) max = n;
+  });
+  return max + 1;
+}
+function wbNextOrder(entries) {
+  let max = 0;
+  (entries || []).forEach(function(e) { const o = wbEntryOrder(e); if (o > max) max = o; });
+  return max + 10;
+}
+/* 新条目按酒馆条目的常见字段给一份，玩家之后导回酒馆也能直接用。 */
+function wbNewEntry(entries, patch) {
+  const base = {
+    uid: wbNextUid(entries),
+    key: [],
+    keysecondary: [],
+    comment: '新条目',
+    content: '',
+    constant: false,
+    selective: true,
+    order: wbNextOrder(entries),
+    position: 1,
+    disable: false,
+    probability: 100,
+    useProbability: true,
+    depth: 4
+  };
+  return Object.assign(base, patch || {});
+}
+
+/* uid 一律跟数组下标对齐。
+   理由：导出的 JSON 是 { "0": …, "1": … }，JS 的对象键遇到整数会按数值升序重排，
+   如果我们保留原 uid 又调过顺序，导出再导入就会整体错位。
+   统一按下标重排，展示顺序 / 导出键序 / 再导入的数组顺序三者永远一致。
+   uid 在世界书里不被其它条目引用（分组用的是 group 名字），重排是安全的。 */
+function wbRenumber(book) {
+  if (!book || !Array.isArray(book.entries)) return;
+  book.entries.forEach(function(e, i) { if (e && typeof e === 'object') e.uid = i; });
+}
+
+function wbFindBook(lib, id) {
+  const list = (lib || wbReadLib()).books;
+  for (let i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+function wbGetBook(id) { return wbFindBook(wbReadLib(), id); }
+function wbTouch(book) { if (book) book.updatedAt = wbNow(); }
+
+/* ── 自有书 CRUD ─────────────────────────────────────────────── */
+function wbCreateBook(name, entries, opts) {
+  const lib = wbReadLib();
+  const book = {
+    id: wbGenId('wb'),
+    name: String(name || '新建世界书').trim().slice(0, 120) || '新建世界书',
+    enabled: true,
+    entries: Array.isArray(entries) ? entries : [wbNewEntry([], { comment: '条目 1' })],
+    meta: (opts && opts.meta) || {},
+    createdAt: wbNow(),
+    updatedAt: wbNow()
+  };
+  wbRenumber(book);
+  lib.books.push(book);
+  wbSaveLib(lib);
+  return book;
+}
+function wbDeleteBook(id) {
+  const lib = wbReadLib();
+  const before = lib.books.length;
+  lib.books = lib.books.filter(function(b) { return b.id !== id; });
+  if (lib.books.length === before) return false;
+  wbSaveLib(lib);
+  return true;
+}
+function wbRenameBook(id, name) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, id);
+  if (!book) return false;
+  const n = String(name || '').trim().slice(0, 120);
+  if (!n) return false;
+  book.name = n; wbTouch(book); wbSaveLib(lib); return true;
+}
+function wbToggleBook(id, on) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, id);
+  if (!book) return false;
+  book.enabled = (on === undefined) ? (book.enabled === false) : !!on;
+  wbTouch(book); wbSaveLib(lib); return book.enabled;
+}
+function wbCopyBook(id) {
+  const lib = wbReadLib();
+  const src = wbFindBook(lib, id);
+  if (!src) return null;
+  const copy = wbClone(src) || {};
+  copy.id = wbGenId('wb');
+  copy.name = (src.name + ' 副本').slice(0, 120);
+  copy.entries = (copy.entries || []).map(function(e) { return wbClone(e); });
+  /* 副本里的 uid 重排，否则导回酒馆两份书会撞 uid */
+  let uid = 0;
+  copy.entries.forEach(function(e) { if (e && typeof e === 'object') e.uid = uid++; });
+  copy.createdAt = wbNow(); copy.updatedAt = wbNow();
+  lib.books.push(copy);
+  wbSaveLib(lib);
+  return copy;
+}
+
+/* ── 条目 CRUD ───────────────────────────────────────────────── */
+function wbAddEntry(bookId, patch) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book) return -1;
+  book.entries = Array.isArray(book.entries) ? book.entries : [];
+  book.entries.push(wbNewEntry(book.entries, patch));
+  wbRenumber(book);
+  wbTouch(book); wbSaveLib(lib);
+  return book.entries.length - 1;
+}
+/* 只覆盖玩家真的动过的字段；其它键原样留着（这是兼容性最关键的一条）。 */
+function wbUpdateEntry(bookId, idx, patch) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book || !Array.isArray(book.entries) || !book.entries[idx]) return false;
+  const e = book.entries[idx];
+  Object.keys(patch || {}).forEach(function(k) { e[k] = patch[k]; });
+  wbTouch(book); wbSaveLib(lib);
+  return true;
+}
+/* 改条目里的某个开关（启用 / 常驻）。
+   为什么单独一个函数：wbGetBook 读出来的是一份新解析的副本，
+   在外面改它、再 wbUpdateEntry(id, idx, {}) 只会把旧值写回去 —— 开关点了没反应。 */
+function wbPatchEntry(bookId, idx, patchFn) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book || !Array.isArray(book.entries) || !book.entries[idx]) return false;
+  try { patchFn(book.entries[idx]); } catch (e) { return false; }
+  wbTouch(book); wbSaveLib(lib);
+  return true;
+}
+function wbDeleteEntry(bookId, idx) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book || !Array.isArray(book.entries) || !book.entries[idx]) return false;
+  book.entries.splice(idx, 1);
+  wbRenumber(book);
+  wbTouch(book); wbSaveLib(lib);
+  return true;
+}
+function wbCopyEntry(bookId, idx) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book || !Array.isArray(book.entries) || !book.entries[idx]) return -1;
+  const copy = wbClone(book.entries[idx]) || {};
+  copy.uid = wbNextUid(book.entries);
+  copy.order = wbEntryOrder(book.entries[idx]) - 1;   // 排在原件后面
+  if (copy.comment) copy.comment = String(copy.comment) + ' 副本';
+  book.entries.splice(idx + 1, 0, copy);
+  wbRenumber(book);
+  wbTouch(book); wbSaveLib(lib);
+  return idx + 1;
+}
+/* 上移/下移：数组顺序是展示顺序，order 是注入优先级，两个一起换才不打架。
+   只在这两条都有数字 order 时对调，否则不动别的条目。 */
+function wbMoveEntry(bookId, idx, delta) {
+  const lib = wbReadLib();
+  const book = wbFindBook(lib, bookId);
+  if (!book || !Array.isArray(book.entries)) return false;
+  const to = idx + (delta > 0 ? 1 : -1);
+  if (to < 0 || to >= book.entries.length) return false;
+  const a = book.entries[idx], b = book.entries[to];
+  const ao = Number(a && a.order), bo = Number(b && b.order);
+  book.entries[idx] = b; book.entries[to] = a;
+  if (isFinite(ao) && isFinite(bo)) { a.order = bo; b.order = ao; }
+  wbRenumber(book);
+  wbTouch(book); wbSaveLib(lib);
+  return true;
+}
+
+/* ── 导入 / 导出 ─────────────────────────────────────────────── */
+/* 认三种常见形状：
+   { name, entries: { "0": {...} } }（酒馆导出）
+   { entries: [ ... ] }
+   [ {...}, {...} ]（只给了数组） */
+function wbParseWorldbookJson(text, fallbackName) {
+  const out = { ok: false, error: '', warnings: [], book: null };
+  const raw = String(text == null ? '' : text).trim();
+  if (!raw) { out.error = '内容是空的。'; return out; }
+  let data = null;
+  try { data = JSON.parse(raw); } catch (e) {
+    out.error = '不是合法的 JSON：' + String((e && e.message) || e).slice(0, 120);
+    return out;
+  }
+  let list = [];
+  let meta = {};
+  let name = String(fallbackName || '').trim();
+  if (Array.isArray(data)) {
+    list = data;
+  } else if (data && typeof data === 'object') {
+    if (Array.isArray(data.entries)) list = data.entries;
+    else if (data.entries && typeof data.entries === 'object') list = Object.keys(data.entries).map(function(k) { return data.entries[k]; });
+    else {
+      /* 没有 entries 包裹的裸表：{ "0": {...}, "1": {...} } */
+      const vals = Object.keys(data).map(function(k) { return data[k]; });
+      const looksLikeEntries = vals.length > 0 && vals.every(function(v) {
+        return v && typeof v === 'object' && !Array.isArray(v) && (v.content !== undefined || v.key !== undefined || v.comment !== undefined);
+      });
+      if (looksLikeEntries) list = vals;
+    }
+    if (!name && typeof data.name === 'string') name = data.name;
+    if (!name && typeof data.comment === 'string') name = data.comment;
+    /* 顶层除 entries/name 之外的字段全部留着，导出时还原 */
+    Object.keys(data).forEach(function(k) {
+      if (k === 'entries' || k === 'name') return;
+      meta[k] = wbClone(data[k]);
+    });
+  } else {
+    out.error = '顶层必须是一个对象或数组，读到的是 ' + (data === null ? 'null' : typeof data) + '。';
+    return out;
+  }
+  if (!list.length) {
+    out.error = '没找到任何条目（需要 entries 字段，或一个条目数组）。';
+    return out;
+  }
+  const entries = [];
+  let bad = 0;
+  list.forEach(function(e) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) { bad++; return; }
+    const copy = wbClone(e) || {};
+    const content = wbEntryContent(copy);
+    const keys = wbEntryKeys(copy);
+    /* 既没正文也没关键词的条目没有任何作用，留着只会在列表里当噪音 */
+    if (!String(content).trim() && !keys.length) { bad++; return; }
+    entries.push(copy);
+  });
+  if (!entries.length) {
+    out.error = '有 ' + list.length + ' 条内容，但没有一条同时具备正文或关键词，可能不是世界书文件。';
+    return out;
+  }
+  if (bad) out.warnings.push('跳过了 ' + bad + ' 条空条目（既无正文也无关键词）。');
+  out.ok = true;
+  out.book = {
+    name: String(name || '导入的世界书').slice(0, 120),
+    entries: entries,
+    meta: meta
+  };
+  return out;
+}
+
+/* 导出成酒馆能直接吃回去的形状：{ ...元数据, entries: { "<uid>": {...} } } */
+function wbExportWorldbook(book) {
+  if (!book) return '{}';
+  const entries = {};
+  (book.entries || []).forEach(function(e, i) {
+    if (!e || typeof e !== 'object') return;
+    const copy = wbClone(e) || {};
+    /* 键 = 下标（见 wbRenumber 的说明）；uid 也跟着写成下标，两边永远一致 */
+    copy.uid = i;
+    entries[String(i)] = copy;
+  });
+  const payload = Object.assign({}, wbClone(book.meta) || {});
+  payload.entries = entries;
+  return JSON.stringify(payload, null, 2);
+}
+
+/* ── 酒馆外部世界书：只碰启用状态 ───────────────────────────── */
+/* 读启用清单：优先看酒馆自己那个下拉框（真实状态就在那儿），
+   拿不到再退回 settings 里的 globalSelect。 */
+function wbExternalState() {
+  const out = { names: [], enabled: {}, canWrite: false, method: 'none' };
+  const ctx = getSTCtx() || {};
+  const doc = mainDoc;
+  const sel = doc ? doc.getElementById('world_info') : null;
+  if (sel && sel.options) {
+    for (let i = 0; i < sel.options.length; i++) {
+      const opt = sel.options[i];
+      const n = String(opt.textContent || opt.text || '').trim();
+      if (!n) continue;
+      out.names.push(n);
+      out.enabled[n] = opt.selected === true;
+    }
+    if (out.names.length) { out.canWrite = true; out.method = 'st-ui'; }
+  }
+  if (!out.names.length) {
+    let names = [];
+    try { if (ctx && typeof ctx.getWorldInfoNames === 'function') names = ctx.getWorldInfoNames() || []; } catch (e) {}
+    if (!names.length) { try { if (typeof getWorldbookNames === 'function') names = getWorldbookNames() || []; } catch (e) {} }
+    names.forEach(function(n) { if (n) out.names.push(String(n)); });
+    let select = [];
+    try {
+      const pu = ctx && ctx.powerUserSettings;
+      if (pu && pu.world_info && Array.isArray(pu.world_info.globalSelect)) select = pu.world_info.globalSelect;
+    } catch (e) {}
+    out.names.forEach(function(n) { out.enabled[n] = select.indexOf(n) >= 0; });
+    out.canWrite = false;
+    out.method = out.names.length ? 'settings' : 'none';
+  }
+  out.names.sort(function(a, b) { return a.localeCompare(b, 'zh-CN'); });
+  return out;
+}
+
+/* 改一本书的启用状态。
+   走酒馆自己的 #world_info 下拉：它是 ST 的「当前启用清单」真源，
+   change 一触发 ST 自己会重算 selected_world_info 并存盘 —— 我们不去改它的内部数组。 */
+function wbSetExternalEnabled(name, on) {
+  const doc = mainDoc;
+  const sel = doc ? doc.getElementById('world_info') : null;
+  if (!sel || !sel.options) return { ok: false, reason: 'no-ui' };
+  let opt = null;
+  for (let i = 0; i < sel.options.length; i++) {
+    if (String(sel.options[i].textContent || sel.options[i].text || '').trim() === name) { opt = sel.options[i]; break; }
+  }
+  if (!opt) return { ok: false, reason: 'missing' };
+  if (opt.selected === !!on) return { ok: true, noop: true };
+  opt.selected = !!on;
+  let fired = false;
+  try {
+    const $ = mainWin.jQuery || mainWin.$ || (typeof window !== 'undefined' ? window.jQuery : null);
+    if ($ && typeof $ === 'function') { $(sel).trigger('change'); fired = true; }
+  } catch (e) {}
+  if (!fired) { try { sel.dispatchEvent(new mainWin.Event('change', { bubbles: true })); fired = true; } catch (e) {} }
+  return { ok: fired, reason: fired ? '' : 'no-event' };
+}
+
+/* 选中一本外部书：记下「接管前的样子」，再把它打开。
+   已经在开着的书照样记快照 —— 恢复时按快照还回去，本来开着的还是开着。 */
+function wbSelectExternal(name, on) {
+  const lib = wbReadLib();
+  const ext = lib.external;
+  const st = wbExternalState();
+  if (on) {
+    ext.selected[name] = true;
+    if (ext.master) {
+      if (!Object.prototype.hasOwnProperty.call(ext.snapshot, name)) ext.snapshot[name] = st.enabled[name] === true;
+      const r = wbSetExternalEnabled(name, true);
+      if (r.ok) ext.applied[name] = true;
+      wbSaveLib(lib);
+      return r;
+    }
+    wbSaveLib(lib);
+    return { ok: true, pending: true };
+  }
+  delete ext.selected[name];
+  /* 取消勾选：把这本书还回接管前的状态（只在它还是我们设的那个值时） */
+  if (Object.prototype.hasOwnProperty.call(ext.applied, name)) {
+    const want = ext.snapshot[name] === true;
+    if ((st.enabled[name] === true) === ext.applied[name]) wbSetExternalEnabled(name, want);
+    delete ext.applied[name];
+    delete ext.snapshot[name];
+  }
+  wbSaveLib(lib);
+  return { ok: true };
+}
+
+function wbApplyExternalAll() {
+  const lib = wbReadLib();
+  const ext = lib.external;
+  const st = wbExternalState();
+  const done = [];
+  const failed = [];
+  Object.keys(ext.selected).forEach(function(name) {
+    if (!ext.selected[name]) return;
+    const exist = st.names.indexOf(name) >= 0;
+    if (!exist) { failed.push(name); return; }
+    if (!Object.prototype.hasOwnProperty.call(ext.snapshot, name)) ext.snapshot[name] = st.enabled[name] === true;
+    const r = wbSetExternalEnabled(name, true);
+    if (r.ok) { ext.applied[name] = true; done.push(name); } else failed.push(name);
+  });
+  wbSaveLib(lib);
+  return { done: done, failed: failed };
+}
+
+/* 恢复：只还我们确实改过、而且现在还是我们设的那个值的书。
+   玩家在月相运行期间自己去酒馆里改过的（现在不等于我们设的值），一律不动。 */
+function wbRestoreExternalAll() {
+  const lib = wbReadLib();
+  const ext = lib.external;
+  const st = wbExternalState();
+  const restored = [];
+  const keptByPlayer = [];
+  Object.keys(ext.applied).forEach(function(name) {
+    const mine = ext.applied[name];
+    const want = ext.snapshot[name] === true;
+    if (st.enabled[name] === mine) {
+      if (mine !== want) { const r = wbSetExternalEnabled(name, want); if (r.ok) restored.push(name); }
+      else restored.push(name);   // 本来就和快照一致，不用动
+    } else {
+      keptByPlayer.push(name);
+    }
+    delete ext.applied[name];
+    delete ext.snapshot[name];
+  });
+  wbSaveLib(lib);
+  return { restored: restored, keptByPlayer: keptByPlayer };
+}
+
+function wbSetMaster(on) {
+  const lib = wbReadLib();
+  const was = lib.external.master === true;
+  if (on && !was) {
+    lib.external.master = true;
+    wbSaveLib(lib);
+    return wbApplyExternalAll();
+  }
+  if (!on && was) {
+    lib.external.master = false;
+    wbSaveLib(lib);
+    return wbRestoreExternalAll();
+  }
+  lib.external.master = !!on;
+  wbSaveLib(lib);
+  return { done: [], failed: [], restored: [], keptByPlayer: [] };
+}
+
+/* 外部书的启用状态有没有被玩家/酒馆改掉 —— 列表里拿这个标黄提醒 */
+function wbExternalDrift(name) {
+  const lib = wbReadLib();
+  const ext = lib.external;
+  if (!Object.prototype.hasOwnProperty.call(ext.applied, name)) return '';
+  const st = wbExternalState();
+  if (st.enabled[name] === ext.applied[name]) return '';
+  return 'drift';
+}
+
+/* ── 自有书 → prompt ────────────────────────────────────────── */
+function wbRecentChatText(limit) {
+  try {
+    const ctx = getSTCtx();
+    const chat = ctx && ctx.chat;
+    if (!Array.isArray(chat) || !chat.length) return '';
+    return chat.slice(-Math.max(1, limit || 4)).map(function(m) { return String((m && m.mes) || ''); }).join('\n').toLowerCase();
+  } catch (e) { return ''; }
+}
+function wbEntryMatched(e, haystack) {
+  const keys = wbEntryKeys(e);
+  if (!keys.length) return false;
+  const text = String(haystack || '');
+  if (!text) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i].toLowerCase();
+    if (k && text.indexOf(k) >= 0) return true;
+  }
+  return false;
+}
+
+/* 拼注入文本。返回统计，方便面板/自检说清「为什么这条没进」。
+   匹配规则比酒馆窄：常驻照发，其余按关键词在最近 4 条消息里出现才发，
+   不跑正则、不跑 secondary 逻辑、不吃 probability —— 写在面板的说明里。 */
+function wbBuildPromptText() {
+  const lib = wbReadLib();
+  const res = { text: '', included: 0, skipped: 0, truncated: 0, books: 0 };
+  const live = lib.books.filter(function(b) { return b && b.enabled !== false; });
+  if (!live.length) return res;
+  res.books = live.length;
+  const hay = wbRecentChatText(4);
+  const picked = [];
+  live.forEach(function(b) {
+    (b.entries || []).forEach(function(e) {
+      if (!e || !wbEntryEnabled(e)) { res.skipped++; return; }
+      const content = wbEntryContent(e);
+      if (!String(content).trim()) { res.skipped++; return; }
+      const constant = e.constant === true;
+      if (!constant && !wbEntryMatched(e, hay)) { res.skipped++; return; }
+      picked.push({ book: b.name, title: wbEntryTitle(e), content: String(content), constant: constant, order: wbEntryOrder(e) });
+    });
+  });
+  if (!picked.length) return res;
+  picked.sort(function(a, b) {
+    if (a.constant !== b.constant) return a.constant ? -1 : 1;
+    return b.order - a.order;
+  });
+  const multi = live.length > 1;
+  const lines = ['════ 世界书 · 月相自有设定（脚本注入，不是酒馆的） ════'];
+  let used = 0;
+  for (let i = 0; i < picked.length; i++) {
+    const p = picked[i];
+    const head = (multi ? '《' + p.book + '》' : '') + p.title;
+    const block = '【' + head + '】\n' + p.content;
+    if (used + block.length > WB_PROMPT_BUDGET) { res.truncated = picked.length - i; break; }
+    used += block.length;
+    lines.push(block);
+    res.included++;
+  }
+  if (res.included) res.text = lines.join('\n\n');
+  return res;
+}
+
+function injectMoonWorldbookPrompt() {
+  try {
+    const built = wbBuildPromptText();
+    if (!built.text) { callSetPrompt(WB_PROMPT_KEY, '', 0, 2, false); return false; }
+    callSetPrompt(WB_PROMPT_KEY, built.text, 0, 2, false);
+    return true;
+  } catch (e) { return false; }
+}
+
+/* 给 _collectAllWorldbooks / 核心规则探测用：形状对齐酒馆条目 */
+function wbCollectEntries(includeDisabled) {
+  const out = [];
+  const lib = wbReadLib();
+  lib.books.forEach(function(b) {
+    if (!b) return;
+    const bookOn = b.enabled !== false;
+    if (!includeDisabled && !bookOn) return;
+    (b.entries || []).forEach(function(e) {
+      if (!e || typeof e !== 'object') return;
+      const on = wbEntryEnabled(e);
+      if (!includeDisabled && !on) return;
+      const content = wbEntryContent(e);
+      if (!String(content).trim()) return;
+      out.push({
+        bookName: b.name,
+        title: wbEntryTitle(e),
+        content: String(content),
+        constant: e.constant === true,
+        enabled: on,
+        bookEnabled: bookOn,
+        source: 'moon'
+      });
+    });
+  });
+  return out;
+}
+
+/* 追加到 _collectAllWorldbooks 的结果里。
+   为什么要并进去：核心规则探测（判断酒馆里有没有旧版月相世界书）、
+   「从世界书搬时间线」、自检的字数统计，走的都是这一个入口。
+   不并的话，玩家在月相里自己写的书对这三处等于不存在。 */
+function wbAppendOwnBooks(target, includeDisabled) {
+  if (!Array.isArray(target)) return target;
+  try {
+    wbCollectEntries(includeDisabled === true).forEach(function(e) { target.push(e); });
+  } catch (e) {}
+  return target;
+}
+
+/* 面板里显示的一句话摘要 */
+function wbSummaryLine() {
+  const lib = wbReadLib();
+  const own = lib.books.length;
+  const on = lib.books.filter(function(b) { return b.enabled !== false; }).length;
+  const extOn = Object.keys(lib.external.selected).filter(function(k) { return lib.external.selected[k]; }).length;
+  return '自有 ' + own + ' 本（启用 ' + on + '）· 接管酒馆 ' + extOn + ' 本' + (lib.external.master ? '（接管中）' : '');
+}
+/* ══════════════════════════════════════════════════════════════════════
+   世界书工坊 · 界面（v5.21.0）
+
+   三页：列表 → 详情（条目表） → 条目编辑器。
+   为什么不用 showModalDialog：它把宽度锁在 460px、正文区不可滚动，
+   世界书条目动辄几千字，塞在那种弹窗里没法写。这里单独开一个大一点的容器，
+   内部自己滚，移动端整屏。
+
+   交互全部走一个委托的 click 处理器（data-act），不逐个绑事件 ——
+   每次翻页都重建 DOM，逐个绑会漏、会重复绑。
+   ══════════════════════════════════════════════════════════════════════ */
+
+let _wbUi = null;
+
+function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
+
+function wbUiStyle() {
+  return '<style id="moon-wb-style">' +
+    '.mpwb-mask{position:fixed;inset:0;z-index:2147483651;background:radial-gradient(circle at center,rgba(15,23,42,.93) 0%,rgba(2,6,12,.97) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    '.mpwb-wrap{width:100%;max-width:760px;height:88dvh;max-height:88vh;display:flex;flex-direction:column;background:linear-gradient(175deg,#141826 0%,#1e222b 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,.25);border-radius:16px;box-shadow:0 20px 60px rgba(18,20,26,.85),0 0 30px rgba(99,102,241,.15);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;box-sizing:border-box;}' +
+    '.mpwb-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid rgba(148,163,184,.18);flex:0 0 auto;background:rgba(15,23,42,.55);}' +
+    '.mpwb-head b{font-size:13.5px;color:#fde047;letter-spacing:1px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-head small{font-size:10px;color:#94a3b8;font-weight:400;letter-spacing:0;margin-left:6px;}' +
+    '.mpwb-x{width:30px;height:30px;flex:0 0 auto;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:#1e293b;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;}' +
+    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:12px 14px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
+    '.mpwb-sec{font-size:10.5px;color:#7dd3fc;letter-spacing:1.4px;margin:14px 0 7px;display:flex;align-items:center;gap:6px;}' +
+    '.mpwb-sec:first-child{margin-top:2px;}' +
+    '.mpwb-sec i{flex:1;height:1px;background:linear-gradient(90deg,rgba(125,211,252,.45),transparent);display:block;}' +
+    '.mpwb-row{display:flex;align-items:center;gap:8px;padding:9px 10px;background:#171a22;border:1px solid rgba(148,163,184,.15);border-radius:9px;margin-bottom:7px;}' +
+    '.mpwb-row.on{border-color:rgba(110,231,183,.35);background:#131c1a;}' +
+    '.mpwb-row .nm{flex:1;min-width:0;}' +
+    '.mpwb-row .nm b{display:block;font-size:12px;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}' +
+    '.mpwb-row .nm>span{display:block;font-size:10px;color:#94a3b8;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.9;}' +
+    '.mpwb-bt{flex:0 0 auto;padding:5px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.28);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;white-space:nowrap;}' +
+    '.mpwb-bt.pri{border-color:transparent;background:linear-gradient(135deg,#0369a1,#0c4a6e);color:#f4f1ea;}' +
+    '.mpwb-bt.warn{border-color:rgba(248,113,113,.45);background:#2a1414;color:#fca5a5;}' +
+    '.mpwb-bt.on{border-color:rgba(110,231,183,.5);background:#052e20;color:#6ee7b7;}' +
+    '.mpwb-bt:disabled{opacity:.4;cursor:not-allowed;}' +
+    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.28);background:#0f131a;color:#e2e8f0;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
+    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:rgba(56,189,248,.6);box-shadow:0 0 0 2px rgba(56,189,248,.12);}' +
+    '.mpwb-ta{resize:vertical;min-height:120px;}' +
+    '.mpwb-field{margin-bottom:11px;}' +
+    '.mpwb-field label{display:block;font-size:10.5px;color:#94a3b8;margin-bottom:4px;letter-spacing:.6px;}' +
+    '.mpwb-hint{font-size:10.5px;line-height:1.75;color:#94a3b8;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.22);border-radius:8px;padding:8px 10px;margin-bottom:10px;}' +
+    '.mpwb-hint b{color:#bae6fd;}' +
+    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:5px;width:100%;margin-top:7px;padding-top:7px;border-top:1px dashed rgba(148,163,184,.18);}' +
+    '.mpwb-empty{padding:16px;text-align:center;font-size:11px;color:#64748b;border:1px dashed rgba(148,163,184,.25);border-radius:9px;}' +
+    '.mpwb-tag{display:inline-block;font-size:9.5px;padding:1px 6px;margin-right:4px;border-radius:5px;border:1px solid rgba(148,163,184,.3);color:#94a3b8;white-space:nowrap;flex:0 0 auto;}' +
+    '.mpwb-tag.moon{border-color:rgba(167,139,250,.45);color:#c4b5fd;}' +
+    '.mpwb-tag.st{border-color:rgba(125,211,252,.4);color:#7dd3fc;}' +
+    '.mpwb-tag.off{border-color:rgba(248,113,113,.4);color:#fca5a5;}' +
+    '.mpwb-tag.warn{border-color:rgba(251,191,36,.45);color:#fbbf24;}' +
+    '.mpwb-kv{font-size:10.5px;color:#94a3b8;line-height:1.7;margin-top:6px;word-break:break-all;}' +
+    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:none;}.mpwb-body{padding:10px 11px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
+    '</style>';
+}
+
+function wbUiToast(msg, kind) {
+  try { toast(msg, kind || 'info'); } catch (e) {}
+}
+/* 剪贴板：只在国内常见的安全上下文里能用，失败就返回 false 让调用方换个说法 */
+function wbUiCopyText(text) {
+  try {
+    const nav = mainWin.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+    if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+      nav.clipboard.writeText(String(text));
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+/* ── 打开 ───────────────────────────────────────────────────── */
+function openWorldbookManager(initialPage) {
+  let mask = mainDoc.getElementById('moon-wb-mask');
+  if (mask) { try { mask.remove(); } catch (e) {} }
+  mask = mainDoc.createElement('div');
+  mask.id = 'moon-wb-mask';
+  mask.className = 'mpwb-mask';
+  mask.innerHTML = wbUiStyle() +
+    '<div class="mpwb-wrap" id="moon-wb-wrap">' +
+    '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button class="mpwb-x" data-act="close" title="关闭">✕</button></div>' +
+    '<div class="mpwb-body" id="moon-wb-body"></div>' +
+    '</div>';
+  mainDoc.body.appendChild(mask);
+  _wbUi = {
+    page: initialPage || 'list',
+    bookId: '',
+    entryIdx: -1,
+    delArmed: '',
+    importText: '',
+    importName: '',
+    search: '',
+    entrySearch: ''
+  };
+  mask.addEventListener('click', function(e) {
+    if (e.target === mask) { closeWorldbookManager(); return; }
+    const el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el || !mask.contains(el)) return;
+    wbUiAct(el.getAttribute('data-act'), el);
+  });
+  /* 搜索框只过滤 DOM，不重建 —— 重建会把焦点和光标位置弄丢 */
+  mask.addEventListener('input', function(e) {
+    const t = e.target;
+    if (!t || !t.getAttribute) return;
+    if (t.getAttribute('data-filter') === 'books') {
+      _wbUi.search = String(t.value || '');
+      wbUiFilterBooks();
+    } else if (t.getAttribute('data-filter') === 'entries') {
+      _wbUi.entrySearch = String(t.value || '');
+      wbUiFilterEntries();
+    }
+  });
+  wbUiRender();
+}
+
+function closeWorldbookManager() {
+  const mask = mainDoc.getElementById('moon-wb-mask');
+  if (mask) { try { mask.remove(); } catch (e) {} }
+  _wbUi = null;
+  try { injectMoonWorldbookPrompt(); } catch (e) {}
+}
+
+/* ── 渲染 ───────────────────────────────────────────────────── */
+function wbUiRender() {
+  const body = mainDoc.getElementById('moon-wb-body');
+  if (!body || !_wbUi) return;
+  const title = mainDoc.getElementById('moon-wb-title');
+  if (_wbUi.page === 'entry') {
+    const book = wbGetBook(_wbUi.bookId);
+    const e = book && book.entries ? book.entries[_wbUi.entryIdx] : null;
+    if (title) title.innerHTML = '编辑条目<small>' + wbUiEsc(book ? book.name : '') + '</small>';
+    body.innerHTML = e ? wbUiEntryHtml(book, e, _wbUi.entryIdx) : wbUiEmptyHtml('这个条目已经不在了。');
+  } else if (_wbUi.page === 'detail') {
+    const book = wbGetBook(_wbUi.bookId);
+    if (title) title.innerHTML = '世界书详情';
+    body.innerHTML = book ? wbUiDetailHtml(book) : wbUiEmptyHtml('这本世界书已经不在了。');
+  } else if (_wbUi.page === 'import') {
+    if (title) title.innerHTML = '导入世界书<small>JSON</small>';
+    body.innerHTML = wbUiImportHtml();
+  } else {
+    if (title) title.innerHTML = '世界书工坊<small>' + wbUiEsc(wbSummaryLine()) + '</small>';
+    body.innerHTML = wbUiListHtml();
+    wbUiFilterBooks();
+  }
+  body.scrollTop = 0;
+  if (_wbUi.page === 'import') { try { wbUiBindFileInput(); } catch (e) {} }
+}
+
+function wbUiEmptyHtml(msg) {
+  return '<div class="mpwb-empty">' + wbUiEsc(msg) + '</div>' +
+    '<div class="mpwb-tools"><button class="mpwb-bt" data-act="back-list">◀ 回列表</button></div>';
+}
+
+function wbUiToggleBtn(on, labelOn, labelOff) {
+  return '<button class="mpwb-bt ' + (on ? 'on' : '') + '">' + (on ? labelOn : labelOff) + '</button>';
+}
+
+/* ── 第一页：列表 ───────────────────────────────────────────── */
+function wbUiListHtml() {
+  const lib = wbReadLib();
+  const ext = wbExternalState();
+  const books = lib.books;
+  const master = lib.external.master === true;
+
+  let html = '';
+  html += '<div class="mpwb-hint">' +
+    '<b>两类世界书，两种管法：</b><br>' +
+    '· <b>酒馆里的</b> —— 月相只开/关它的启用，正文一个字都不动；关掉接管会还回原来的开关状态。<br>' +
+    '· <b>月相自有的</b> —— 存在脚本里，能在这里直接写、改、删、导出；启用后由月相自己注入给 AI。' +
+    '</div>';
+
+  html += '<div class="mpwb-row ' + (master ? 'on' : '') + '">' +
+    '<div class="nm"><b>接管酒馆世界书的启用状态</b><span>' +
+    (master ? '开着：下面勾选的书会被月相打开；关掉这个开关就全部还原。' : '关着：只是记下你想用哪些书，不动酒馆的开关。') +
+    '</span></div>' +
+    '<button class="mpwb-bt ' + (master ? 'on' : '') + '" data-act="toggle-master">' + (master ? '接管中' : '未接管') + '</button>' +
+    '</div>';
+
+  /* 外部书 */
+  html += '<div class="mpwb-sec">酒馆外部世界书 <i></i>' + (ext.names.length ? ext.names.length + ' 本' : '') + '</div>';
+  html += '<input class="mpwb-in" data-filter="books" placeholder="搜索书名…" value="' + wbUiEsc(_wbUi.search) + '" style="margin-bottom:8px;">';
+  if (!ext.names.length) {
+    html += '<div class="mpwb-empty">没读到酒馆的世界书列表。<br>确认酒馆里已经有世界书，再点右上角关闭重开一次。</div>';
+  } else {
+    ext.names.forEach(function(name) {
+      const picked = lib.external.selected[name] === true;
+      const liveOn = ext.enabled[name] === true;
+      const drift = wbExternalDrift(name);
+      const tags = '<span class="mpwb-tag st">酒馆</span>' +
+        (liveOn ? '<span class="mpwb-tag">已启用</span>' : '<span class="mpwb-tag off">未启用</span>') +
+        (drift ? '<span class="mpwb-tag warn">被改过</span>' : '');
+      html += '<div class="mpwb-row ' + (picked ? 'on' : '') + '" data-book-row="' + wbUiEsc(name) + '" data-search="' + wbUiEsc(name.toLowerCase()) + '">' +
+        '<div class="nm"><b>' + wbUiEsc(name) + '</b><span>' + tags + '</span></div>' +
+        '<button class="mpwb-bt ' + (picked ? 'on' : '') + '" data-act="ext-pick" data-name="' + wbUiEsc(name) + '" data-on="' + (picked ? '1' : '0') + '">' + (picked ? '已选' : '选它') + '</button>' +
+        '</div>';
+    });
+    html += '<div class="mpwb-tools"><button class="mpwb-bt" data-act="reload-ext">重新读一遍酒馆的书单</button></div>';
+  }
+
+  /* 自有书 */
+  html += '<div class="mpwb-sec">月相自有世界书 <i></i>' + (books.length ? books.length + ' 本' : '') + '</div>';
+  if (!books.length) {
+    html += '<div class="mpwb-empty">还没有自有世界书。<br>点下面「导入 JSON」把现成的搬进来，或者「新建一本」从空白写。</div>';
+  } else {
+    books.forEach(function(b) {
+      const on = b.enabled !== false;
+      const n = (b.entries || []).length;
+      const onN = (b.entries || []).filter(wbEntryEnabled).length;
+      html += '<div class="mpwb-row ' + (on ? 'on' : '') + '" data-book-row="' + wbUiEsc(b.name) + '" data-search="' + wbUiEsc((b.name + ' ' + (b.entries || []).map(wbEntryTitle).join(' ')).toLowerCase()) + '">' +
+        '<div class="nm"><b>' + wbUiEsc(b.name) + '</b><span><span class="mpwb-tag moon">月相</span> ' + n + ' 条（启用 ' + onN + '）· ' + (on ? '注入中' : '已停用') + '</span></div>' +
+        '<button class="mpwb-bt ' + (on ? 'on' : '') + '" data-act="toggle-book" data-id="' + wbUiEsc(b.id) + '">' + (on ? '开' : '关') + '</button>' +
+        '<button class="mpwb-bt pri" data-act="open-book" data-id="' + wbUiEsc(b.id) + '">打开</button>' +
+        '</div>';
+    });
+  }
+  html += '<div class="mpwb-tools">' +
+    '<button class="mpwb-bt pri" data-act="go-import">导入 JSON</button>' +
+    '<button class="mpwb-bt" data-act="new-book">新建一本</button>' +
+    '</div>';
+  return html;
+}
+
+function wbUiFilterBooks() {
+  const body = mainDoc.getElementById('moon-wb-body');
+  if (!body) return;
+  const q = String(_wbUi && _wbUi.search || '').trim().toLowerCase();
+  body.querySelectorAll('[data-book-row]').forEach(function(row) {
+    const hay = String(row.getAttribute('data-search') || '');
+    row.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
+  });
+}
+function wbUiFilterEntries() {
+  const body = mainDoc.getElementById('moon-wb-body');
+  if (!body) return;
+  const q = String(_wbUi && _wbUi.entrySearch || '').trim().toLowerCase();
+  body.querySelectorAll('[data-entry-row]').forEach(function(row) {
+    const hay = String(row.getAttribute('data-search') || '');
+    row.style.display = (!q || hay.indexOf(q) >= 0) ? '' : 'none';
+  });
+}
+
+/* ── 第二页：详情 ───────────────────────────────────────────── */
+function wbUiDetailHtml(book) {
+  const lib = wbReadLib();
+  const on = book.enabled !== false;
+  const entries = Array.isArray(book.entries) ? book.entries : [];
+  let html = '';
+  html += '<div class="mpwb-tools" style="margin-top:0;">' +
+    '<button class="mpwb-bt" data-act="back-list">◀ 回列表</button>' +
+    '<button class="mpwb-bt ' + (on ? 'on' : '') + '" data-act="toggle-book" data-id="' + wbUiEsc(book.id) + '">' + (on ? '注入中' : '已停用') + '</button>' +
+    '<button class="mpwb-bt" data-act="export-book" data-id="' + wbUiEsc(book.id) + '">导出 JSON</button>' +
+    '<button class="mpwb-bt" data-act="copy-book" data-id="' + wbUiEsc(book.id) + '">复制这本</button>' +
+    '<button class="mpwb-bt warn" data-act="delete-book" data-id="' + wbUiEsc(book.id) + '">' + (_wbUi.delArmed === 'book:' + book.id ? '真的删除？再点一次' : '删除这本') + '</button>' +
+    '</div>';
+
+  html += '<div class="mpwb-row" style="align-items:flex-start;">' +
+    '<div class="nm"><label style="font-size:10.5px;color:#94a3b8;">世界书名称</label>' +
+    '<input class="mpwb-in" id="moon-wb-book-name" value="' + wbUiEsc(book.name) + '" style="margin-top:4px;"></div>' +
+    '<button class="mpwb-bt" data-act="rename-book" data-id="' + wbUiEsc(book.id) + '" style="margin-top:16px;">改名</button>' +
+    '</div>';
+
+  html += '<div class="mpwb-hint">共 ' + entries.length + ' 条 · 启用 ' + entries.filter(wbEntryEnabled).length + ' 条。<br>' +
+    '注入规则：<b>勾了「常驻」的每轮都发</b>；其余要等关键词在最近 4 条消息里出现才发；整本上限 ' + WB_PROMPT_BUDGET + ' 字，超了按顺序截断。' +
+    (Object.keys(book.meta || {}).length ? '<br>保留了 ' + Object.keys(book.meta).length + ' 个顶层字段（导出时原样写回）。' : '') +
+    '</div>';
+
+  html += '<input class="mpwb-in" data-filter="entries" placeholder="搜索条目（标题 / 关键词 / 正文）…" value="' + wbUiEsc(_wbUi.entrySearch) + '" style="margin-bottom:8px;">';
+  html += '<div class="mpwb-tools"><button class="mpwb-bt pri" data-act="new-entry" data-id="' + wbUiEsc(book.id) + '">＋ 新增条目</button></div>';
+
+  if (!entries.length) {
+    html += '<div class="mpwb-empty">这本还是空的，点「新增条目」写第一条。</div>';
+  }
+  entries.forEach(function(e, i) {
+    const enabled = wbEntryEnabled(e);
+    const keys = wbEntryKeys(e).join('、');
+    const sec = wbEntryKeysSecondary(e).join('、');
+    const body = wbEntryContent(e).replace(/\s+/g, ' ').slice(0, 60);
+    const hay = (wbEntryTitle(e) + ' ' + keys + ' ' + sec + ' ' + wbEntryContent(e)).toLowerCase();
+    html += '<div class="mpwb-row" data-entry-row="' + i + '" data-search="' + wbUiEsc(hay) + '" style="flex-wrap:wrap;align-items:flex-start;">' +
+      '<div class="nm" style="flex:1 1 100%;">' +
+      '<b>' + (i + 1) + '. ' + wbUiEsc(wbEntryTitle(e)) + '</b>' +
+      '<span>' + (enabled ? '' : '<span class="mpwb-tag off">已禁用</span> ') +
+      (e.constant === true ? '<span class="mpwb-tag moon">常驻</span> ' : '') +
+      'order ' + wbEntryOrder(e) + (keys ? ' · 关键词 ' + wbUiEsc(keys.slice(0, 40)) : ' · 无关键词') + '</span>' +
+      '<div class="mpwb-kv">' + wbUiEsc(body || '(空正文)') + '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="mpwb-acts">' +
+      '<button class="mpwb-bt pri" data-act="edit-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">编辑</button>' +
+      '<button class="mpwb-bt" data-act="toggle-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">' + (enabled ? '禁用' : '启用') + '</button>' +
+      '<button class="mpwb-bt" data-act="copy-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">复制</button>' +
+      '<button class="mpwb-bt" data-act="move-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '" data-dir="-1"' + (i === 0 ? ' disabled' : '') + '>↑ 上移</button>' +
+      '<button class="mpwb-bt" data-act="move-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '" data-dir="1"' + (i === entries.length - 1 ? ' disabled' : '') + '>↓ 下移</button>' +
+      '<button class="mpwb-bt warn" data-act="delete-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">' + (_wbUi.delArmed === 'entry:' + i ? '真的删除？' : '删除') + '</button>' +
+      '</div></div>';
+  });
+  html += '<div style="height:6px;"></div>';
+  return html;
+}
+
+/* ── 第三页：条目编辑器 ─────────────────────────────────────── */
+const WB_KNOWN_ENTRY_FIELDS = ['uid', 'key', 'keys', 'keysecondary', 'secondary_keys', 'comment', 'name', 'title',
+  'content', 'value', 'constant', 'selective', 'order', 'position', 'disable', 'enabled', 'probability',
+  'useProbability', 'depth', 'group', 'groupOverride', 'groupWeight', 'scanDepth', 'caseSensitive',
+  'matchWholeWords', 'useGroupScoring', 'automationId', 'role', 'vectorized', 'sticky', 'cooldown', 'delay', 'extensions', 'matchPersonaDescription', 'matchCharacterDescription', 'matchCharacterPersonality', 'matchCharacterDepthPrompt', 'matchScenario', 'matchCreatorNotes'];
+
+function wbUiEntryHtml(book, e, idx) {
+  const title = wbEntryTitle(e);
+  const keys = wbEntryKeys(e).join(', ');
+  const sec = wbEntryKeysSecondary(e).join(', ');
+  const content = wbEntryContent(e);
+  const enabled = wbEntryEnabled(e);
+  const others = {};
+  Object.keys(e).forEach(function(k) { if (WB_KNOWN_ENTRY_FIELDS.indexOf(k) < 0) others[k] = e[k]; });
+  let html = '';
+  html += '<div class="mpwb-tools" style="margin-top:0;">' +
+    '<button class="mpwb-bt" data-act="back-detail" data-id="' + wbUiEsc(book.id) + '">◀ 回条目表</button>' +
+    '<button class="mpwb-bt pri" data-act="save-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + idx + '">保存</button>' +
+    '<button class="mpwb-bt warn" data-act="delete-entry-here" data-id="' + wbUiEsc(book.id) + '" data-idx="' + idx + '">' + (_wbUi.delArmed === 'entry-here:' + idx ? '真的删除？' : '删除这条') + '</button>' +
+    '</div>';
+
+  html += '<div class="mpwb-field"><label>标题 / 条目名（comment）</label>' +
+    '<input class="mpwb-in" id="moon-wb-f-title" value="' + wbUiEsc(title === WB_ENTRY_TITLE_FALLBACK ? '' : title) + '" placeholder="给这一条起个名字"></div>';
+
+  html += '<div class="mpwb-field"><label>关键词（英文逗号分隔；条目里的 key）</label>' +
+    '<input class="mpwb-in" id="moon-wb-f-keys" value="' + wbUiEsc(keys) + '" placeholder="例如：雨夜, 天台, 告白"></div>';
+
+  html += '<div class="mpwb-field"><label>次要关键词（keysecondary，可留空）</label>' +
+    '<input class="mpwb-in" id="moon-wb-f-sec" value="' + wbUiEsc(sec) + '"></div>';
+
+  html += '<div class="mpwb-field"><label>正文</label>' +
+    '<textarea class="mpwb-ta" id="moon-wb-f-content" style="min-height:38dvh;" placeholder="这里写设定正文，长一点没关系">' + wbUiEsc(content) + '</textarea></div>';
+
+  html += '<div class="mpwb-row"><div class="nm"><b>启用这一条</b><span>关掉只是不进 prompt，内容还留着</span></div>' +
+    '<button class="mpwb-bt ' + (enabled ? 'on' : '') + '" data-act="flip-entry-on" data-id="' + wbUiEsc(book.id) + '" data-idx="' + idx + '">' + (enabled ? '启用中' : '已禁用') + '</button></div>';
+
+  html += '<div class="mpwb-row"><div class="nm"><b>常驻（constant）</b><span>勾上就每轮都发，不靠关键词触发</span></div>' +
+    '<button class="mpwb-bt ' + (e.constant === true ? 'on' : '') + '" data-act="flip-entry-constant" data-id="' + wbUiEsc(book.id) + '" data-idx="' + idx + '">' + (e.constant === true ? '常驻' : '按关键词') + '</button></div>';
+
+  html += '<div class="mpwb-field" style="margin-top:11px;"><label>顺序 order（越大越先注入）</label>' +
+    '<input class="mpwb-in" id="moon-wb-f-order" type="number" step="1" value="' + wbEntryOrder(e) + '" style="max-width:140px;"></div>';
+
+  if (Object.keys(others).length) {
+    html += '<details class="mpwb-kv"><summary style="cursor:pointer;color:#94a3b8;">这一条还有 ' + Object.keys(others).length +
+      ' 个字段编辑器不展示（保存时原样保留，导出也带着）</summary>' +
+      '<pre style="white-space:pre-wrap;word-break:break-all;font-size:10px;line-height:1.6;color:#94a3b8;margin:8px 0 0;">' +
+      wbUiEsc(JSON.stringify(others, null, 2).slice(0, 4000)) + '</pre></details>';
+  }
+  html += '<div class="mpwb-hint">保存只改上面这些字段，条目里其它键（深度、概率、分组、触发条件等）原样留着，不会丢。</div>';
+  return html;
+}
+
+/* ── 第四页：导入 ───────────────────────────────────────────── */
+function wbUiImportHtml() {
+  return '<div class="mpwb-tools" style="margin-top:0;">' +
+    '<button class="mpwb-bt" data-act="back-list">◀ 回列表</button>' +
+    '<button class="mpwb-bt pri" data-act="do-import">确认导入</button>' +
+    '</div>' +
+    '<div class="mpwb-hint">支持酒馆导出的世界书 JSON（<b>entries</b> 是对象或数组都行），也支持裸数组。<br>' +
+    '导入后归月相自己管，可以直接改；不认识的字段会原样保留，导出时一并写回。</div>' +
+    '<div class="mpwb-field"><label>世界书名称（留空就用文件里的 / 文件名）</label>' +
+    '<input class="mpwb-in" id="moon-wb-import-name" value="' + wbUiEsc(_wbUi.importName || '') + '" placeholder="例如：雨夜学园设定集"></div>' +
+    '<div class="mpwb-field"><label>选择文件</label>' +
+    '<input class="mpwb-in" id="moon-wb-import-file" type="file" accept=".json,application/json" style="padding:6px;"></div>' +
+    '<div class="mpwb-field"><label>或者直接粘贴 JSON</label>' +
+    '<textarea class="mpwb-ta" id="moon-wb-import-text" style="min-height:26dvh;" placeholder="{ &quot;entries&quot;: { ... } }">' + wbUiEsc(_wbUi.importText || '') + '</textarea></div>';
+}
+
+/* ── 动作分发 ───────────────────────────────────────────────── */
+function wbUiAct(act, el) {
+  if (!_wbUi) return;
+  const id = el.getAttribute('data-id') || '';
+  const idx = parseInt(el.getAttribute('data-idx'), 10);
+  const name = el.getAttribute('data-name') || '';
+  switch (act) {
+    case 'close': closeWorldbookManager(); return;
+
+    case 'back-list':
+      _wbUi.page = 'list'; _wbUi.bookId = ''; _wbUi.entryIdx = -1; _wbUi.delArmed = '';
+      wbUiRender(); return;
+
+    case 'open-book':
+      _wbUi.page = 'detail'; _wbUi.bookId = id; _wbUi.entryIdx = -1; _wbUi.delArmed = ''; _wbUi.entrySearch = '';
+      wbUiRender(); return;
+
+    case 'back-detail':
+      _wbUi.page = 'detail'; _wbUi.bookId = id; _wbUi.delArmed = '';
+      wbUiRender(); return;
+
+    case 'go-import':
+      _wbUi.page = 'import'; _wbUi.importText = ''; _wbUi.importName = '';
+      wbUiRender(); return;
+
+    case 'reload-ext':
+      wbUiRender(); wbUiToast('已重新读取酒馆书单', 'info'); return;
+
+    case 'toggle-master': {
+      const lib = wbReadLib();
+      const next = !(lib.external.master === true);
+      const r = wbSetMaster(next);
+      if (next) {
+        wbUiToast('接管已打开：' + (r.done || []).length + ' 本已启用' + ((r.failed || []).length ? '，' + r.failed.length + ' 本没找到' : ''), 'info');
+      } else {
+        const kept = (r.keptByPlayer || []).length;
+        wbUiToast('已还原' + ((r.restored || []).length) + ' 本' + (kept ? '；' + kept + ' 本你自己改过，没动' : ''), 'info');
+      }
+      wbUiRender(); return;
+    }
+
+    case 'ext-pick': {
+      const on = el.getAttribute('data-on') !== '1';
+      const r = wbSelectExternal(name, on);
+      if (on && r && r.ok === false) {
+        wbUiToast(r.reason === 'no-ui' ? '读不到酒馆的世界书开关，去酒馆「世界书」面板手动勾一下' : '这本在酒馆里已经不存在了', 'warning');
+      } else if (on && r && r.pending) {
+        wbUiToast('已记下。打开「接管」后才会真正去开酒馆的开关', 'info');
+      }
+      wbUiRender(); return;
+    }
+
+    case 'toggle-book': {
+      const on = wbToggleBook(id);
+      wbUiToast(on ? '已启用，下一轮生成会带上它' : '已停用', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'rename-book': {
+      const input = mainDoc.getElementById('moon-wb-book-name');
+      const v = input ? String(input.value || '').trim() : '';
+      if (!v) { wbUiToast('名字不能为空', 'warning'); return; }
+      wbRenameBook(id, v);
+      wbUiToast('改好了', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'copy-book': {
+      const cp = wbCopyBook(id);
+      wbUiToast(cp ? '已复制成《' + cp.name + '》' : '复制失败', cp ? 'info' : 'warning');
+      wbUiRender(); return;
+    }
+
+    case 'delete-book': {
+      const armed = 'book:' + id;
+      if (_wbUi.delArmed !== armed) { _wbUi.delArmed = armed; wbUiRender(); return; }
+      wbDeleteBook(id);
+      _wbUi.delArmed = '';
+      _wbUi.page = 'list'; _wbUi.bookId = '';
+      wbUiToast('已删除', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'export-book': {
+      const book = wbGetBook(id);
+      if (!book) return;
+      const json = wbExportWorldbook(book);
+      const safeName = String(book.name || 'worldbook').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+      try {
+        const blob = new Blob([json], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = mainDoc.createElement('a');
+        a.href = url; a.download = safeName + '.json';
+        mainDoc.body.appendChild(a); a.click();
+        setTimeout(function() { try { URL.revokeObjectURL(url); a.remove(); } catch (e) {} }, 1200);
+        wbUiToast('已导出 ' + safeName + '.json（' + (book.entries || []).length + ' 条）', 'success');
+      } catch (e) {
+        /* 下载被拦（iOS 内嵌浏览器 / 权限）时退到剪贴板，让玩家自己粘出去 */
+        if (wbUiCopyText(json)) wbUiToast('浏览器不让直接下载，已把 JSON 复制到剪贴板', 'info');
+        else wbUiToast('导出失败：' + String(e.message || e), 'warning');
+      }
+      return;
+    }
+
+    case 'new-book': {
+      const lib = wbReadLib();
+      let n = lib.books.length + 1;
+      let name = '新建世界书 ' + n;
+      while (lib.books.some(function(b) { return b.name === name; })) { n++; name = '新建世界书 ' + n; }
+      const book = wbCreateBook(name, [wbNewEntry([], { comment: '条目 1' })]);
+      _wbUi.page = 'detail'; _wbUi.bookId = book.id;
+      wbUiToast('建好了，改个名字再写内容', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'new-entry': {
+      const i = wbAddEntry(id, { comment: '新条目' });
+      if (i < 0) { wbUiToast('新增失败', 'warning'); return; }
+      _wbUi.page = 'entry'; _wbUi.bookId = id; _wbUi.entryIdx = i;
+      wbUiRender(); return;
+    }
+
+    case 'edit-entry':
+      _wbUi.page = 'entry'; _wbUi.bookId = id; _wbUi.entryIdx = idx; _wbUi.delArmed = '';
+      wbUiRender(); return;
+
+    case 'toggle-entry':
+      wbUiToggleEntry(id, idx); wbUiRender(); return;
+
+    case 'flip-entry-on':
+    case 'flip-entry-constant': {
+      /* 编辑器里点开关：先把当前表单存下来，免得玩家改了一半的正文被开关吞掉 */
+      wbUiSaveEntry(id, idx, { silent: true });
+      if (act === 'flip-entry-on') {
+        wbPatchEntry(id, idx, function(e) { wbSetEntryEnabled(e, !wbEntryEnabled(e)); });
+      } else {
+        wbPatchEntry(id, idx, function(e) { e.constant = !(e.constant === true); });
+      }
+      wbUiRender(); return;
+    }
+
+    case 'copy-entry': {
+      const at = wbCopyEntry(id, idx);
+      wbUiToast(at >= 0 ? '复制好了，排在第 ' + (at + 1) + ' 条' : '复制失败', at >= 0 ? 'info' : 'warning');
+      wbUiRender(); return;
+    }
+
+    case 'move-entry': {
+      const dir = parseInt(el.getAttribute('data-dir'), 10) || 1;
+      wbMoveEntry(id, idx, dir);
+      wbUiRender(); return;
+    }
+
+    case 'delete-entry': {
+      const armed = 'entry:' + idx;
+      if (_wbUi.delArmed !== armed) { _wbUi.delArmed = armed; wbUiRender(); return; }
+      wbDeleteEntry(id, idx);
+      _wbUi.delArmed = '';
+      wbUiToast('已删除', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'delete-entry-here': {
+      const armed = 'entry-here:' + idx;
+      if (_wbUi.delArmed !== armed) { _wbUi.delArmed = armed; wbUiRender(); return; }
+      wbDeleteEntry(id, idx);
+      _wbUi.delArmed = '';
+      _wbUi.page = 'detail'; _wbUi.entryIdx = -1;
+      wbUiToast('已删除', 'info');
+      wbUiRender(); return;
+    }
+
+    case 'save-entry':
+      if (wbUiSaveEntry(id, idx)) {
+        _wbUi.page = 'detail'; _wbUi.entryIdx = -1;
+        wbUiRender();
+      }
+      return;
+
+    case 'do-import':
+      wbUiDoImport();
+      return;
+  }
+}
+
+function wbUiToggleEntry(bookId, idx) {
+  wbPatchEntry(bookId, idx, function(e) { wbSetEntryEnabled(e, !wbEntryEnabled(e)); });
+}
+
+/* 把编辑器里的值写回条目。只写玩家看得到的字段，
+   字段名沿用这一条原本的写法（key / keys、content / value、comment / name），
+   不硬塞成 ST 那一套 —— 那等于替玩家改了他导入的数据。 */
+function wbUiSaveEntry(bookId, idx, opts) {
+  opts = opts || {};
+  const book = wbGetBook(bookId);
+  const e = book && book.entries ? book.entries[idx] : null;
+  if (!e) { wbUiToast('这个条目已经不在了', 'warning'); return false; }
+  const q = function(id) { const el = mainDoc.getElementById(id); return el ? String(el.value == null ? '' : el.value) : null; };
+  const title = q('moon-wb-f-title');
+  const keys = q('moon-wb-f-keys');
+  const sec = q('moon-wb-f-sec');
+  const content = q('moon-wb-f-content');
+  const order = q('moon-wb-f-order');
+  const patch = {};
+  if (title !== null) {
+    const k = Object.prototype.hasOwnProperty.call(e, 'comment') ? 'comment'
+      : (Object.prototype.hasOwnProperty.call(e, 'name') ? 'name'
+        : (Object.prototype.hasOwnProperty.call(e, 'title') ? 'title' : 'comment'));
+    patch[k] = String(title).trim().slice(0, 120) || WB_ENTRY_TITLE_FALLBACK;
+  }
+  if (keys !== null) {
+    const k = Object.prototype.hasOwnProperty.call(e, 'key') ? 'key'
+      : (Object.prototype.hasOwnProperty.call(e, 'keys') ? 'keys' : 'key');
+    patch[k] = String(keys).split(/[,，\n]/).map(function(s) { return s.trim(); }).filter(Boolean);
+  }
+  if (sec !== null) {
+    const k = Object.prototype.hasOwnProperty.call(e, 'keysecondary') ? 'keysecondary'
+      : (Object.prototype.hasOwnProperty.call(e, 'secondary_keys') ? 'secondary_keys' : 'keysecondary');
+    patch[k] = String(sec).split(/[,，\n]/).map(function(s) { return s.trim(); }).filter(Boolean);
+  }
+  if (content !== null) {
+    const k = Object.prototype.hasOwnProperty.call(e, 'content') ? 'content'
+      : (Object.prototype.hasOwnProperty.call(e, 'value') ? 'value' : 'content');
+    patch[k] = String(content);
+  }
+  if (order !== null && String(order).trim() !== '') {
+    const n = Number(order);
+    if (isFinite(n)) patch.order = n;
+  }
+  const ok = wbUpdateEntry(bookId, idx, patch);
+  if (!ok) { wbUiToast('保存失败', 'warning'); return false; }
+  if (!opts.silent) {
+    wbUiToast('已保存', 'success');
+    try { injectMoonWorldbookPrompt(); } catch (e) {}
+  }
+  return true;
+}
+
+function wbUiDoImport() {
+  const nameEl = mainDoc.getElementById('moon-wb-import-name');
+  const textEl = mainDoc.getElementById('moon-wb-import-text');
+  const name = nameEl ? String(nameEl.value || '').trim() : '';
+  const text = textEl ? String(textEl.value || '') : '';
+  const parsed = wbParseWorldbookJson(text, name || '导入的世界书');
+  if (!parsed.ok) {
+    wbUiToast('导入失败：' + parsed.error, 'error');
+    return;
+  }
+  const lib = wbReadLib();
+  let finalName = parsed.book.name;
+  if (lib.books.some(function(b) { return b.name === finalName; })) {
+    let i = 2;
+    while (lib.books.some(function(b) { return b.name === finalName + ' (' + i + ')'; })) i++;
+    finalName = finalName + ' (' + i + ')';
+  }
+  const book = wbCreateBook(finalName, parsed.book.entries, { meta: parsed.book.meta });
+  wbUiToast('导入成功：《' + book.name + '》' + book.entries.length + ' 条' + (parsed.warnings.length ? '（' + parsed.warnings.join('；') + '）' : ''), 'success');
+  _wbUi.page = 'detail'; _wbUi.bookId = book.id; _wbUi.importText = ''; _wbUi.importName = '';
+  wbUiRender();
+}
+
+/* 文件选择：读进 textarea，让玩家先看一眼再决定导不导 */
+function wbUiBindFileInput() {
+  const input = mainDoc.getElementById('moon-wb-import-file');
+  if (!input || input._wbBound) return;
+  input._wbBound = true;
+  input.addEventListener('change', function() {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    try {
+      const reader = new FileReader();
+      reader.onload = function() {
+        const text = String(reader.result || '');
+        const textEl = mainDoc.getElementById('moon-wb-import-text');
+        if (textEl) textEl.value = text;
+        const nameEl = mainDoc.getElementById('moon-wb-import-name');
+        if (nameEl && !String(nameEl.value || '').trim()) {
+          nameEl.value = String(f.name || '').replace(/\.json$/i, '');
+        }
+        _wbUi.importText = text;
+        wbUiToast('已读入 ' + (f.name || '文件') + '，确认无误后点「确认导入」', 'info');
+      };
+      reader.readAsText(f);
+    } catch (e) { wbUiToast('读文件失败：' + String(e.message || e), 'warning'); }
+  });
+}
   function renderArcadeGameScreen() {
     return '<div class="mp-arcade-box"><div class="mp-arcade-brand">MOON POCKET ARCADE </div><div class="mp-arcade-title">像素跳跃 · 避开障碍，挑战本聊天最高纪录</div><div class="mp-arcade-hud"><span>SCORE <b id="moon-arcade-score">00000</b></span><span>HI <b id="moon-arcade-hi-score">' + String(getArcadeHighScore()).padStart(5, '0') + '</b></span></div><div class="mp-arcade-record-time" id="moon-arcade-record-time">RECORD TIME · ' + lcdEscape(formatArcadeRecordTime(getArcadeRecord().achievedAt, getArcadeHighScore())) + '</div><iframe id="moon-arcade-frame" class="mp-arcade-frame" title="离线像素小游戏" sandbox="allow-scripts"></iframe><div class="mp-arcade-session-stats" id="moon-arcade-session-stats"></div><div class="mp-arcade-state" id="moon-arcade-state">空格 / ↑ / 点击游戏画面跳跃</div><div class="mp-arcade-foot">本地离线运行 · 成绩按当前聊天保存</div></div>';
   }
 
-  /* 难度四档。四处都会用到（面板、街机、设置组），所以抽成一个函数，
+  /* 挑战模式的时长估算（任务书第十节）。
+     口径写死在这里，改一处即可：上限 100、每天 50 条、每条 10 分钟、
+     3 加 3 冷 → 每 2 条回复里只有 1 条有效。
+     这是理论推算，不是承诺 —— 负面互动、事件奖励、游玩频率都会改变结果。 */
+  function challengeEtaRows() {
+    const CAP = 100, PER_DAY = 50, MINS = 10;
+    return [0.01, 0.02, 0.03, 0.04, 0.05].map(function (step) {
+      const eff = Math.ceil(CAP / step);
+      const total = eff * 2;
+      return {
+        step: step, eff: eff, total: total,
+        hours: Math.round(total * MINS / 60),
+        days: Math.ceil(total / PER_DAY)
+      };
+    });
+  }
+
+  function renderChallengeEtaTable() {
+    const rows = challengeEtaRows().map(function (r) {
+      return '<tr><td>+' + r.step.toFixed(2) + '</td><td>' + r.eff + '</td><td>' + r.total
+        + '</td><td>' + r.hours + ' 小时</td><td>' + r.days + ' 天</td></tr>';
+    }).join('');
+    return '<table class="mp-eta-table"><thead><tr><th>单次</th><th>有效互动</th><th>总回复</th><th>累计时长</th><th>天数</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table>'
+      + '<div class="mp-eta-note">理论估算：按每天 50 条回复、每条 10 分钟、3 加 3 冷推算。'
+      + '实际会因负面互动、事件奖励与游玩频率而变，不保证完成时间。</div>';
+  }
+
+  /* 难度四档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数，
      文案统一成「名字 · 状态 + 每周最多加多少」，不再混用「满月/新月」这种只有老玩家懂的叫法。 */
   function renderDifficultyPicker(selectedLevel, isArcadeMode) {
     return '<div class="mp-mode-grid" role="group" aria-label="' + (isArcadeMode ? '街机难度' : '游戏难度') + '">' +
-      ['easy', 'normal', 'hard', 'hell'].map(function(m) {
+      ['easy', 'normal', 'hard', 'hell', 'challenge'].map(function(m) {
         const item = LUNAR_META[m];
         const isAct = m === selectedLevel;
         return '<button type="button" class="mp-mode-btn' + (isAct ? ' active' : '') + '" data-mode="' + m + '" aria-pressed="' + isAct + '">' +
           '<div class="mp-mode-moon">' + item.glyph + '</div>' +
           '<div>' + item.name + '</div>' +
-          '<div>' + (isArcadeMode ? '难度 ' + item.name : '每周最多 +' + String(Math.round(item.quota * 10) / 10)) + '</div></button>';
+          '<div>' + (isArcadeMode ? '难度 ' + item.name
+            : (m === 'challenge' ? '一条 +0.01~0.05' : '每周最多 +' + String(Math.round(item.quota * 10) / 10))) + '</div></button>';
       }).join('') + '</div>' +
       '<div class="mp-mode-description">' + (isArcadeMode
         ? '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + '</b>　' + ARCADE_DIFFICULTY_HINTS[selectedLevel] + '。只影响小游戏，不改剧情难度。'
         : '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + ' · ' + LUNAR_META[selectedLevel].title + '</b>　' + LUNAR_META[selectedLevel].detail) +
+      (isArcadeMode || !LUNAR_META[selectedLevel].eta ? ''
+        : '<div class="mp-mode-eta">⏳ 加满 100 点预计 <b>' + LUNAR_META[selectedLevel].eta + '</b>（按每小时 40 条回复估算）—— 谨慎选择。</div>'
+          + (selectedLevel === 'challenge' ? renderChallengeEtaTable() : '')) +
       '</div>';
   }
 
@@ -25950,6 +28183,10 @@ function reverseFmtTokens(n) {
     const isPocketMode = displayMode === 'pocket' && typeof mountPocket === 'function';
     const selectedLevel = isArcadeMode ? (panel.dataset.arcadeDifficulty || 'normal') : mode;
     const activeMenuKey = panel.dataset.activeMenuKey || '';
+    /* 首页才需要「翻页条 + 引导 + 掌机屏」；进了具体模块就让内容占满 ——
+       否则在设置页顶上永远压着一块屏，想看下面的设置得一直往下滚。
+       街机 / 卡带机模式例外：那时这块屏就是游戏画面本身，不能收。 */
+    const showHero = !activeMenuKey || isArcadeMode || isPocketMode;
     panel.dataset.displayMode = displayMode;
     panel.classList.toggle('mp-display-arcade', isArcadeMode);
     panel.classList.toggle('mp-display-pocket', isPocketMode);
@@ -26014,6 +28251,46 @@ function reverseFmtTokens(n) {
       '</div>' +
     '</div>';
 
+    /* ── 掌机 OS 外壳：5 个一级模块 ──────────────────────────────────────
+       原来是 8 张平铺的功能卡，点之前得先想「这事儿归哪类」。现在按「你正在干什么」
+       分成 5 组，一级导航固定；二级仍是原来那 7 个子页（mp-menu-subpage）。
+       这样所有 data-menu-open 路由、30 多个具名按钮 id、bindClick 绑定
+       一行都不用改 —— 新外壳只是套在外面，不动里面的东西。 */
+    const OS_NAV = [
+      { v: 'home',     label: '首页',     num: '01', ico: 'play',    menu: '' },
+      { v: 'relation', label: '关系',     num: '02', ico: 'heart',   menu: 'characters' },
+      { v: 'world',    label: '编年与书', num: '03', ico: 'journal', menu: 'timeline' },
+      { v: 'memories', label: '回忆娱乐', num: '04', ico: 'gamepad', menu: 'archive' },
+      { v: 'settings', label: '设置诊断', num: '05', ico: 'sliders', menu: 'settings' }
+    ];
+    /* 子页 → 一级模块的反查：玩家从页签或首页卡进到某个子页时，
+       左侧导航要能高亮到对应的那一项。 */
+    const osViewOf = function(key) {
+      if (!key || key === 'adventure') return 'home';
+      if (key === 'characters') return 'relation';
+      if (key === 'timeline' || key === 'dungeon') return 'world';
+      if (key === 'archive') return 'memories';
+      return 'settings';
+    };
+    const osCurView = osViewOf(activeMenuKey);
+    const osNavHtml = OS_NAV.map(function(it) {
+      const on = it.v === osCurView;
+      return '<button type="button" class="mp-os-nav-btn' + (on ? ' active' : '') + '"'
+        + ' data-os-view="' + it.v + '"' + (on ? ' aria-current="page"' : '') + '>'
+        + '<span class="mp-os-nav-ico">' + uiIco(it.ico) + '</span>'
+        + '<span class="mp-os-nav-lbl">' + it.label + '</span>'
+        + '<span class="mp-os-nav-num">' + it.num + '</span>'
+        + '</button>';
+    }).join('');
+    const osBottomNavHtml = '<nav class="mp-os-bottom-nav" role="tablist" aria-label="主导航">'
+      + OS_NAV.map(function(it) {
+          const on = it.v === osCurView;
+          return '<button type="button" role="tab" class="mp-os-btab' + (on ? ' active' : '') + '"'
+            + ' data-os-view="' + it.v + '" aria-selected="' + (on ? 'true' : 'false') + '">'
+            + '<span class="mp-os-btab-ico">' + uiIco(it.ico) + '</span>'
+            + '<span>' + it.label + '</span></button>';
+        }).join('') + '</nav>';
+
     /* 重绘会重建整棵 DOM，折叠块的展开状态和滚动位置都会丢，
        玩家看到的就是「改一下单人卡/多人卡，运行设定自己就收起来了」。先快照、后还原。
        两套折叠都要记：老的 <details>（兼容）和新的 .mp-fold。 */
@@ -26028,7 +28305,8 @@ function reverseFmtTokens(n) {
       panel.querySelectorAll('.mp-fold[data-fold]').forEach(function(d) {
         _foldSnap['fold:' + d.getAttribute('data-fold')] = d.getAttribute('data-open') === '1';
       });
-      _scrollSnap = Number(panel.scrollTop) || 0;
+      /* 滚动发生在中间的主视口上（.mp-os-main），不再是最外层 panel */
+      _scrollSnap = Number((panel.querySelector('#moon-os-main') || panel).scrollTop) || 0;
     } catch (e) {}
 
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
@@ -26088,13 +28366,25 @@ function reverseFmtTokens(n) {
       '<span>' + (fateActive ? '已经锁死了，只能开新对话' : '还没锁，随时能反悔') + '</span></div></div>';
 
     panel.innerHTML = '' +
-      /* 头部：品牌名固定一行（长卡名收成副标题），版本号独立成块，不再把标题挤成三行 */
-      '<div class="mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
+      /* 顶部 HUD：品牌 + 版本 + 关闭。保留 .mp-head 类，老样式与测试继续有效， */
+      /* 只是外面多套一层 .mp-os-hud 给它 HUD 的高度与底色。 */
+      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
       '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
       '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
       '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
       '<span class="mp-badge" style="cursor:pointer;' + (_cachedUpdateInfo ? 'border-color:rgba(244,114,208,.6);color:#ffb3e8;' : '') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? ' · 有新版' : '') + '</span>' +
       '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
+      /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
+      '<div class="mp-os-shell">' +
+      '<nav class="mp-os-nav" aria-label="主导航">' +
+      '<div class="mp-os-nav-section">MODULES</div>' +
+      osNavHtml +
+      '<div class="mp-os-nav-foot">' +
+      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
+      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
+      '</div>' +
+      '</nav>' +
+      '<div class="mp-os-main" id="moon-os-main">' +
       /* 翻页条紧贴标题栏：三页（系统面板 / 街机 / 卡带机）都从这一行翻，
          下面的内容随页走。以前它被引导条压在中间，手机上要滑一下才看得见。 */
       '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
@@ -26119,8 +28409,6 @@ function reverseFmtTokens(n) {
       '<button class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建立人物档案、调整难度，或接续已有进度</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>管理角色关系、玩家身份、结局与回忆</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>查看与编辑世界事件、日期和未来节点</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="system"><span class="mp-menu-icon">' + uiIco('wrench') + '</span><span><b>系统诊断室</b><small>检查数据、标签解析与插件冲突</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span><b>游戏设置</b><small>调整界面、记忆、图像与运行参数</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>把副本世界书勾上，进本、撑时间、结算、冷却</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="archive"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>副本战绩与后日谈，存在脚本里，换聊天也还在</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏读剧情，像玩 Galgame 一样点着往下走</small></span><i>›</i></button>' +
@@ -26222,6 +28510,8 @@ function reverseFmtTokens(n) {
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">系统选项</div>' +
+      pocketFold('opt-wb', '世界书工坊', '自己的设定书在这里写；也能挑酒馆的书让月相配合',
+        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-wb-open"><span>打开世界书工坊</span><small>' + lcdEscape(wbSummaryLine()) + '</small></button></div>', true) +
       pocketFold('opt-ai', 'AI 与接口', '可选：让插件单独用一个 AI',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-custom-ai"><span>AI 钥匙</span><small>' + (hasApi ? '已填：' + lcdEscape(String(apiCfg.model).slice(0, 12)) : '不用填，不填就用酒馆里那个 AI') + '</small></button>' +
         '<button class="mp-btn" id="moon-phase-prompt-edit"><span>改提示词</span><small>AI 收到的指令在这里，看得懂再改</small></button></div>', true) +
@@ -26231,11 +28521,29 @@ function reverseFmtTokens(n) {
       pocketFold('opt-update', '更新与帮助', '拉最新版、遇到问题先搜这里',
         '<div class="mp-grid"><button class="mp-btn' + (_cachedUpdateInfo ? ' mp-btn-highlight' : '') + '" id="moon-phase-update"><span>' + (_cachedUpdateInfo ? '有新版本' : '检查更新') + '</span><small>连不上会自动换线路重试</small></button>' +
         '<button class="mp-btn" id="moon-phase-faq"><span>遇到问题</span><small>按情况分好类，一句话一个答案</small></button></div>', true) +
-      '</div></section>' +
+      /* 玩法 / 外观 / AI / 安全这四组原来挂在首页底部，和主菜单平级。
+         现在「设置诊断」是独立模块了，它们应该待在自己的模块里 —— 
+         放在首页只会让人以为「设置混在首页」。 */
       settingsCardHtml +
-      '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div></div>';
+      '</div></section>' +
+      '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div>' +
+      '</div>' +   /* /mp-system-content */
+      '</div>' +   /* /mp-os-main */
+      '</div>' +   /* /mp-os-shell */
+      osBottomNavHtml;
 
     /* 还原折叠状态：按标题文字 / data-fold 匹配，和重绘前那一份对齐 */
+    /* 子页里把「翻页条 + 引导 + 掌机屏」收起来：它们属于首页。
+       用 display 隐藏而不是不渲染，是为了不打断 LCD 定时器与翻页绑定
+       （那些绑定靠 querySelector 找元素，元素不在就直接跳过）。 */
+    if (!showHero) {
+      ['.mp-display-mode-switch', '#moon-guide', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
+        const el = panel.querySelector(sel);
+        /* 必须带 important：这几块的 display 在样式表里是 !important 写的，
+           普通 inline style 打不过它们（踩过一次，翻页条照样杵在设置页顶上）。 */
+        if (el) el.style.setProperty('display', 'none', 'important');
+      });
+    }
     try {
       panel.querySelectorAll('details').forEach(function(d) {
         const summaryEl = d.querySelector('summary');
@@ -26378,6 +28686,25 @@ function reverseFmtTokens(n) {
         } catch (e) {}
       });
     });
+    /* ── 一级导航（左侧栏与底部 tab 共用同一批 data-os-view）───────────
+       只改 activeMenuKey 然后整体重绘，直接复用上面那套子页路由。
+       刻意不另造一套「视图状态」——两套状态并存迟早会出现
+       「导航高亮在关系页、内容还停在设置页」这种鬼打墙。 */
+    panel.querySelectorAll('[data-os-view]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const v = btn.getAttribute('data-os-view');
+        let item = null;
+        for (let i = 0; i < OS_NAV.length; i++) { if (OS_NAV[i].v === v) { item = OS_NAV[i]; break; } }
+        if (!item) return;
+        panel.dataset.activeMenuKey = item.menu || '';
+        renderPanel(panel);
+      });
+    });
+    /* 左栏底部两个快捷项：动作与掌机按键区的「说明书 / AI 钥匙」相同，
+       但那两个是靠 id 绑的（且 id 在 menu-home 里，首页切走就没了），
+       所以这里按 data 属性另绑一份，互不影响。 */
+    bindClick('[data-os-act="tour"]', function() { openTutorialDialog(panel); });
+    bindClick('[data-os-act="api"]', function() { openCustomAIConfigDialog(panel); });
     bindClick('#moon-menu-back', function() {
       const backKey = panel.dataset.activeMenuKey || '';
       panel.dataset.activeMenuKey = '';
@@ -26510,6 +28837,7 @@ bindClick('#moon-phase-update', function() {
         function() {}, { confirmText: '保存昵称', cancelText: '取消', onOpen: function(mask) { const input = mask.querySelector('#moon-chat-player-nickname-input'); if (input) input.focus(); } });
     });
     bindClick('#moon-phase-gallery', function() { openMemoryGalleryDialog(); });
+    bindClick('#moon-phase-wb-open', function() { openWorldbookManager(); });
     bindClick('#moon-phase-ending', function() { manualTriggerEnding(panel); });
     bindClick('#moon-phase-prompt-edit', function() { openPromptEditor(panel); });
     bindClick('#moon-phase-custom-ai', function() { openCustomAIConfigDialog(panel); });
@@ -26638,7 +28966,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
     info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
     info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell);
+    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell + '（挑战难度不按周额度走，一条 0.01~0.05）');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -27321,8 +29649,8 @@ const stateKey = getChatStateKey();
       a: '多半是这轮 AI 没写时间。<br>想马上修：<b>角色与存档 → 查看 / 修改档案</b>，直接手写时间、地点、内心话，保存立刻生效。' },
     { cat: 'number', q: 'AI 把别人当主角了', keys: ['次要', '重要度', '角色定位', '攻略对象', '认错'],
       a: '<b>角色与存档 → 查看 / 修改档案</b>，把Ta改成<b>主要</b>。<br>改完 AI 下一轮就会围着Ta写，<b>不用重开档</b>。' },
-    { cat: 'number', q: '好感卡在 18 / 38 / 58 上不去', keys: ['阶段门', '卡住', '升级', '破门', '冻结'],
-      a: '这是「关系升级」的关口，不是坏了。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会停下来判一次「能不能更进一步」，过了才升级。<br>没过就等更好的时机，可以继续聊天攒机会。' },
+    { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
+      a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
       a: '有。<b>开始游戏 → 检查每周上限</b> 能看这周还剩多少，也能手动清零。<br>这是为了防止一直聊同一件事把分刷爆。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],
@@ -28085,9 +30413,10 @@ function archiveBind(root) {
     '· 若本轮脚本专用指令与本条一般规则冲突，以本轮专用指令为准。',
 
     '[叙事规则]\n' +
-    '【阶段门与关系拉扯】\n' +
-    '· 若脚本本轮提示阶段门冻结，关系阶段按脚本状态保持不变；叙事可以表现情感增长，但不能把阶段推进写成已完成的事实。\n' +
-    '· 阶段门只表示脚本暂不推进 R 阶段；它不规定角色必须克制、试探、退缩、犹豫或言行不一。角色如何表现由角色卡和具体剧情决定。\n' +
+    '【阶段与破门】\n' +
+    '· 阶段名只是当前关系基础的标签，由好感度推出，本身不是行为指令。\n' +
+    '· 若脚本本轮提示「破门期」，表示这一档的关系权限尚未解锁：可以不写表白、承诺这类跨档结果，但不必因此让角色克制、试探、退缩或言行不一。\n' +
+    '· 角色如何表现由角色卡、人设与具体剧情决定。\n' +
     '【负向状态与深渊氛围】\n' +
     '· 负向状态或深渊模式是数值记录，不自动规定疏离、戒备、敌意、自我保护或自暴自弃等行为。\n' +
     '· 负向状态不等于角色突然失去人设；反应强度仍须符合角色经历、性格与当前情境。\n' +
@@ -28095,7 +30424,7 @@ function archiveBind(root) {
     '· 冷战期是脚本登记的关系机制状态，不规定角色必须冷淡、回避、拒绝解释或采取其他固定行为。\n' +
     '· 冷却和解除由脚本判定；角色的具体反应仍由人设、边界和当前剧情决定，不得自行宣布状态结束。\n' +
     '【表白与关系进展】\n' +
-    '· 关系是否进入表白期、是否通过阶段门、是否排除主动告白，以脚本注入的状态为准。\n' +
+    '· 关系是否进入表白期、是否已破门、是否排除主动告白，以脚本注入的状态为准。\n' +
     '· 只有在剧情确实发生明确心意表达时才描写告白事件；不要为了满足规则而强行告白。\n' +
     '· 不要在回复中自行声明或输出「表白期已通过=true」等后台字段。\n' +
     '【安全边界】\n' +
@@ -28198,7 +30527,8 @@ function archiveBind(root) {
     const found = [];
     let raw = null;
     try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-    if (!raw) { try { const ctx = getSTCtx(); raw = (ctx && ctx.world_info) || null; } catch (e) { raw = null; } }
+    raw = asWorldInfoObj(raw);
+    if (!raw) { try { const ctx = getSTCtx(); raw = asWorldInfoObj(ctx && ctx.world_info); } catch (e) { raw = null; } }
     /* 拿不到世界书对象（新版酒馆把它藏进异步上下文）时返回 null，
        交给 boot 时预热过的异步结果兜底。 */
     if (!raw) return null;
@@ -28372,10 +30702,11 @@ function archiveBind(root) {
     },
 
     {
-      id: 'gate', label: '阶段门', priority: 86,
-      keys: ['阶段门', '破门', '冻结', 'R阶段门'],
-      title: '阶段门 · 破门期',
-      body: '· 阶段门 = 好感度到达节点后，脚本暂时冻结 R（阶段值）；E 仍可正常加减。\n' +
+      id: 'gate', label: '破门期', priority: 86,
+      keys: ['破门', '阶段门', '解锁', 'R阶段门'],
+      title: '破门期 · 关系权限',
+      body: '· 破门 = 好感度到达节点后，这一档的关系权限（表白、承诺这类跨档结果）还没解锁。\n' +
+        '· 它不再冻结阶段值：阶段名始终按好感度推出，E 也照常加减。\n' +
         '· 这是数值进度状态，不代表角色必须嘴硬、抗拒、沦陷或退缩；具体反应由角色卡和剧情决定。\n' +
         '· 突破与否由脚本掷骰决定。AI 不掷骰、不宣布突破。'
     },
@@ -30324,8 +32655,14 @@ function openTimelineKeywordDialog(panel, onDone) {
       const fresh = buildAutoBootstrapEntry(now);
       const made = [];
       for (let i = 0; i < names.length; i++) {
-        const n = names[i];
-        if (!n) continue;
+        const raw = names[i];
+        if (!raw) continue;
+        /* 先把 AI 写的名字对回档案里已有的键，别按字面新建一个人。
+           档案是按卡名建的（「长谷川 茗」），AI 写的是剧情里的名字（「长谷川」/「长谷川茗」）——
+           以前这里直接 statData.角色[n] 取不到就新建一份 0 值档案，于是同一个角色长出两个：
+           好感度走模糊匹配记在老档上，心声 / 情绪 / 在场走 _findCharKey 精确优先记在重影上。
+           玩家看到的就是「只有好感度在动，心声和阶段一直不动」。 */
+        const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, raw) || raw) : raw);
         const exist = statData.角色[n];
         if (exist && !isCharSkeleton(exist)) continue;
         if (exist) statData.角色[n] = fillSkeletonEntry(exist, fresh);
@@ -31016,8 +33353,9 @@ async function applyAdaptiveOpening(charName, values) {
     const out = [];
     let raw = null;
     try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-    if (!raw) { try { const c = getSTCtx(); raw = (c && c.world_info) || null; } catch (e) { raw = null; } }
-    if (!raw || typeof raw !== 'object') return out;
+    raw = asWorldInfoObj(raw);
+    if (!raw) { try { const c = getSTCtx(); raw = asWorldInfoObj(c && c.world_info); } catch (e) { raw = null; } }
+    if (!raw) return out;
 
     const pushBook = function (b, name) {
       if (!b || typeof b !== 'object') return;

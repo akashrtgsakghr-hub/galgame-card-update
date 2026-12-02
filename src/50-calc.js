@@ -128,6 +128,12 @@
       /* 转折标签单独收一份。它和分维度标签是两件事：维度标签说「哪一维动了」，
          转折标签说「这一轮是剧情节点，数值由 AI 按情节定」。 */
       const parsedTurnTags = (typeof extractAllTurnTags === 'function') ? extractAllTurnTags(latestAiText) : [];
+      /* 事件标签单独收一份。它决定「这一场值多少钱」：
+         AI 声明类型 / 回合数 / 心情，脚本按预算摊到每一回合（见 47-eventscore.js）。 */
+      const parsedEventTags = (typeof extractAllEventTags === 'function') ? extractAllEventTags(latestAiText) : [];
+      /* 判定标签：AI 只描述「这轮发生了什么」（类型 / 心情 / 方向 / 程度 / 依据），
+         数值由 47-judge.js 算。这是 v5.20.0 的主通道。 */
+      const parsedJudgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(latestAiText) : [];
       /* 嫉妒的自然回落按「游戏日」走（读 _invidia.每日衰减基数），所以这里要一份当前游戏日。
          和 processEventSystem 用的是同一个口径，不另立一套时间轴。 */
       const dimGameDay = Math.max(0, Math.floor(Number(world._游戏日) || Number(world._内部流逝天数) || 0));
@@ -191,10 +197,10 @@
             const capMax = (typeof TURN_TAG_MAX === 'number') ? TURN_TAG_MAX : 30;
             const capped = Math.max(-capMax, Math.min(capMax, rawV));
             const beforeE = Number(ch.好感度) || 0;
-            const afterE = Math.max(-100, Math.min(100, roundHalf(beforeE + capped)));
+            const afterE = Math.max(-100, Math.min(100, roundCent(beforeE + capped)));
             if (afterE !== beforeE) {
               ch.好感度 = afterE;
-              const turnDelta = roundHalf(afterE - beforeE);
+              const turnDelta = roundCent(afterE - beforeE);
               ch._quota._lastTurnFloor = turnFloor;
               changedChars.push({ name: name, field: '好感度', delta: turnDelta, newValue: afterE, reason: turnTag.why });
               turnApplied = ch._lastTurn = {
@@ -204,8 +210,45 @@
             }
           }
         }
+        /* ── 按回复判定（v5.20.0）─────────────────────────────────
+           优先级：转折 > 判定 > 普通标签。
+           转折是「AI 明确说这是剧情翻页，一次性给大分」，压过逐次判定；
+           判定在跑的时候不再认普通标签，否则同一轮算两遍。
+           去重靠 applyJudge 内部的「楼层号 + 签名」，不是靠 _quota 上的临时标记 ——
+           后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
+        let judgeApplied = null;
+        if (!turnApplied && typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
+          const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
+          const evTag = (typeof pickEventTagForCharacter === 'function')
+            ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
+          const jFloor = latestAi ? Number(latestAi.idx) : -1;
+          /* 没有判定标签也要推进事件：事件进度是脚本的事，不能因为模型漏写一行就停住 */
+          if (jTag || evTag || (ch._judge && ch._judge.事件 && ch._judge.事件.名)) {
+            judgeApplied = applyJudge(ch, jTag, evTag, mode, { floorIdx: jFloor, sig: turnSignature });
+            if (judgeApplied && judgeApplied.dup) {
+              judgeApplied = null;                       // 已结算过，别再动
+            } else if (judgeApplied) {
+              if (judgeApplied.cooldown) {
+                /* 用户要求的格式：+0（冷却中，还剩 N 回合）
+                   后面补当前好感与阶段，一个 toast 说完，不用再去翻状态卡。 */
+                try {
+                  const _st = judgeApplied.stage ? judgeApplied.stage.name : '';
+                  toast(name + ' 好感 +0（冷却中，还剩 ' + judgeApplied.cooldown.left + ' 回合）'
+                    + ' · 当前 ' + judgeApplied.after + '/100' + (_st ? ' · ' + _st : ''), 'info');
+                } catch (e) {}
+              } else if (judgeApplied.delta !== 0) {
+                changedChars.push({
+                  name: name, field: '好感度',
+                  delta: judgeApplied.delta, newValue: judgeApplied.after,
+                  reason: judgeApplied.dir + '向·' + judgeApplied.degree + '（' + judgeApplied.stage.name + '）'
+                });
+              }
+            }
+          }
+        }
         // 若本楼层检测到 Sylveina 标签且尚未对该角色结算，则自动写入 ch._lastRoll
-        const matchedTag = turnApplied ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
+        const matchedTag = (turnApplied || (judgeApplied && judgeApplied.delta !== 0))
+          ? null : matchTagForCharacter(parsedTags, name, activeCharNames.length, primaryTarget);
         const latestFloorIdx = latestAi ? Number(latestAi.idx) : -1;
         const floorNotRewound = (ch._quota._lastCalcFloor === undefined) || (latestFloorIdx >= Number(ch._quota._lastCalcFloor));
         if (matchedTag && ch._quota._lastCalculatedTurnSig !== turnSignature && floorNotRewound) {
@@ -382,7 +425,10 @@
           /* 转折那一条带上 AI 给的理由 —— 玩家得看得见「这 18 分是为什么加的」，
              否则跟以前一样像黑箱。 */
           const msg = changedChars.map(function(c) {
-            return c.name + ' ' + c.field + ' ' + (c.delta >= 0 ? '+' : '') + c.delta + ' → ' + c.newValue
+            /* 事件计分一回合是 2.8、1.56 这种，直接拼会带出 2.8000000000000003 */
+            const d = Math.round((Number(c.delta) || 0) * 100) / 100;
+            const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
+            return c.name + ' ' + c.field + ' ' + (d >= 0 ? '+' : '') + d + ' → ' + nv
               + (c.reason ? '（' + c.reason + '）' : '');
           }).join('；');
           console.log('[Doki] 数值更新：', msg);

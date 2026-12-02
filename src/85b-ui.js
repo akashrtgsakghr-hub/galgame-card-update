@@ -704,6 +704,15 @@
 #moon-phase-panel .mp-mode-btn div:last-child { font-size: 9.5px !important; opacity: .8; line-height: 1.3; }
 #moon-phase-panel .mp-mode-description { font-size: 10.5px !important; line-height: 1.6 !important; color: var(--k-fg-3) !important; }
 #moon-phase-panel .mp-mode-description b { color: var(--k-fg) !important; font-size: 11px !important; }
+/* 挑战难度：单独占一整行，时长警告用琥珀色 —— 这档不是「再难一点」，
+   是另一套算法（一条 0.01~0.05），选之前必须看见要多久。 */
+#moon-phase-panel .mp-mode-btn[data-mode="challenge"] { grid-column: 1 / -1; }
+#moon-phase-panel .mp-mode-eta { margin-top: 6px; padding: 5px 8px; border-left: 2px solid #f59e0b; background: rgba(245, 158, 11, .1); color: #fcd34d !important; font-size: 10px; line-height: 1.65; }
+#moon-phase-panel .mp-mode-eta b { color: #fde68a !important; }
+#moon-phase-panel .mp-eta-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 9.5px; color: var(--k-fg-3) !important; }
+#moon-phase-panel .mp-eta-table th { text-align: left; font-weight: 600; color: var(--k-fg-2, #c9d4e0) !important; padding: 2px 4px; border-bottom: 1px solid rgba(245, 158, 11, .3); }
+#moon-phase-panel .mp-eta-table td { padding: 2px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
+#moon-phase-panel .mp-eta-note { margin-top: 5px; font-size: 9px; line-height: 1.6; color: var(--k-fg-3) !important; opacity: .85; }
 
 /* ── 掌机按键条：保留实体感，压到一行，放在内容之后 ──────────────────── */
 #moon-phase-panel .mp-console-cluster {
@@ -1147,6 +1156,279 @@
 #moon-phase-panel .mp-subpage-tab {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.22 · 宽屏工作台
+
+   只改版式与质感，不碰任何 DOM 结构、class 名与 data-* 契约 —— 上面那一层
+   的渲染结果、事件绑定、测试断言全部原样有效。
+
+   为什么不做成 1140px 三栏：现有内容主体是「设置表单流」，不是三栏工作区。
+   单列正文的可读宽度上限在 640~720px，撑到 1140 只会让每行拉得太长、留白过多。
+   880px 是「主菜单能两列排开」与「表单不被拉断」的交点。
+
+   断点取 680px：两张卡片各需约 300px + 间隙 + 内边距 ≈ 660，低于它双列会挤。
+
+  为什么选择器要写成两级 id（#moon-phase-mask #moon-phase-panel）：
+  注入顺序上我们并不是最后一个 —— 88b-theme 会在这之后再写一条
+  #moon-phase-panel{max-width:520px!important}，85-style 的护眼层还有一条 480px。
+  同为单 id + !important 时后写者胜，880 会被压回 480。抬到两级 id 之后
+  无论后面再叠几条单 id 规则都盖不掉，也不必去改那两个文件各自的职责。
+  （注意：本段是模板字符串，注释里不要出现反引号，否则会提前闭合。）
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 680px) {
+  #moon-phase-mask { padding: 22px !important; }
+
+  #moon-phase-mask #moon-phase-panel {
+    max-width: min(880px, 94vw) !important;
+    max-height: 88dvh !important;
+    padding: 16px 20px 18px !important;
+  }
+
+  /* 主菜单：8 张卡从「竖排长条」变「2×4 磁贴」，一屏看全，不必滚 */
+  #moon-phase-mask .mp-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  #moon-phase-mask .mp-menu-card {
+    min-height: 66px !important;
+    padding: 12px 14px !important;
+  }
+  #moon-phase-mask .mp-menu-card small { line-height: 1.5 !important; }
+
+  /* 子页：给表单留出舒适宽度，不再在 460px 里反复折行 */
+  #moon-phase-mask .mp-menu-subpage { padding-top: 2px; }
+  #moon-phase-mask .mp-fold-inner { padding: 12px 14px 14px !important; }
+
+  /* 页签条：宽屏时按等分铺开，像一条真正的 tab bar */
+  #moon-phase-mask .mp-subpage-switch {
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)) !important;
+  }
+  #moon-phase-mask .mp-subpage-tab { min-height: 38px !important; }
+
+  /* 掌机 LCD 屏：这块原本是按 460px 设计的一整块屏，放到 880 宽的面板里
+     会被拉成横贯全屏 —— 进度条长得离谱、数值飘到最右端、中间全空。
+     限宽居中，保住「一块屏」的比例感，两侧留白反而更像掌机面板。 */
+  #moon-phase-mask .mp-lcd-card,
+  #moon-phase-mask .mp-pocket-card {
+    max-width: 640px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+}
+
+/* ── 头部收尾线：交代「HUD 结束 / 内容开始」，比再加一道边框轻 ──────────── */
+#moon-phase-panel .mp-head { position: relative !important; }
+#moon-phase-panel .mp-head::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--k-accent-rgb), .42) 50%, transparent 100%);
+  pointer-events: none;
+}
+
+/* ── 主菜单卡片左侧强调条：只有「首选」常亮，其余仅悬停时出现，
+      避免回到「满屏都在喊点我」那种老问题 ──────────────────────────────── */
+#moon-phase-panel .mp-menu-card { position: relative !important; }
+#moon-phase-panel .mp-menu-card::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 12px; bottom: 12px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: transparent;
+  transition: background .16s var(--k-ease);
+  pointer-events: none;
+}
+#moon-phase-panel .mp-menu-card:hover::before,
+#moon-phase-panel .mp-menu-card:focus-visible::before {
+  background: rgba(var(--k-accent-rgb), .58);
+}
+#moon-phase-panel .mp-menu-card[data-primary="1"]::before {
+  background: var(--k-accent);
+  box-shadow: 0 0 9px rgba(var(--k-accent-rgb), .68);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v5.23 · 掌机 OS 三层骨架
+
+   结构：HUD（顶） / shell（左导航 + 中主视口） / bottom-nav（底部 tab，仅窄屏）
+
+   全部用两级 id，理由同上一段：88b-theme 与护眼层都会在之后写单 id 规则，
+   单 id 的 !important 盖不过去。
+
+   一个关键改动：面板自身 padding 归 0、overflow 改 hidden，滚动交给
+   .mp-os-main —— 否则整块 panel 一起滚，左导航和底部 tab 会跟着内容滚走。
+   ══════════════════════════════════════════════════════════════════════════ */
+#moon-phase-mask #moon-phase-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+/* 顶部 HUD：沿用 .mp-head 的排布，去掉它当「卡片头部」时那圈外边距 */
+#moon-phase-mask .mp-os-hud.mp-head {
+  flex: 0 0 auto;
+  margin: 0 !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--k-line) !important;
+  background: linear-gradient(180deg, rgba(var(--k-accent-rgb), .07), transparent);
+}
+
+/* 两栏：固定左导航 + 可滚主视口 */
+#moon-phase-mask .mp-os-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 186px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+#moon-phase-mask .mp-os-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  /* 底部留 20px：面板右下角是大圆角（16px 16px 30px 16px），
+     按 12px 留会把这最后一个按钮的字切掉一半 */
+  padding: 10px 8px 20px;
+  border-right: 1px solid var(--k-line);
+  background: rgba(var(--k-shadow-rgb), .26);
+  overflow-y: auto;
+}
+#moon-phase-mask .mp-os-nav-section {
+  font: 600 9px/1.2 var(--k-font-pixel);
+  letter-spacing: 1.4px;
+  color: var(--k-fg-3);
+  padding: 2px 8px 6px;
+}
+#moon-phase-mask .mp-os-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--k-fg-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background .14s var(--k-ease), color .14s, border-color .14s;
+}
+#moon-phase-mask .mp-os-nav-btn:hover { background: rgba(var(--k-accent-rgb), .08); color: var(--k-fg); }
+#moon-phase-mask .mp-os-nav-btn.active {
+  background: rgba(var(--k-accent-rgb), .14);
+  border-color: var(--k-line-2);
+  color: var(--k-accent-2);
+  box-shadow: inset 3px 0 0 var(--k-accent);
+}
+#moon-phase-mask .mp-os-nav-ico { flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; opacity: .9; }
+#moon-phase-mask .mp-os-nav-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#moon-phase-mask .mp-os-nav-num { font: 600 9px/1 var(--k-font-pixel); color: var(--k-fg-3); opacity: .7; }
+#moon-phase-mask .mp-os-nav-btn.active .mp-os-nav-num { color: var(--k-accent-2); opacity: 1; }
+
+#moon-phase-mask .mp-os-nav-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--k-line);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#moon-phase-mask .mp-os-nav-util {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--k-line);
+  border-radius: 6px;
+  background: rgba(var(--k-shadow-rgb), .34);
+  color: var(--k-fg-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#moon-phase-mask .mp-os-nav-util:hover { border-color: var(--k-line-2); color: var(--k-accent-2); }
+#moon-phase-mask .mp-os-nav-util small { font-size: 9.5px; color: var(--k-fg-3); }
+#moon-phase-mask .mp-os-nav-util.is-ok small { color: #7fd8a8; }
+
+#moon-phase-mask .mp-os-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 18px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--k-accent-rgb), .28) transparent;
+}
+
+/* 底部 tab：宽屏不显示 —— 左栏已经在做同一件事，两处同时出现只是噪音 */
+#moon-phase-mask .mp-os-bottom-nav { display: none; }
+
+/* ── 窄屏：单栏 + 底部 5 tab（单手拇指够得着） ───────────────────────────── */
+@media (max-width: 679px) {
+  #moon-phase-mask #moon-phase-panel {
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+  #moon-phase-mask .mp-os-hud.mp-head {
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px !important;
+  }
+  #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
+  #moon-phase-mask .mp-os-nav { display: none !important; }
+  #moon-phase-mask .mp-os-main { padding: 10px 12px 14px; }
+  #moon-phase-mask .mp-os-bottom-nav {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px 4px calc(env(safe-area-inset-bottom, 0px) + 4px);
+    border-top: 1px solid var(--k-line);
+    background: rgba(var(--k-shadow-rgb), .42);
+  }
+  #moon-phase-mask .mp-os-btab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 4px 2px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--k-fg-3);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #moon-phase-mask .mp-os-btab.active { color: var(--k-accent-2); background: rgba(var(--k-accent-rgb), .14); }
+  #moon-phase-mask .mp-os-btab-ico { display: inline-flex; }
+
+  /* 底部已经有一排 5 个 tab 了，再叠一层十字键 + B/A 就是两套控制区挤在一起。
+     只留「说明书 / AI 钥匙」这一行（那两个 id 有绑定，不能整块删），
+     十字键与 AB 键在触屏上没有对应操作，收掉更清爽。
+     LCD 屏内的 < > 翻页按钮仍在，翻页功能不受影响。 */
+  #moon-phase-mask .mp-dpad,
+  #moon-phase-mask .mp-action-block { display: none !important; }
+  #moon-phase-mask .mp-console-cluster {
+    min-height: 0 !important;
+    padding: 6px 0 !important;
+    justify-content: flex-start !important;
+  }
 }
 `;
   }

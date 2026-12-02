@@ -4518,7 +4518,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '防备不是拒绝，只是还没决定要不要打开门。'
     },
     '0': {
-      name: '拒绝认识',
+      name: '陌生人',
       head: '尚未进入本报视野',
       kicker: '本市人事',
       deck: '双方目前尚无正式往来，本报将持续关注后续进展',
@@ -4526,7 +4526,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '本报提醒读者：一切尚未开始的故事，都还有很长的余地。'
     },
     '1': {
-      name: '愿意认识',
+      name: '熟人',
       head: '一段新关系悄然成形',
       kicker: '本市人事',
       deck: '有邻居称，近来常见两人同行，虽未言明，气氛已不似从前',
@@ -4534,7 +4534,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '本报将持续关注这段关系的下一步走向。'
     },
     '2': {
-      name: '犹豫观望',
+      name: '朋友',
       head: '态度出现微妙松动',
       kicker: '社交专栏',
       deck: '知情人士称Ta仍在观望，尚未决定要不要再靠近一步',
@@ -4542,7 +4542,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '观望本身，也是一种已经作出了一半的决定。'
     },
     '3': {
-      name: '愿意尝试',
+      name: '亲友',
       head: '被目击与某人同行',
       kicker: '社交专栏',
       deck: '两人关系正处于试探阶段，知情者称Ta「嘴上不说，脚步倒是没停」',
@@ -4550,7 +4550,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '试探阶段的每一步，都算数。'
     },
     '4': {
-      name: '认真经营',
+      name: '知己',
       head: '关系升温引发关注',
       kicker: '社交专栏',
       deck: '身边人已把这段关系视作「认真」在处理，不再是随口的玩笑',
@@ -4558,7 +4558,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '从「试试看」到「认真」，中间隔着的往往只是一句话。'
     },
     '5': {
-      name: '渴望永恒',
+      name: '灵魂伴侣',
       head: '已对未来作出暗示',
       kicker: '社交专栏',
       deck: '据最亲近的人透露，Ta近日多次提起「很久以后」，语气笃定',
@@ -4668,8 +4668,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function prophetArticleHtml(leadName, c, world, others, msgId) {
-    const stage = prophetStageOf(c && c.阶段值);
-    const stageVal = prophetNum(c && c.阶段值);
+    /* 阶段名按 E 推（v5.20.0）；R 只是阶段门解锁进度 */
+    const stage = prophetStageOf(getRStageFromE(Number(c && c.好感度) || 0).r);
+    const stageVal = prophetNum(getRStageFromE(Number(c && c.好感度) || 0).r);
     const slot = prophetSlot(world.时间);
     const place = prophetText(world.地点, '');
     const weather = prophetText(world.天气, '');
@@ -4928,7 +4929,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '存而不论，俟其自明。'
     },
     '0': {
-      name: '拒绝认识',
+      name: '陌生人',
       head: '尚未入本报纪载',
       kicker: '本市人事',
       deck: '查双方尚无正式往还，本报当续观其后',
@@ -4936,7 +4937,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '凡未始者，皆有余地，谨识于此。'
     },
     '1': {
-      name: '愿意认识',
+      name: '熟人',
       head: '一段新交悄然成形',
       kicker: '本市人事',
       deck: '邻右言：近颇见偕行，虽未明言，气色已异于前',
@@ -4944,7 +4945,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '其后如何，当续登报端。'
     },
     '2': {
-      name: '犹豫观望',
+      name: '朋友',
       head: '态度微有松动',
       kicker: '社交纪事',
       deck: '知者云其尚在观望，未决再进与否',
@@ -4952,7 +4953,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '观望亦已半决，姑并存之。'
     },
     '3': {
-      name: '愿意尝试',
+      name: '亲友',
       head: '被目击与某人同行',
       kicker: '社交纪事',
       deck: '知者称「口虽不言，足未尝止」',
@@ -4960,7 +4961,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '试探之步，亦当在录。'
     },
     '4': {
-      name: '认真经营',
+      name: '知己',
       head: '两人过从渐密',
       kicker: '社交纪事',
       deck: '左右称其相见有常，言笑不设防',
@@ -4968,7 +4969,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       desk: '此事不烦饰词，据实以书。'
     },
     '5': {
-      name: '渴望永恒',
+      name: '灵魂伴侣',
       head: '闻有久远之约',
       kicker: '宫门钞',
       deck: '近侍言其语及来日，辞气甚定',
@@ -5242,9 +5243,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
   const CL_STAGES = {
     '-5': '势不两立', '-4': '不共戴天', '-3': '仇视敌对',
-    '-2': '明确敌意', '-1': '轻微反感', '0': '拒绝认识',
-    '1': '愿意认识', '2': '犹豫观望', '3': '愿意尝试',
-    '4': '认真经营', '5': '渴望永恒'
+    '-2': '明确敌意', '-1': '轻微反感', '0': '陌生人',
+    '1': '熟人', '2': '朋友', '3': '亲友',
+    '4': '知己', '5': '灵魂伴侣'
   };
 
   function getClTheme() {
@@ -5479,9 +5480,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
   /* ── 月氏藏书票：移植自原正则（换数据入口 + 主题作用域）── */
   const SKIN_BOOK_STAGES = {
     '-5': '势不两立', '-4': '不共戴天', '-3': '仇视敌对',
-    '-2': '明确敌意', '-1': '轻微反感', '0': '拒绝认识',
-    '1': '愿意认识', '2': '犹豫观望', '3': '愿意尝试',
-    '4': '认真经营', '5': '渴望永恒'
+    '-2': '明确敌意', '-1': '轻微反感', '0': '陌生人',
+    '1': '熟人', '2': '朋友', '3': '亲友',
+    '4': '知己', '5': '灵魂伴侣'
   };
 
   const SKIN_BOOK_COUPLETS = {

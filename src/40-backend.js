@@ -157,18 +157,24 @@
       });
     }
     _applyBackendVarLines(text, statData, out.applied);
-    // [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
-    // 名字对不上任何角色时原样留着 —— 宁可让玩家看到一行怪东西，也别吞掉可能是伏笔的内容。
-    // 和「角色.X.心声=…」共用同一套「已收到 / 本轮重复」登记，状态卡不用另做一套。
+    /* [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
+       名字解析走和「角色.X.心声=」同一条 _findCharKey（全半角 / 空格 / 括号后缀都会归一化）。
+       以前这里直接用 statData.角色[nm] 做精确匹配 —— 档案是按卡名建的（「长谷川 茗」），
+       AI 写的是剧情里的名字（「长谷川」），于是整条标签被当成"对不上的人"丢回正文：
+       好感度因为判定标签走模糊匹配照常涨，心声却永远是「……」。这就是
+       「自动建档之后只有好感度在动、心声不更新」的直接原因。
+       名字确实对不上任何角色时仍然原样留着 —— 那可能是还没入档的新人，宁可让玩家
+       看到一行怪东西，也别吞掉可能是伏笔的内容。 */
     try {
       text = text.replace(new RegExp(VOICE_TAG_GLOBAL_RE.source, 'gi'), function(full, name, value) {
         const nm = String(name == null ? '' : name).trim();
         const v = String(value == null ? '' : value).trim();
-        const ch = statData.角色 && statData.角色[nm];
+        const key = (statData.角色 && _findCharKey(statData.角色, nm)) || '';
+        const ch = key ? statData.角色[key] : null;
         if (!ch || !v) return full;
         const prev = String(ch.心声 == null ? '' : ch.心声);
         ch.心声 = v;
-        out.applied.push(nm + (prev === v ? '.心声重复' : '.心声'));
+        out.applied.push(key + (prev === v ? '.心声重复' : '.心声'));
         return '';
       });
     } catch (e) {}

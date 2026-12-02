@@ -218,6 +218,146 @@
     return out;
   }
 
+  /* ── 事件标签：把「这一场是日常还是重大」交给 AI ─────────────
+     格式： [事件|事件名|日常或重大|总回合|心情]
+     例：   [事件|雨夜送伞|重大|10|好]
+
+     AI 只声明四件事，数值一律由脚本按预算摊分（见 47-eventscore.js）：
+       · 事件名整场不许改，改了就算另一个事件（同名满回合后重开，速率不变）
+       · 回合数只是这一场的长度，脚本每轮注入「第 N/M 回合」，
+         不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
+       · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
+     没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
+  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*事件\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+
+  function normalizeEventMood(raw) {
+    const s = String(raw || '').trim();
+    if (/恶劣|极差|崩溃|糟透|糟糕透顶/.test(s)) return '恶劣';
+    if (/差|低落|难过|烦躁|生气|冷淡|失望/.test(s)) return '差';
+    if (/好|不错|愉快|开心|愉悦|心动|暧昧/.test(s)) return '好';
+    return '平';
+  }
+
+  function extractAllEventTags(mes) {
+    const out = [];
+    if (!mes) return out;
+    const text = String(mes);
+    const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!parts.length) continue;
+      let name = '', type = '', rounds = 0, mood = '';
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (/^(日常|重大|关键|彩蛋)$/.test(p)) { type = (p === '重大' || p === '彩蛋') ? '重大' : '日常'; continue; }
+        if (/^\d{1,2}$/.test(p)) { rounds = parseInt(p, 10) || 0; continue; }
+        if (/^(好|平|差|恶劣)$/.test(p)) { mood = p; continue; }
+        if (!name) { name = p; continue; }
+        if (!mood) mood = normalizeEventMood(p);
+      }
+      name = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!name || name.length > 24) continue;           // 没名字就没法续接，直接丢
+      out.push({
+        name: name,
+        type: type || '日常',
+        rounds: rounds,
+        mood: mood || '平',
+        index: m.index, end: re.lastIndex, fullMatch: m[0]
+      });
+    }
+    return out;
+  }
+
+  /* 同一角色同一轮只认一条事件标签：写两条说明模型在试探，取第一条。
+     多人同场时只给主目标 —— 一场事件写两份，两个人的预算各算一遍，
+     等于凭空多出一倍的分。 */
+  function pickEventTagForCharacter(tags, charName, activeCharCount, primaryName) {
+    if (!Array.isArray(tags) || !tags.length) return null;
+    const t = tags[0] || null;
+    if (!t) return null;
+    if (activeCharCount > 1) {
+      const clean = String(charName || '').trim();
+      const target = String(primaryName || '').trim();
+      if (!clean || clean !== target) return null;
+    }
+    return t;
+  }
+
+  /* ── 判定标签（v5.20.0）：AI 只描述发生了什么，值由脚本算 ─────
+     格式： [判定|角色名|互动类型|心情|方向|影响程度|依据]
+     例：   [判定|长谷川茗|日常|平|正|普通|他把伞塞回她手里，她愣了一下才接]
+
+     · 互动类型 日常 / 重要 / 重大 —— 决定量纲
+     · 心情     好 / 平 / 差 —— 只做 ±10% 校正，不单独定价
+     · 方向     正 / 负 / 无 —— 无变化必须能写，不能被逼着给分
+     · 影响程度 轻微 / 普通 / 显著 / 极大 —— 主维度
+     · 依据     必须引正文里真实发生的事；写不出来就判「无」
+
+     放宽与收紧的地方：
+       放宽 —— 字段顺序不敏感，可少写角色名（单人场景），「无」只要一个方向词。
+       收紧 —— 没有依据（<4 字）整条丢弃；方向和程度互相矛盾（正向 + 轻微缺程度）按缺省补。 */
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
+  const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
+
+  function normalizeJudgeDir(raw) {
+    const s = String(raw || '').trim();
+    return JUDGE_DIRS[s] || JUDGE_DIRS[s.replace(/[^正负无向变化增加减少升降不持平均]/g, '')] || '';
+  }
+
+  function extractAllJudgeTags(mes) {
+    const out = [];
+    if (!mes) return out;
+    const text = String(mes);
+    const re = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!parts.length) continue;
+      let charName = '', type = '', mood = '', dir = '', degree = '', why = '';
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!type && /^(日常|重要|重大)$/.test(p)) { type = p; continue; }
+        if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
+        if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
+        if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
+        if (!charName && (type || dir || degree || mood)) { why = p; continue; }   // 前面的类别字段后面的都算依据
+        if (!charName) { charName = p; continue; }
+        why = why ? (why + ' ' + p) : p;
+      }
+      if (!dir) continue;                                  // 没有方向就不结算
+      why = String(why || '').replace(/\s+/g, ' ').trim();
+      if (dir !== '无' && why.length < 4) continue;          // 没依据不许加分，也不许扣分
+      if (dir === '无') degree = '普通';
+      if (!degree) degree = '普通';
+      out.push({
+        charName: charName, type: type || '日常', mood: mood || '平',
+        dir: dir, degree: degree, why: why.slice(0, 60),
+        index: m.index, end: re.lastIndex, fullMatch: m[0]
+      });
+    }
+    return out;
+  }
+
+  /* 同一轮同一角色只认第一条：写两条说明它在试探 */
+  function pickJudgeTagForCharacter(tags, charName, activeCharCount, primaryName) {
+    if (!Array.isArray(tags) || !tags.length) return null;
+    const clean = String(charName || '').trim();
+    let named = null;
+    for (let i = 0; i < tags.length; i++) {
+      const t = tags[i];
+      if (!t.charName) continue;
+      if (t.charName === clean || clean.indexOf(t.charName) >= 0 || t.charName.indexOf(clean) >= 0) { named = t; break; }
+    }
+    if (named) return named;
+    const nameless = tags.filter(function (t) { return !t.charName; });
+    if (!nameless.length) return null;
+    if (activeCharCount <= 1) return nameless[0];
+    const target = String(primaryName || '').trim();
+    return (clean && clean === target) ? nameless[0] : null;
+  }
+
   /* 转折标签只取一条：同一角色同一轮写两条，后面那条大概率是模型凑数 */
   function pickTurnTagForCharacter(tags, charName, activeCharCount, primaryName) {
     if (!Array.isArray(tags) || !tags.length) return null;
@@ -335,7 +475,7 @@
     const before = Number(ch.好感度) || 0;
     const newE = roundHalf(before + inv.delta);
     ch.好感度 = newE;
-    // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却写着愿意认识」的自相矛盾
+    // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却已经写着熟人」的自相矛盾
     ch.阶段值 = getRStageFromE(newE).r;
     quota._firstMeetDone = true;
     try { delete quota._初见待结算; } catch (e) { quota._初见待结算 = false; }
@@ -352,7 +492,7 @@
     if (tag) { try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {} }
     const diceTxt = '1d20=' + inv.dice + (inv.adv || inv.dis ? '（优势 ' + inv.adv + ' / 劣势 ' + inv.dis + '）' : '');
     let resultText = '';
-    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入愿意认识';
+    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入熟人';
     else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E-10，第一印象就是负的';
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';

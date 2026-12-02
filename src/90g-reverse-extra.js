@@ -205,7 +205,8 @@ function reverseEstimateTokens(text) {
 function reverseWorldbookText() {
   let raw = null;
   try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-  if (!raw) { try { const c = getSTCtx(); raw = (c && c.world_info) || null; } catch (e) { raw = null; } }
+  raw = asWorldInfoObj(raw);
+  if (!raw) { try { const c = getSTCtx(); raw = asWorldInfoObj(c && c.world_info); } catch (e) { raw = null; } }
   if (!raw) return '';
   const out = [];
   /* 世界书是三层结构（books → 每本书 → entries → 条目），得一层层往下钻，

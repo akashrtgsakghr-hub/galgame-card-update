@@ -43,8 +43,9 @@
     const out = [];
     let raw = null;
     try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-    if (!raw) { try { const c = getSTCtx(); raw = (c && c.world_info) || null; } catch (e) { raw = null; } }
-    if (!raw || typeof raw !== 'object') return out;
+    raw = asWorldInfoObj(raw);
+    if (!raw) { try { const c = getSTCtx(); raw = asWorldInfoObj(c && c.world_info); } catch (e) { raw = null; } }
+    if (!raw) return out;
 
     const pushBook = function (b, name) {
       if (!b || typeof b !== 'object') return;

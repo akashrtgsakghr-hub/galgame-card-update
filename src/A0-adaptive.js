@@ -266,8 +266,14 @@
       const fresh = buildAutoBootstrapEntry(now);
       const made = [];
       for (let i = 0; i < names.length; i++) {
-        const n = names[i];
-        if (!n) continue;
+        const raw = names[i];
+        if (!raw) continue;
+        /* 先把 AI 写的名字对回档案里已有的键，别按字面新建一个人。
+           档案是按卡名建的（「长谷川 茗」），AI 写的是剧情里的名字（「长谷川」/「长谷川茗」）——
+           以前这里直接 statData.角色[n] 取不到就新建一份 0 值档案，于是同一个角色长出两个：
+           好感度走模糊匹配记在老档上，心声 / 情绪 / 在场走 _findCharKey 精确优先记在重影上。
+           玩家看到的就是「只有好感度在动，心声和阶段一直不动」。 */
+        const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, raw) || raw) : raw);
         const exist = statData.角色[n];
         if (exist && !isCharSkeleton(exist)) continue;
         if (exist) statData.角色[n] = fillSkeletonEntry(exist, fresh);

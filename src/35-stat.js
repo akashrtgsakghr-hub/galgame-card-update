@@ -47,7 +47,7 @@
     const mod = MOON_FORMULA_PARAMS.confessionPlayerMod[mode] || 0;
     const dice = Math.floor(Math.random() * 20) + 1;
     const total = dice + mod + Math.floor(E / 10) + 3; const passed = total >= 20;
-    if (passed) { quota.表白期已通过 = true; if (R < 5) ch.阶段值 = R + 1; }
+    if (passed) { quota.表白期已通过 = true; }
     else { const penalty = roundHalf(0.5 * 2.0); ch.好感度 = roundHalf(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
     return { passed: passed, dice: dice, mod: mod, total: total };
   }
@@ -68,7 +68,7 @@
       const dice = Math.floor(Math.random() * 20) + 1; q.下次暗掷 = addDaysToGameTime(currentTime, GATE_CHAR_ROLL_DAYS);
       const roll = { side: '角色侧', dice: dice, threshold: threshold, result: '' };
       if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { ch.阶段值 = R + 1; q.R阶段门 = false; roll.result = '成功，R+1'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: R + 1, side: '角色侧' }; }
+      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
       else roll.result = '失败，R不变，继续冻结';
       rolls.push(roll);
     }
@@ -77,7 +77,7 @@
       const dice = Math.floor(Math.random() * 20) + 1; q.玩家本周已掷 = true;
       const roll = { side: '玩家侧', dice: dice, threshold: threshold, result: '' };
       if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { ch.阶段值 = R + 1; q.R阶段门 = false; roll.result = '成功，R+1'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: R + 1, side: '玩家侧' }; }
+      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
       else { q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '失败，3天内不能再掷'; }
       rolls.push(roll);
     }
@@ -104,17 +104,17 @@
       }
       if (g.type === 'gate_enter') {
         lines.push('【' + g.char + '】好感度 E=' + g.E + ' 已到达破门节点 ' + g.node + '。');
-        lines.push('  → 进入破门期：R 阶段冻结（角色心中有过不去的坎），但 E 依然可以正常增加。阈值 = ' + g.threshold);
-        lines.push('  → 状态说明：R 阶段暂时冻结，E 仍可结算；此状态不规定角色必须如何回应玩家。');
+        lines.push('  → 进入破门期：本档的关系权限尚未解锁（表白、承诺这类"跨档"内容要等这次破门）。E 与阶段数值照常随剧情走，不冻结。阈值 = ' + g.threshold);
+        lines.push('  → 状态说明：破门期只影响解锁，不规定角色必须如何回应玩家。');
       } else if (g.type === 'gate_success') {
-        lines.push('【' + g.char + '】阶段门突破！由' + g.side + '掷骰成功。');
-        lines.push('  → 阶段值 R 上升至 ' + g.newR + '，关系正式进入新阶段。');
-        lines.push('  → 状态说明：脚本已将 R 阶段推进至新值；具体关系表现仍由角色性格和实际剧情决定。');
+        lines.push('【' + g.char + '】破门成功！由' + g.side + '掷骰成功。');
+        lines.push('  → 本档关系权限已解锁（当前阶段 R=' + g.newR + '）。');
+        lines.push('  → 状态说明：解锁只代表"可以走到这一步"，具体关系表现仍由角色性格和实际剧情决定。');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + r.result); }
       } else if (g.type === 'gate_roll') {
-        lines.push('【' + g.char + '】阶段门判定（未突破）：');
+        lines.push('【' + g.char + '】破门判定（未通过）：');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + r.result); }
-        lines.push('  → 状态说明：本次判定未突破，R 保持不变；不要求角色采取固定的停滞或退缩行为。');
+        lines.push('  → 状态说明：本次破门未通过，解锁继续推迟；E 与阶段数值不受影响，也不要求角色采取固定的停滞行为。');
       } else if (g.type === 'event_update') {
         const e = g.event;
         if (e.type === 'world_event') {
@@ -174,7 +174,7 @@
         lines.push('· ' + name + '｜好感 E=' + E + '（关系阶段：' + stage.name + ' / R=' + R + '）｜肉体 P=' + P + '｜嫉妒 I=' + I +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
           (address ? '｜已登记对玩家称呼「' + address + '」' : ''));
-        lines.push('  本周正向好感额度：' + used.toFixed(1) + '/' + cap.toFixed(1) + '，剩余 ' + remain.toFixed(1) + '（脚本按游戏内满 7 天重置）');
+        /* 周额度只约束老标签那条路，不再往这里播报（v5.20.0 主线改成按回复判定） */
         if (address) {
           lines.push('  对玩家的专属称呼已固定为「' + address + '」；后续自然使用，不要擅自更改，也不要每句话都重复。');
         } else if (E >= 58 || R >= 3) {
@@ -211,20 +211,47 @@
         else if (importance === '次要') lines.push('  · 角色定位：次要角色 —— 可以互动，但不要抢主线攻略对象的戏份。');
         else lines.push('  · 角色定位：NPC —— 只做功能性出场，不展开情感线。');
         const _es = (ch._quota || {})._eventState || {};
-        if (_es.当前事件 && Number(_es.剩余回合) > 0) {
-          lines.push('🎬【事件导演·本轮已定事件】「' + _es.当前事件 + '」（' + (_es.事件类型 || '日常') + '），还剩 ' + _es.剩余回合 + ' 回合。');
-          lines.push('  → 你只负责扩写：把这件事的场面、对话、心理、细节写足，每轮只推进一小步。');
-          lines.push('  → 这件事没走完之前，不要另起新事件、不要跳过时间、不要突然转场，剧情必须围着它转。');
+        /* 这一个 forEach 是独立作用域：阶段名要在这里重新推一次 */
+        const stage = getRStageFromE(Number(ch.好感度) || 0);
+        const _tr = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
+        /* 事件进度：脚本记，AI 只读。不让模型自己数回合 —— 数不准，
+           而且它会把「现在是第三回合」写进正文。 */
+        if (_tr && _tr.事件) {
+          const ev = _tr.事件;
+          lines.push('🎬【事件】「' + ev.名 + '」（' + ev.类型 + '）第 ' + Math.max(1, ev.已用) + '/' + ev.总回合 + ' 回合。');
+          if (ev.已完成) lines.push('  → 这一场已经走完，本轮收尾；下一段可以开新事件。');
+          else lines.push('  → 把这一场推完再收尾，不要提前跳到结果。');
+          lines.push('  → 事件名整场不变；换新事件时输出 [事件|事件名|日常或重要或重大|回合数]。');
+        } else {
+          if (_es.当前事件 && Number(_es.剩余回合) > 0) {
+            lines.push('🎬【事件导演·本轮已定事件】「' + _es.当前事件 + '」（' + (_es.事件类型 || '日常') + '），还剩 ' + _es.剩余回合 + ' 回合。');
+          }
+          lines.push('🎬【事件】当前没有进行中的事件。');
+          lines.push('  → 开新事件时输出一行：[事件|事件名|日常或重要或重大|回合数]（日常 5、重要/重大 10 回合）。');
+          lines.push('  → 玩家发起的事同样算：玩家约 Ta、摊牌、做出决定性举动，也按这个标准分类。');
         }
-        lines.push('【' + name + '】本轮事件类型：' + eventType + '，请在区间 ' + range + ' 内挑一个基础值。');
-        lines.push('  输出格式：' + (multiCard ? '[Sylveina|' + name + '|' + levelTag + '|+/-|基础值]' : '[Sylveina|' + levelTag + '|+/-|基础值]') + '，例：' + (multiCard ? '[Sylveina|' + name + '|' + levelTag + '|+|3.5]' : '[Sylveina|' + levelTag + '|+|3.5]'));
+        /* 关系状态 + 唯一硬约束。只给事实和一条底线，不写「该阶段应该怎样表现」。 */
+        const _cool = [];
+        if (_tr && _tr.正冷却 > 0) _cool.push('正向增长冷却中，还剩 ' + _tr.正冷却 + ' 次回复');
+        if (_tr && _tr.负冷却 > 0) _cool.push('负向扣分冷却中，还剩 ' + _tr.负冷却 + ' 次回复');
+        lines.push('📊【关系状态】好感 ' + Math.round((Number(ch.好感度) || 0) * 100) / 100 + '/100 · ' + stage.name
+          + (_cool.length ? ' · ' + _cool.join('，') : ''));
+        lines.push('   → 阶段不是行为指令：它只说明「现在有多少关系基础」，不规定 Ta 该冷淡还是该亲近。');
+        lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
+          + '」这个阶段所能支撑的关系基础（长期默契、深厚信任、稳定依恋、伴侣式关系）。'
+          + '这条只限制「没有依据的关系基础」，不限制吸引、主动、拥抱、救助等具体行为。');
+        lines.push('🔎【本轮判定】正文结束后输出一行：');
+        lines.push('   [判定|' + name + '|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据（引正文）]');
+        lines.push('   → 只判已经发生的事；依据写不出就判「无」，不要为了给分编一个理由。');
+        lines.push('   → 方向、心情、程度分开判：Ta 心情差 ≠ 好感下降；Ta 拒绝你 ≠ 该扣分。');
+        lines.push('   → 数值不用你给，脚本按「程度 × 类型 × 难度」结算；写超范围也只取边界。');
         const days = Number(es._距离主线天数);
         if (!isNaN(days) && isFinite(days)) {
           if (days <= 0) lines.push('  ⚡ 主线节点已触发：请全力演绎当前剧情，不得回避核心冲突。');
           else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：剧情应快速升温，为即将到来的大事件做最后铺垫，营造暴风雨前的宁静。');
           else if (days <= 9) lines.push('  ⚠️ 距主线节点还有 ' + Math.floor(days) + ' 天：请开始铺垫、埋伏笔，适时通过NPC或环境暗示危机逼近。');
         }
-        if (q.R阶段门 === true) lines.push('  ⚠️ 阶段门冻结中：R 暂时不变，E 仍可正常结算；这是数值状态，不规定角色必须如何表现。');
+        if (q.R阶段门 === true) lines.push('  ⚠️ 破门期：这一档的关系权限还没解锁（表白/承诺这类跨档内容要等破门成功）；数值本身照常走，不规定角色必须如何表现。');
         /* 本轮的关系边界。这是「分数锁死了、演出还在涨」的正面解法：
            光报一个 E=71 给它，AI 只会按剧情惯性往上推；把「这一档不许出现什么」列出来，
            它才有东西可以对照。和上面的阶段门提示不重复——那条讲数值，
@@ -242,15 +269,9 @@
                 + '不要因为当前数值不高，就把老熟人演成刚认识。');
             }
           }
-          const _cap = Number(MOON_FORMULA_PARAMS.weeklyCap[getCurrentMode()] || MOON_FORMULA_PARAMS.weeklyCap.normal);
-          const _used = Math.min(_cap, Math.max(0, Number(q.好感度周上限已用) || 0));
-          const _remain = roundHalf(_cap - _used);
-          if (_remain <= 0) {
-            lines.push('  🔒 【' + name + '】本周好感额度已用尽（' + _used.toFixed(1) + '/' + _cap.toFixed(1) + '）：这一轮 E 不会再涨，写标签也会被丢弃。');
-            lines.push('     → 叙事上同样停住：把这一场写「厚」（细节、气氛、心理、对白的停顿），不要写「深」（关系跃迁、新的亲密推进、升级性质的措辞）。');
-          } else if (_remain <= 1.5) {
-            lines.push('  ⚠️ 【' + name + '】本周好感额度只剩 ' + _remain.toFixed(1) + '：这一轮最多只能再往前一点点，不要写成关系大跃进。');
-          }
+          /* 周额度已经不在主线上了（v5.20.0 改成按回复判定，冷却由 judge 管）。
+             这里不再播报额度 —— 播报一个不再生效的上限，只会让 AI 以为「这周加不了分」。
+             老标签 [Sylveina] 那条路仍然受周额度约束，但它已经不是主通道。 */
         }
         const db = q._debuff || {};
         if (db.冷战期 === true) lines.push('  💣 冷战期标记仍有效：持续时间与解除条件由脚本判定；该标记只提供关系背景，不指定角色必须采取的言行。');
@@ -469,7 +490,17 @@
            否则这里会出现「12.0/7.0（剩余 0.0）」这种自相矛盾的读数。 */
         const used = Math.min(cap, Math.max(0, Number(q.好感度周上限已用) || 0));
         const remain = Math.max(0, roundHalf(cap - used));
-        lines.push('角色「' + name + '」：E=' + E + '；关系阶段=' + stage.name + '；脚本阶段值 R=' + R + '；P=' + P + '；I=' + I + '；本周正向 E 额度=' + used.toFixed(1) + '/' + cap.toFixed(1) + '（剩余 ' + remain.toFixed(1) + '）。');
+        /* 关系事实：只陈述状态，不给行为指导（任务书第八节）。 */
+        const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
+        const _eShow = Math.round((Number(E) || 0) * 100) / 100;
+        const _evTxt = (_jf && _jf.事件)
+          ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
+          : '当前事件=无';
+        const _cdTxt = [];
+        if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
+        if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
+        lines.push('角色「' + name + '」：好感=' + _eShow + '/100；关系阶段=' + stage.name + '；'
+          + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
       lines.push('不要在正文中解释这些数值或复述关系分析；它们只用于维持上下文一致。');
@@ -587,7 +618,8 @@
        每回合做一次自然回落（见 applyEnvyDecay）。 */
     if (dim === 'I' && Math.abs(delta) > 5) delta = Math.sign(delta) * 5;
     if (dim !== 'P' && Math.abs(delta) > MOON_FORMULA_PARAMS.singleCap) delta = Math.sign(delta) * MOON_FORMULA_PARAMS.singleCap;
-    delta = roundHalf(delta);
+    /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平 */
+    delta = (dim === 'E') ? roundCent(delta) : roundHalf(delta);
     let weeklyBlocked = false;
     if (dim === 'E' && delta > 0) {
       if (!charData._quota) charData._quota = {};
@@ -601,7 +633,7 @@
       if (delta > 0) q.好感度周上限已用 = roundHalf(used + delta);
     }
     if (dim === 'R') delta = 0;
-    let newValue = roundHalf(oldValue + delta);
+    let newValue = (dim === 'E') ? roundCent(oldValue + delta) : roundHalf(oldValue + delta);
     /* 下限一律 0（负数没意义）；上限只有嫉妒有。
        肉体不封顶 —— 用户要的是「可以一口气加很多」，
        硬塞一个 100 的天花板，剧情里真要连着写几场亲密戏就会卡住不动，
@@ -660,26 +692,24 @@
     return { oldValue: cur, newValue: next, delta: roundHalf(next - cur), fieldName: '嫉妒值', dimension: 'I', days: days, base: base };
   }
 
+  /* 阶段值永远等于 E 推出来的那一档。
+     v5.20.0 之前这里留了一道「破门期冻结」：E 冲到 18/38/58 这些节点时把 R 卡住，
+     要等掷骰成功才放行。问题出在「自动建档」——那份档案从 E=0、R=0 起步，
+     一旦 E 涨到 18 就进破门期，而破门骰按游戏日（7 天）才掷一次，
+     玩家会连续几十轮看到「好感 45 / 阶段 0 陌生人」，AI 也跟着把老熟人演成刚认识。
+     现在阶段只是状态，跟 E 一一对应；破门降级成「解锁标记」（见 processGateForChar），
+     它记录的是「这段关系有没有走完一次正式跨档」，不再否定已经发生的好感。 */
   function syncStageWithAffection(ch) {
     if (!ch || typeof ch !== 'object') return false;
     const E = Number(ch.好感度) || 0;
     const curR = Number(ch.阶段值) || 0;
-    const targetStage = getRStageFromE(E);
-    const targetR = targetStage.r;
+    const targetR = getRStageFromE(E).r;
     const q = ch._quota || (ch._quota = {});
-    if (targetR < curR) {
-      ch.阶段值 = targetR;
-      if (targetR < 0) q.R阶段门 = false;
-      return true;
-    }
-    if (targetR > curR && q.R阶段门 !== true) {
-      const nextGate = getNextGateNode(curR);
-      if (nextGate === null || E < nextGate || curR < 0) {
-        ch.阶段值 = targetR;
-        return true;
-      }
-    }
-    return false;
+    if (targetR === curR) return false;
+    ch.阶段值 = targetR;
+    /* 掉回负档/回到陌生人以下时，破门标记一并作废，下一档要从头走 */
+    if (targetR < 0) q.R阶段门 = false;
+    return true;
   }
 
   // 无名标签（AI 没写名字）只归属一个「主目标」，避免多人卡里一个标签打到所有角色

@@ -2,21 +2,53 @@
     return '<div class="mp-arcade-box"><div class="mp-arcade-brand">MOON POCKET ARCADE </div><div class="mp-arcade-title">像素跳跃 · 避开障碍，挑战本聊天最高纪录</div><div class="mp-arcade-hud"><span>SCORE <b id="moon-arcade-score">00000</b></span><span>HI <b id="moon-arcade-hi-score">' + String(getArcadeHighScore()).padStart(5, '0') + '</b></span></div><div class="mp-arcade-record-time" id="moon-arcade-record-time">RECORD TIME · ' + lcdEscape(formatArcadeRecordTime(getArcadeRecord().achievedAt, getArcadeHighScore())) + '</div><iframe id="moon-arcade-frame" class="mp-arcade-frame" title="离线像素小游戏" sandbox="allow-scripts"></iframe><div class="mp-arcade-session-stats" id="moon-arcade-session-stats"></div><div class="mp-arcade-state" id="moon-arcade-state">空格 / ↑ / 点击游戏画面跳跃</div><div class="mp-arcade-foot">本地离线运行 · 成绩按当前聊天保存</div></div>';
   }
 
-  /* 难度四档。四处都会用到（面板、街机、设置组），所以抽成一个函数，
+  /* 挑战模式的时长估算（任务书第十节）。
+     口径写死在这里，改一处即可：上限 100、每天 50 条、每条 10 分钟、
+     3 加 3 冷 → 每 2 条回复里只有 1 条有效。
+     这是理论推算，不是承诺 —— 负面互动、事件奖励、游玩频率都会改变结果。 */
+  function challengeEtaRows() {
+    const CAP = 100, PER_DAY = 50, MINS = 10;
+    return [0.01, 0.02, 0.03, 0.04, 0.05].map(function (step) {
+      const eff = Math.ceil(CAP / step);
+      const total = eff * 2;
+      return {
+        step: step, eff: eff, total: total,
+        hours: Math.round(total * MINS / 60),
+        days: Math.ceil(total / PER_DAY)
+      };
+    });
+  }
+
+  function renderChallengeEtaTable() {
+    const rows = challengeEtaRows().map(function (r) {
+      return '<tr><td>+' + r.step.toFixed(2) + '</td><td>' + r.eff + '</td><td>' + r.total
+        + '</td><td>' + r.hours + ' 小时</td><td>' + r.days + ' 天</td></tr>';
+    }).join('');
+    return '<table class="mp-eta-table"><thead><tr><th>单次</th><th>有效互动</th><th>总回复</th><th>累计时长</th><th>天数</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table>'
+      + '<div class="mp-eta-note">理论估算：按每天 50 条回复、每条 10 分钟、3 加 3 冷推算。'
+      + '实际会因负面互动、事件奖励与游玩频率而变，不保证完成时间。</div>';
+  }
+
+  /* 难度四档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数，
      文案统一成「名字 · 状态 + 每周最多加多少」，不再混用「满月/新月」这种只有老玩家懂的叫法。 */
   function renderDifficultyPicker(selectedLevel, isArcadeMode) {
     return '<div class="mp-mode-grid" role="group" aria-label="' + (isArcadeMode ? '街机难度' : '游戏难度') + '">' +
-      ['easy', 'normal', 'hard', 'hell'].map(function(m) {
+      ['easy', 'normal', 'hard', 'hell', 'challenge'].map(function(m) {
         const item = LUNAR_META[m];
         const isAct = m === selectedLevel;
         return '<button type="button" class="mp-mode-btn' + (isAct ? ' active' : '') + '" data-mode="' + m + '" aria-pressed="' + isAct + '">' +
           '<div class="mp-mode-moon">' + item.glyph + '</div>' +
           '<div>' + item.name + '</div>' +
-          '<div>' + (isArcadeMode ? '难度 ' + item.name : '每周最多 +' + String(Math.round(item.quota * 10) / 10)) + '</div></button>';
+          '<div>' + (isArcadeMode ? '难度 ' + item.name
+            : (m === 'challenge' ? '一条 +0.01~0.05' : '每周最多 +' + String(Math.round(item.quota * 10) / 10))) + '</div></button>';
       }).join('') + '</div>' +
       '<div class="mp-mode-description">' + (isArcadeMode
         ? '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + '</b>　' + ARCADE_DIFFICULTY_HINTS[selectedLevel] + '。只影响小游戏，不改剧情难度。'
         : '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + ' · ' + LUNAR_META[selectedLevel].title + '</b>　' + LUNAR_META[selectedLevel].detail) +
+      (isArcadeMode || !LUNAR_META[selectedLevel].eta ? ''
+        : '<div class="mp-mode-eta">⏳ 加满 100 点预计 <b>' + LUNAR_META[selectedLevel].eta + '</b>（按每小时 40 条回复估算）—— 谨慎选择。</div>'
+          + (selectedLevel === 'challenge' ? renderChallengeEtaTable() : '')) +
       '</div>';
   }
 
@@ -120,6 +152,10 @@
     const isPocketMode = displayMode === 'pocket' && typeof mountPocket === 'function';
     const selectedLevel = isArcadeMode ? (panel.dataset.arcadeDifficulty || 'normal') : mode;
     const activeMenuKey = panel.dataset.activeMenuKey || '';
+    /* 首页才需要「翻页条 + 引导 + 掌机屏」；进了具体模块就让内容占满 ——
+       否则在设置页顶上永远压着一块屏，想看下面的设置得一直往下滚。
+       街机 / 卡带机模式例外：那时这块屏就是游戏画面本身，不能收。 */
+    const showHero = !activeMenuKey || isArcadeMode || isPocketMode;
     panel.dataset.displayMode = displayMode;
     panel.classList.toggle('mp-display-arcade', isArcadeMode);
     panel.classList.toggle('mp-display-pocket', isPocketMode);
@@ -184,6 +220,46 @@
       '</div>' +
     '</div>';
 
+    /* ── 掌机 OS 外壳：5 个一级模块 ──────────────────────────────────────
+       原来是 8 张平铺的功能卡，点之前得先想「这事儿归哪类」。现在按「你正在干什么」
+       分成 5 组，一级导航固定；二级仍是原来那 7 个子页（mp-menu-subpage）。
+       这样所有 data-menu-open 路由、30 多个具名按钮 id、bindClick 绑定
+       一行都不用改 —— 新外壳只是套在外面，不动里面的东西。 */
+    const OS_NAV = [
+      { v: 'home',     label: '首页',     num: '01', ico: 'play',    menu: '' },
+      { v: 'relation', label: '关系',     num: '02', ico: 'heart',   menu: 'characters' },
+      { v: 'world',    label: '编年与书', num: '03', ico: 'journal', menu: 'timeline' },
+      { v: 'memories', label: '回忆娱乐', num: '04', ico: 'gamepad', menu: 'archive' },
+      { v: 'settings', label: '设置诊断', num: '05', ico: 'sliders', menu: 'settings' }
+    ];
+    /* 子页 → 一级模块的反查：玩家从页签或首页卡进到某个子页时，
+       左侧导航要能高亮到对应的那一项。 */
+    const osViewOf = function(key) {
+      if (!key || key === 'adventure') return 'home';
+      if (key === 'characters') return 'relation';
+      if (key === 'timeline' || key === 'dungeon') return 'world';
+      if (key === 'archive') return 'memories';
+      return 'settings';
+    };
+    const osCurView = osViewOf(activeMenuKey);
+    const osNavHtml = OS_NAV.map(function(it) {
+      const on = it.v === osCurView;
+      return '<button type="button" class="mp-os-nav-btn' + (on ? ' active' : '') + '"'
+        + ' data-os-view="' + it.v + '"' + (on ? ' aria-current="page"' : '') + '>'
+        + '<span class="mp-os-nav-ico">' + uiIco(it.ico) + '</span>'
+        + '<span class="mp-os-nav-lbl">' + it.label + '</span>'
+        + '<span class="mp-os-nav-num">' + it.num + '</span>'
+        + '</button>';
+    }).join('');
+    const osBottomNavHtml = '<nav class="mp-os-bottom-nav" role="tablist" aria-label="主导航">'
+      + OS_NAV.map(function(it) {
+          const on = it.v === osCurView;
+          return '<button type="button" role="tab" class="mp-os-btab' + (on ? ' active' : '') + '"'
+            + ' data-os-view="' + it.v + '" aria-selected="' + (on ? 'true' : 'false') + '">'
+            + '<span class="mp-os-btab-ico">' + uiIco(it.ico) + '</span>'
+            + '<span>' + it.label + '</span></button>';
+        }).join('') + '</nav>';
+
     /* 重绘会重建整棵 DOM，折叠块的展开状态和滚动位置都会丢，
        玩家看到的就是「改一下单人卡/多人卡，运行设定自己就收起来了」。先快照、后还原。
        两套折叠都要记：老的 <details>（兼容）和新的 .mp-fold。 */
@@ -198,7 +274,8 @@
       panel.querySelectorAll('.mp-fold[data-fold]').forEach(function(d) {
         _foldSnap['fold:' + d.getAttribute('data-fold')] = d.getAttribute('data-open') === '1';
       });
-      _scrollSnap = Number(panel.scrollTop) || 0;
+      /* 滚动发生在中间的主视口上（.mp-os-main），不再是最外层 panel */
+      _scrollSnap = Number((panel.querySelector('#moon-os-main') || panel).scrollTop) || 0;
     } catch (e) {}
 
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
@@ -258,13 +335,25 @@
       '<span>' + (fateActive ? '已经锁死了，只能开新对话' : '还没锁，随时能反悔') + '</span></div></div>';
 
     panel.innerHTML = '' +
-      /* 头部：品牌名固定一行（长卡名收成副标题），版本号独立成块，不再把标题挤成三行 */
-      '<div class="mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
+      /* 顶部 HUD：品牌 + 版本 + 关闭。保留 .mp-head 类，老样式与测试继续有效， */
+      /* 只是外面多套一层 .mp-os-hud 给它 HUD 的高度与底色。 */
+      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
       '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
       '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
       '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
       '<span class="mp-badge" style="cursor:pointer;' + (_cachedUpdateInfo ? 'border-color:rgba(244,114,208,.6);color:#ffb3e8;' : '') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? ' · 有新版' : '') + '</span>' +
       '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
+      /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
+      '<div class="mp-os-shell">' +
+      '<nav class="mp-os-nav" aria-label="主导航">' +
+      '<div class="mp-os-nav-section">MODULES</div>' +
+      osNavHtml +
+      '<div class="mp-os-nav-foot">' +
+      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
+      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
+      '</div>' +
+      '</nav>' +
+      '<div class="mp-os-main" id="moon-os-main">' +
       /* 翻页条紧贴标题栏：三页（系统面板 / 街机 / 卡带机）都从这一行翻，
          下面的内容随页走。以前它被引导条压在中间，手机上要滑一下才看得见。 */
       '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
@@ -289,8 +378,6 @@
       '<button class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建立人物档案、调整难度，或接续已有进度</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>管理角色关系、玩家身份、结局与回忆</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>查看与编辑世界事件、日期和未来节点</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="system"><span class="mp-menu-icon">' + uiIco('wrench') + '</span><span><b>系统诊断室</b><small>检查数据、标签解析与插件冲突</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span><b>游戏设置</b><small>调整界面、记忆、图像与运行参数</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>把副本世界书勾上，进本、撑时间、结算、冷却</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-menu-open="archive"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>副本战绩与后日谈，存在脚本里，换聊天也还在</small></span><i>›</i></button>' +
       '<button class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏读剧情，像玩 Galgame 一样点着往下走</small></span><i>›</i></button>' +
@@ -392,6 +479,8 @@
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">系统选项</div>' +
+      pocketFold('opt-wb', '世界书工坊', '自己的设定书在这里写；也能挑酒馆的书让月相配合',
+        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-wb-open"><span>打开世界书工坊</span><small>' + lcdEscape(wbSummaryLine()) + '</small></button></div>', true) +
       pocketFold('opt-ai', 'AI 与接口', '可选：让插件单独用一个 AI',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-custom-ai"><span>AI 钥匙</span><small>' + (hasApi ? '已填：' + lcdEscape(String(apiCfg.model).slice(0, 12)) : '不用填，不填就用酒馆里那个 AI') + '</small></button>' +
         '<button class="mp-btn" id="moon-phase-prompt-edit"><span>改提示词</span><small>AI 收到的指令在这里，看得懂再改</small></button></div>', true) +
@@ -401,11 +490,29 @@
       pocketFold('opt-update', '更新与帮助', '拉最新版、遇到问题先搜这里',
         '<div class="mp-grid"><button class="mp-btn' + (_cachedUpdateInfo ? ' mp-btn-highlight' : '') + '" id="moon-phase-update"><span>' + (_cachedUpdateInfo ? '有新版本' : '检查更新') + '</span><small>连不上会自动换线路重试</small></button>' +
         '<button class="mp-btn" id="moon-phase-faq"><span>遇到问题</span><small>按情况分好类，一句话一个答案</small></button></div>', true) +
-      '</div></section>' +
+      /* 玩法 / 外观 / AI / 安全这四组原来挂在首页底部，和主菜单平级。
+         现在「设置诊断」是独立模块了，它们应该待在自己的模块里 —— 
+         放在首页只会让人以为「设置混在首页」。 */
       settingsCardHtml +
-      '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div></div>';
+      '</div></section>' +
+      '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div>' +
+      '</div>' +   /* /mp-system-content */
+      '</div>' +   /* /mp-os-main */
+      '</div>' +   /* /mp-os-shell */
+      osBottomNavHtml;
 
     /* 还原折叠状态：按标题文字 / data-fold 匹配，和重绘前那一份对齐 */
+    /* 子页里把「翻页条 + 引导 + 掌机屏」收起来：它们属于首页。
+       用 display 隐藏而不是不渲染，是为了不打断 LCD 定时器与翻页绑定
+       （那些绑定靠 querySelector 找元素，元素不在就直接跳过）。 */
+    if (!showHero) {
+      ['.mp-display-mode-switch', '#moon-guide', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
+        const el = panel.querySelector(sel);
+        /* 必须带 important：这几块的 display 在样式表里是 !important 写的，
+           普通 inline style 打不过它们（踩过一次，翻页条照样杵在设置页顶上）。 */
+        if (el) el.style.setProperty('display', 'none', 'important');
+      });
+    }
     try {
       panel.querySelectorAll('details').forEach(function(d) {
         const summaryEl = d.querySelector('summary');
@@ -548,6 +655,25 @@
         } catch (e) {}
       });
     });
+    /* ── 一级导航（左侧栏与底部 tab 共用同一批 data-os-view）───────────
+       只改 activeMenuKey 然后整体重绘，直接复用上面那套子页路由。
+       刻意不另造一套「视图状态」——两套状态并存迟早会出现
+       「导航高亮在关系页、内容还停在设置页」这种鬼打墙。 */
+    panel.querySelectorAll('[data-os-view]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const v = btn.getAttribute('data-os-view');
+        let item = null;
+        for (let i = 0; i < OS_NAV.length; i++) { if (OS_NAV[i].v === v) { item = OS_NAV[i]; break; } }
+        if (!item) return;
+        panel.dataset.activeMenuKey = item.menu || '';
+        renderPanel(panel);
+      });
+    });
+    /* 左栏底部两个快捷项：动作与掌机按键区的「说明书 / AI 钥匙」相同，
+       但那两个是靠 id 绑的（且 id 在 menu-home 里，首页切走就没了），
+       所以这里按 data 属性另绑一份，互不影响。 */
+    bindClick('[data-os-act="tour"]', function() { openTutorialDialog(panel); });
+    bindClick('[data-os-act="api"]', function() { openCustomAIConfigDialog(panel); });
     bindClick('#moon-menu-back', function() {
       const backKey = panel.dataset.activeMenuKey || '';
       panel.dataset.activeMenuKey = '';
@@ -680,6 +806,7 @@ bindClick('#moon-phase-update', function() {
         function() {}, { confirmText: '保存昵称', cancelText: '取消', onOpen: function(mask) { const input = mask.querySelector('#moon-chat-player-nickname-input'); if (input) input.focus(); } });
     });
     bindClick('#moon-phase-gallery', function() { openMemoryGalleryDialog(); });
+    bindClick('#moon-phase-wb-open', function() { openWorldbookManager(); });
     bindClick('#moon-phase-ending', function() { manualTriggerEnding(panel); });
     bindClick('#moon-phase-prompt-edit', function() { openPromptEditor(panel); });
     bindClick('#moon-phase-custom-ai', function() { openCustomAIConfigDialog(panel); });
@@ -808,7 +935,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
     info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
     info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell);
+    info('周上限：简单 ' + MOON_FORMULA_PARAMS.weeklyCap.easy + ' / 普通 ' + MOON_FORMULA_PARAMS.weeklyCap.normal + ' / 困难 ' + MOON_FORMULA_PARAMS.weeklyCap.hard + ' / 地狱 ' + MOON_FORMULA_PARAMS.weeklyCap.hell + '（挑战难度不按周额度走，一条 0.01~0.05）');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -1491,8 +1618,8 @@ const stateKey = getChatStateKey();
       a: '多半是这轮 AI 没写时间。<br>想马上修：<b>角色与存档 → 查看 / 修改档案</b>，直接手写时间、地点、内心话，保存立刻生效。' },
     { cat: 'number', q: 'AI 把别人当主角了', keys: ['次要', '重要度', '角色定位', '攻略对象', '认错'],
       a: '<b>角色与存档 → 查看 / 修改档案</b>，把Ta改成<b>主要</b>。<br>改完 AI 下一轮就会围着Ta写，<b>不用重开档</b>。' },
-    { cat: 'number', q: '好感卡在 18 / 38 / 58 上不去', keys: ['阶段门', '卡住', '升级', '破门', '冻结'],
-      a: '这是「关系升级」的关口，不是坏了。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会停下来判一次「能不能更进一步」，过了才升级。<br>没过就等更好的时机，可以继续聊天攒机会。' },
+    { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
+      a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
       a: '有。<b>开始游戏 → 检查每周上限</b> 能看这周还剩多少，也能手动清零。<br>这是为了防止一直聊同一件事把分刷爆。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],

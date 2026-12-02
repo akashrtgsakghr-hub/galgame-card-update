@@ -90,7 +90,8 @@
 async function _collectAllWorldbooks(includeDisabled) {
   const all = [];
   const ctx = getSTCtx();
-  const raw = (mainWin && mainWin.world_info) || (window && window.world_info) || (ctx && ctx.world_info) || null;
+  const raw = asWorldInfoObj((mainWin && mainWin.world_info) || (window && window.world_info)) ||
+    asWorldInfoObj(ctx && ctx.world_info);
   if (raw) {
     const books = [];
     if (Array.isArray(raw)) {
@@ -123,7 +124,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         });
       }
     }
-    if (all.length > 0) return all;
+    if (all.length > 0) { try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {} return all; }
   }
     let names = [];
     try { if (ctx && typeof ctx.getWorldInfoNames === 'function') names = await ctx.getWorldInfoNames(); } catch (e) {}
@@ -140,6 +141,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), content: content, constant: e.constant === true });
       }
     }
+    try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {}
     return all;
   }
 

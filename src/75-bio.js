@@ -1,4 +1,14 @@
   function onMessageDeletedOrSwiped() {
+    /* 楼层被删 / 被 swipe：把上一轮已发的分退回去，否则滑两下就能刷满。
+       只在「被删的楼层 >= 上次结算楼层」时回滚 —— 删一条很早的楼不该动当前数值。 */
+    try {
+      const st = readMvuLatest();
+      const msg = getLatestAiMessage && getLatestAiMessage();
+      const idx = msg ? Number(msg.idx) : -1;
+      if (st && st.stat_data && typeof judgeRollbackAll === 'function' && judgeRollbackAll(st.stat_data, idx)) {
+        writeMvuLatest(st.stat_data).then(function() { try { refreshPanel(); } catch (e) {} });
+      }
+    } catch (e) {}
     // swipe/删除后，酒馆可能在同一个楼层索引写入新回复；清掉旧同步楼层标记，让新版本重新摄入。
     try {
       const state = readMvuLatest();
