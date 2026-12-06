@@ -157,6 +157,16 @@
          和 processEventSystem 用的是同一个口径，不另立一套时间轴。 */
       const dimGameDay = Math.max(0, Math.floor(Number(world._游戏日) || Number(world._内部流逝天数) || 0));
       const primaryTarget = pickPrimaryTarget(chars, activeCharNames);
+      /* 判定标签先做一对一分配：一条只能归一个角色。
+         以前在循环里按角色各自 indexOf 子串匹配，「长谷川」和「长谷川茗」会同时认领同一条，
+         同一条回复被算两次。 */
+      const judgeAssign = (typeof assignJudgeTags === 'function')
+        ? assignJudgeTags(parsedJudgeTags, activeCharNames, primaryTarget)
+        : {};
+      /* 维度标签同样按条分配：一条 [肉体|长谷川茗|…] 不能同时加到「长谷川」身上 */
+      const dimAssign = (typeof assignDimTags === 'function')
+        ? assignDimTags(parsedDimTags, activeCharNames, primaryTarget)
+        : {};
       /* 一个 [初见|…] 标签只能被消费一次。
          本轮如果有刚建档、还没吃过初见骰的人，就先把标签留给他们中的一个；
          老存档里 _firstMeetDone=false 的角色不许截胡，否则新人只能吃兜底档位。 */
@@ -205,7 +215,7 @@
            后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
         let judgeApplied = null;
         if (typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
-          const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
+          const jTag = judgeAssign[name] || null;
           const evTag = (typeof pickEventTagForCharacter === 'function')
             ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
           const jFloor = latestAi ? Number(latestAi.idx) : -1;
@@ -306,8 +316,7 @@
            这里不用 clampBaseToEventRange：那是按「日常 0.5~2.0」给 E 定的，
            套到肉体上会让「一场吻戏」和「递了杯水」拿到一样的增量。 */
         try {
-          const dimTags = (typeof matchDimTagsForCharacter === 'function')
-            ? matchDimTagsForCharacter(parsedDimTags, name, activeCharNames.length, primaryTarget) : [];
+          const dimTags = dimAssign[name] || [];
           if (dimTags.length) {
             if (!ch._quota._dimSig || typeof ch._quota._dimSig !== 'object') ch._quota._dimSig = {};
             for (const dt of dimTags) {

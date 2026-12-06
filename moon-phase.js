@@ -35,8 +35,15 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.3';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.3 修五道破门门、同楼层重复结算，好感总上限回到 100】\n" +
+  const MOON_FORMULA_VERSION = '5.21.4';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.4 多人卡：状态栏显示全员、标签不再外露、一条判定不再算给两个人】\n" +
+    "- **状态栏能显示每个角色了**：五个皮肤（票根 / 藏书票 / 邸报 / 灵动岛 / 报纸）以前只有票根认数组和别名字段，另外四个直接读原表 —— 同一份存档「票根能看、别的空」。现在数据入口统一归一：数组按条目里的名字认领、数字键回落成真名、情感值 / 好感值 / 身体值 / 关系值都映射到对应维度。\n" +
+    "- **不在场的角色也列出来**：以前 `在场=false` 直接被丢掉，五个人的卡只看得到两个。现在全员都在，标「（未在场）」，配角位从 4 个放到 8 个。\n" +
+    "- **一条判定只归一个角色**：角色名互为包含时（「长谷川」和「长谷川茗」），一条 [判定|长谷川茗|…] 会被两人各认领一次，一个人涨另一个也跟着涨。现在先做一对一分配：精确相等优先，其次最长匹配，一条只用一次；没写名字的只给主目标。\n" +
+    "- **标签不再外露**：以前「本轮没有有效角色」时结算函数直接返回空，剥标签那一步跟着被跳过，气泡里就留着一行灰字。现在剥标签不看结算成不成功，DOM 兜底也从最后 6 条扩到 12 条。\n" +
+    "- 维度标签（[肉体] / [嫉妒]）同样按条分配，不再串到同名前缀的角色身上。\n" +
+    "\n" +
+    "📢【v5.21.3 修五道破门门、同楼层重复结算，好感总上限回到 100】\n" +
     "- **破门节点恢复**：18/38/58/78/98 五道门以前只有 18 能进。阶段值改成每轮由好感度直接推之后，查表却还拿它当索引，每个节点都落在下一档里，等于后面四道全废。现在进度单独记，解锁只推一格。\n" +
     "- **同一楼层不再算两遍**：脚本算完会把 [判定|…] 从正文删掉，可时钟指纹只抠了 Sylveina 一种标签 —— 删掉后再触发一次同楼层就被当新楼层，时间再走、回合再 +1、好感再结算一次。现在六类标签统一归一化。\n" +
     "- **好感总上限 100**：取消的是每周额度，不是总上限。满 100 后正向判定直接 +0，且不会白白消耗「3 加 3 冷」的连加计数；下限 -100。老存档里遗留的 137 会在下次同步时收回。\n" +
@@ -1447,6 +1454,96 @@
   }
 
   /* 同一轮同一角色只认第一条：写两条说明它在试探 */
+  /* 名字归一：去首尾空白、去内部空白、去「（主要）」「(NPC)」这类括注 */
+  function normalizeCharToken(s) {
+    return String(s == null ? '' : s).replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').trim();
+  }
+  /* 把「标签名 ↔ 角色名」的候选打分列出来，供判定 / 维度两种标签共用 */
+  function scoreNameCandidates(tags, pool, norm) {
+    const candidates = [];
+    tags.forEach(function(t, ti) {
+      if (!t.charName) return;
+      const tn = norm(t.charName);
+      if (!tn) return;
+      pool.forEach(function(nm) {
+        const nn = norm(nm);
+        if (!nn) return;
+        let score = -1;
+        if (tn === nn) score = 1000 + nn.length;
+        else if (nn.indexOf(tn) >= 0) score = 500 + tn.length;
+        else if (tn.indexOf(nn) >= 0) score = 400 + nn.length;
+        if (score >= 0) candidates.push({ ti: ti, name: nm, score: score, order: ti });
+      });
+    });
+    candidates.sort(function(a, b) { return (b.score - a.score) || (a.order - b.order); });
+    return candidates;
+  }
+
+  /* 多人卡的一对一分配：一条判定只归一个角色。
+     以前每个角色各自做子串匹配 —— 角色「长谷川」和「长谷川茗」同时存在时，
+     一条 [判定|长谷川茗|…] 会被两个人各认领一次，一个人涨、另一个人也跟着涨。
+     规则顺序：
+       ① 名字完全相等（去空白、去括号注）
+       ② 标签名是角色名的简称，或反过来带后缀 —— 取「重叠更长」的
+       ③ 同名只给第一个，一条标签只消费一次
+       ④ 无名标签：单人给唯一角色，多人只给主目标 */
+  function assignJudgeTags(tags, names, primaryName) {
+    const out = {};
+    const list = Array.isArray(tags) ? tags.filter(function(t) { return !!t; }) : [];
+    if (!list.length) return out;
+    const pool = (Array.isArray(names) ? names : []).filter(Boolean);
+    if (!pool.length) return out;
+    const candidates = scoreNameCandidates(list, pool, normalizeCharToken);
+    const assignedName = {};
+    const usedTag = {};
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (assignedName[c.name] !== undefined) continue;
+      if (usedTag[c.ti]) continue;
+      assignedName[c.name] = c.ti;
+      usedTag[c.ti] = true;
+    }
+    Object.keys(assignedName).forEach(function(n) { out[n] = list[assignedName[n]]; });
+    const nameless = [];
+    list.forEach(function(t, ti) { if (!t.charName && !usedTag[ti]) nameless.push(t); });
+    if (nameless.length) {
+      const target = String(primaryName || '').trim();
+      const owner = pool.length === 1 ? pool[0] : (target && pool.indexOf(target) >= 0 ? target : '');
+      if (owner && out[owner] === undefined) out[owner] = nameless[0];
+    }
+    return out;
+  }
+
+  /* 维度标签同样要一对一：一条 [肉体|长谷川茗|…] 不能同时加到「长谷川」身上。
+     和判定的区别是一个人可能同时有好几条（肉体 + 嫉妒），所以不限制每人一条。 */
+  function assignDimTags(tags, names, primaryName) {
+    const out = {};
+    const list = Array.isArray(tags) ? tags.filter(function(t) { return !!t; }) : [];
+    if (!list.length) return out;
+    const pool = (Array.isArray(names) ? names : []).filter(Boolean);
+    if (!pool.length) return out;
+    const candidates = scoreNameCandidates(list, pool, normalizeCharToken);
+    const usedTag = {};
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (usedTag[c.ti]) continue;
+      usedTag[c.ti] = true;
+      if (!out[c.name]) out[c.name] = [];
+      out[c.name].push(list[c.ti]);
+    }
+    const target = String(primaryName || '').trim();
+    const owner = pool.length === 1 ? pool[0] : (target && pool.indexOf(target) >= 0 ? target : '');
+    if (owner) {
+      list.forEach(function(t, ti) {
+        if (t.charName || usedTag[ti]) return;
+        usedTag[ti] = true;
+        if (!out[owner]) out[owner] = [];
+        out[owner].push(t);
+      });
+    }
+    return out;
+  }
+
   function pickJudgeTagForCharacter(tags, charName, activeCharCount, primaryName) {
     if (!Array.isArray(tags) || !tags.length) return null;
     const clean = String(charName || '').trim();
@@ -3784,6 +3881,16 @@ function judgeTrackLine(ch) {
          和 processEventSystem 用的是同一个口径，不另立一套时间轴。 */
       const dimGameDay = Math.max(0, Math.floor(Number(world._游戏日) || Number(world._内部流逝天数) || 0));
       const primaryTarget = pickPrimaryTarget(chars, activeCharNames);
+      /* 判定标签先做一对一分配：一条只能归一个角色。
+         以前在循环里按角色各自 indexOf 子串匹配，「长谷川」和「长谷川茗」会同时认领同一条，
+         同一条回复被算两次。 */
+      const judgeAssign = (typeof assignJudgeTags === 'function')
+        ? assignJudgeTags(parsedJudgeTags, activeCharNames, primaryTarget)
+        : {};
+      /* 维度标签同样按条分配：一条 [肉体|长谷川茗|…] 不能同时加到「长谷川」身上 */
+      const dimAssign = (typeof assignDimTags === 'function')
+        ? assignDimTags(parsedDimTags, activeCharNames, primaryTarget)
+        : {};
       /* 一个 [初见|…] 标签只能被消费一次。
          本轮如果有刚建档、还没吃过初见骰的人，就先把标签留给他们中的一个；
          老存档里 _firstMeetDone=false 的角色不许截胡，否则新人只能吃兜底档位。 */
@@ -3832,7 +3939,7 @@ function judgeTrackLine(ch) {
            后者在 swipe / 刷新后会被清掉，导致同一条回复再结算一次。 */
         let judgeApplied = null;
         if (typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
-          const jTag = pickJudgeTagForCharacter(parsedJudgeTags, name, activeCharNames.length, primaryTarget);
+          const jTag = judgeAssign[name] || null;
           const evTag = (typeof pickEventTagForCharacter === 'function')
             ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
           const jFloor = latestAi ? Number(latestAi.idx) : -1;
@@ -3933,8 +4040,7 @@ function judgeTrackLine(ch) {
            这里不用 clampBaseToEventRange：那是按「日常 0.5~2.0」给 E 定的，
            套到肉体上会让「一场吻戏」和「递了杯水」拿到一样的增量。 */
         try {
-          const dimTags = (typeof matchDimTagsForCharacter === 'function')
-            ? matchDimTagsForCharacter(parsedDimTags, name, activeCharNames.length, primaryTarget) : [];
+          const dimTags = dimAssign[name] || [];
           if (dimTags.length) {
             if (!ch._quota._dimSig || typeof ch._quota._dimSig !== 'object') ch._quota._dimSig = {};
             for (const dt of dimTags) {
@@ -5216,7 +5322,9 @@ function renderSettleTraceHtml(ch) {
       const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
       const state = loadLocalState();
       const chars = (state && state.stat_data && state.stat_data.角色) || {};
-      for (let i = Math.max(0, nodes.length - 6); i < nodes.length; i++) {
+      /* 扫最近 12 条，不只 6 条：多人卡一屏里可能连着好几轮都没剥干净，
+         少扫两条就会留着上一条的灰字。 */
+      for (let i = Math.max(0, nodes.length - 12); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.innerHTML) continue;
         /* 上一版把标签渲染成徽章，升级后历史消息里还留着；顺手清掉。 */
@@ -5298,8 +5406,11 @@ function renderSettleTraceHtml(ch) {
       }).finally(function() {
         sanitizeSylveinaRegexTail();
         /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
-           状态栏里有最终好感度，正文不需要再挂第二遍。 */
-        try { if (_calcOut) stripSylveinaTagsFromMessage(); } catch (e) {}
+           状态栏里有最终好感度，正文不需要再挂第二遍。
+           无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
+           （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
+           标签就留在气泡里。剥标签不该依赖结算成不成功。 */
+        try { stripSylveinaTagsFromMessage(); } catch (e) {}
         beautifySylveinaTagsInDom();
       });
     }, 600);
@@ -17424,10 +17535,96 @@ var POCKET_CAT_MS = 448;
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* ── 多人卡：角色表归一 ──────────────────────────────────
+     真存档里角色表有四种长相：
+       ① 对象 { 名字: {...} }                 ← 标准
+       ② 数组 [ {名字:'…', 好感度:50}, … ]   ← 外部卡 / 部分 AI 建档
+       ③ 对象但键是数字 { "0": {...} }       ← 世界书建档把数组序列化成了对象
+       ④ 字段名带别名（情感值 / 好感值 / 身体值 / 关系值）
+     以前只有票根（ticket）走了 adaptStatForSkin，另外四个皮肤直接读原表 ——
+     于是同一份数据「票根能看、报纸显示 0 或整块空掉」。
+     现在在数据入口归一一次，五个皮肤吃同一份。 */
+  const SKIN_FIELD_ALIAS = {
+    好感度: ['好感度', '好感值', '情感值', '心动值'],
+    肉体值: ['肉体值', '身体值', '身体', '肉体'],
+    阶段值: ['阶段值', '阶段'],
+    嫉妒值: ['嫉妒值', '嫉妒'],
+    情绪: ['情绪', '心情'],
+    心声: ['心声', '内心'],
+    服饰: ['服饰', '衣着'],
+    重要度: ['重要度', '定位', '定位标签']
+  };
+  function skinField(obj, keys) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (let i = 0; i < keys.length; i++) {
+      const v = obj[keys[i]];
+      if (v !== undefined && v !== null && v !== '') return v;
+    }
+    return undefined;
+  }
+  /* 「在场」在存档里可能是布尔、0/1、也可能是「否 / 不在场 / false」 */
+  function skinPresentFlag(v) {
+    if (v === false || v === 0) return false;
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (s === '否' || s === '不在场' || s === 'false' || s === '0' || s === '离线' || s === '未在场') return false;
+    }
+    return true;
+  }
+  function normalizeSkinCharTable(rawChars) {
+    const next = {};
+    const put = function(nameHint, obj, idx) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+      let name = String(nameHint === undefined || nameHint === null ? '' : nameHint).trim();
+      /* 键是数字 → 用条目里的名字；两者都没有才兜底成「角色N」，不丢人 */
+      if (!name || /^\d+$/.test(name)) name = String(skinField(obj, ['名字', '姓名', '名称', 'name']) || '').trim();
+      if (!name) name = '角色' + (idx + 1);
+      if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
+      const c = Object.assign({}, obj);
+      const e = skinField(obj, SKIN_FIELD_ALIAS.好感度);
+      if (c.好感度 === undefined) c.好感度 = (e === undefined ? 0 : (Number(e) || 0));
+      const p = skinField(obj, SKIN_FIELD_ALIAS.肉体值);
+      if (c.肉体值 === undefined) c.肉体值 = (p === undefined ? 0 : (Number(p) || 0));
+      if (c.阶段值 === undefined) {
+        const r = skinField(obj, SKIN_FIELD_ALIAS.阶段值);
+        if (r !== undefined) c.阶段值 = Number(r) || 0;
+        else if (obj.关系值 !== undefined) c.阶段值 = Math.max(-5, Math.min(5, Math.round((Number(obj.关系值) || 0) / 20)));
+        else c.阶段值 = 0;
+      }
+      const i = skinField(obj, SKIN_FIELD_ALIAS.嫉妒值);
+      if (c.嫉妒值 === undefined) c.嫉妒值 = (i === undefined ? 0 : (Number(i) || 0));
+      const emo = skinField(obj, SKIN_FIELD_ALIAS.情绪);
+      if (!c.情绪) c.情绪 = (emo === undefined ? '😐' : emo);
+      const voice = skinField(obj, SKIN_FIELD_ALIAS.心声);
+      if (!c.心声) c.心声 = (voice === undefined ? '……' : voice);
+      const outfit = skinField(obj, SKIN_FIELD_ALIAS.服饰);
+      if (!c.服饰) c.服饰 = (outfit === undefined ? '未记录' : outfit);
+      const imp = skinField(obj, SKIN_FIELD_ALIAS.重要度);
+      if (!c.重要度) c.重要度 = (imp === undefined ? '主要' : imp);
+      c.在场 = skinPresentFlag(obj.在场);
+      if (!next[name]) next[name] = c;
+      else next[name] = Object.assign(next[name], c);
+    };
+    if (Array.isArray(rawChars)) {
+      rawChars.forEach(function(o, idx) { put('', o, idx); });
+    } else if (rawChars && typeof rawChars === 'object') {
+      Object.keys(rawChars).forEach(function(k, idx) { put(k, rawChars[k], idx); });
+    }
+    return next;
+  }
+  function normalizeSkinStatData(raw) {
+    const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const out = Object.assign({}, src);
+    out.世界 = (src.世界 && typeof src.世界 === 'object' && !Array.isArray(src.世界)) ? Object.assign({}, src.世界) : {};
+    out.角色 = normalizeSkinCharTable(src.角色);
+    return out;
+  }
+
   function getSkinStatData() {
     try {
       const data = readMvuLatest();
-      return (data && data.stat_data) || null;
+      if (!data || !data.stat_data) return null;
+      return normalizeSkinStatData(data.stat_data);
     } catch (e) { return null; }
   }
 
@@ -18361,7 +18558,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       html += '<div class="mpp-briefs"><div class="mpp-briefs-head">本市简讯</div>' +
         '<div class="mpp-briefs-grid">' +
         others.map(function(item) {
-          return '<div class="mpp-brief"><span>' + skinEsc(item.name) + '　' + skinEsc(item.stage) +
+          return '<div class="mpp-brief"><span>' + skinEsc(item.name) + (item.present === false ? '（未在场）' : '') +
+            '　' + skinEsc(item.stage) +
             '</span><span>好感 ' + item.affection + '</span></div>';
         }).join('') +
         '</div></div>';
@@ -18412,15 +18610,15 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const leadName = prophetPickLead(names);
     const lead = chars[leadName] || {};
+    /* 多人卡：所有人都在「本市简讯」里出现，不在场的也要给数值 ——
+       以前直接丢掉不在场角色，5 个人的卡只看得到 2 个。 */
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      if (c.在场 === false) return false;
-      return true;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: prophetStageOf(c.阶段值).name,
         affection: prophetNum(c.好感度)
       };
@@ -18696,7 +18894,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       ? '<div class="db-briefs"><p class="db-briefs-title">另讯</p>' +
         others.map(function(o) {
           return '<div class="db-brief"><span class="db-brief-name">' + skinEsc(o.name) +
-            ' · ' + skinEsc(o.stage) + '</span>' +
+            (o.present === false ? '（未在场）' : '') + ' · ' + skinEsc(o.stage) + '</span>' +
             '<span class="db-brief-num">好感 ' + o.affection + '</span></div>';
         }).join('') + '</div>'
       : '';
@@ -18779,14 +18977,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const leadName = dibaoPickLead(names, chars);
     const lead = chars[leadName] || {};
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      if (c.在场 === false) return false;
-      return true;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: dibaoStageOf(c.阶段值).name,
         affection: dibaoNum(c.好感度)
       };
@@ -18946,13 +19142,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const affectionPct = Math.max(0, Math.min(100, Number(lead.好感度) || 0));
 
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      return c.在场 !== false;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: clStageOf(c.阶段值).name,
         affection: clNum(c.好感度)
       };
@@ -18975,7 +19170,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const othersHtml = others.length
       ? '<div class="cl-others">' + others.map(function(o) {
-          return '<div class="cl-other"><span><b>' + skinEsc(o.name) + '</b>　' + skinEsc(o.stage) + '</span>' +
+          return '<div class="cl-other"><span><b>' + skinEsc(o.name) + '</b>' +
+            (o.present === false ? '（未在场）' : '') + '　' + skinEsc(o.stage) + '</span>' +
             '<i>' + skinEsc(o.affection) + '</i></div>';
         }).join('') + '</div>'
       : '';
@@ -19141,7 +19337,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
                 '<span class="char-handwritten-signature">' + skinEsc(signName) + '</span>' +
                 '<span class="hanko-seal">' + skinEsc(sealChar) + '</span>' +
               '</div>' +
-              '<span class="flip-guide-under-sig">EX LIBRIS · TOUCH TO TURN</span>' +
+              '<span class="flip-guide-under-sig">EX LIBRIS · TOUCH TO TURN' +
+                (charData.在场 === false ? ' · 未在场' : '') + '</span>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -19190,7 +19387,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
 
     const keys = Object.keys(chars).filter(function(k) {
-      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && chars[k].在场 !== false;
+      /* 多人卡里不在场的角色也要有卡 —— 玩家需要看到全员数值，而不是只剩在场那两三个 */
+      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && (typeof chars[k] === 'object');
     });
 
     if (!keys.length) {

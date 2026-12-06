@@ -341,6 +341,96 @@
   }
 
   /* 同一轮同一角色只认第一条：写两条说明它在试探 */
+  /* 名字归一：去首尾空白、去内部空白、去「（主要）」「(NPC)」这类括注 */
+  function normalizeCharToken(s) {
+    return String(s == null ? '' : s).replace(/[（(][^）)]*[）)]/g, '').replace(/\s+/g, '').trim();
+  }
+  /* 把「标签名 ↔ 角色名」的候选打分列出来，供判定 / 维度两种标签共用 */
+  function scoreNameCandidates(tags, pool, norm) {
+    const candidates = [];
+    tags.forEach(function(t, ti) {
+      if (!t.charName) return;
+      const tn = norm(t.charName);
+      if (!tn) return;
+      pool.forEach(function(nm) {
+        const nn = norm(nm);
+        if (!nn) return;
+        let score = -1;
+        if (tn === nn) score = 1000 + nn.length;
+        else if (nn.indexOf(tn) >= 0) score = 500 + tn.length;
+        else if (tn.indexOf(nn) >= 0) score = 400 + nn.length;
+        if (score >= 0) candidates.push({ ti: ti, name: nm, score: score, order: ti });
+      });
+    });
+    candidates.sort(function(a, b) { return (b.score - a.score) || (a.order - b.order); });
+    return candidates;
+  }
+
+  /* 多人卡的一对一分配：一条判定只归一个角色。
+     以前每个角色各自做子串匹配 —— 角色「长谷川」和「长谷川茗」同时存在时，
+     一条 [判定|长谷川茗|…] 会被两个人各认领一次，一个人涨、另一个人也跟着涨。
+     规则顺序：
+       ① 名字完全相等（去空白、去括号注）
+       ② 标签名是角色名的简称，或反过来带后缀 —— 取「重叠更长」的
+       ③ 同名只给第一个，一条标签只消费一次
+       ④ 无名标签：单人给唯一角色，多人只给主目标 */
+  function assignJudgeTags(tags, names, primaryName) {
+    const out = {};
+    const list = Array.isArray(tags) ? tags.filter(function(t) { return !!t; }) : [];
+    if (!list.length) return out;
+    const pool = (Array.isArray(names) ? names : []).filter(Boolean);
+    if (!pool.length) return out;
+    const candidates = scoreNameCandidates(list, pool, normalizeCharToken);
+    const assignedName = {};
+    const usedTag = {};
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (assignedName[c.name] !== undefined) continue;
+      if (usedTag[c.ti]) continue;
+      assignedName[c.name] = c.ti;
+      usedTag[c.ti] = true;
+    }
+    Object.keys(assignedName).forEach(function(n) { out[n] = list[assignedName[n]]; });
+    const nameless = [];
+    list.forEach(function(t, ti) { if (!t.charName && !usedTag[ti]) nameless.push(t); });
+    if (nameless.length) {
+      const target = String(primaryName || '').trim();
+      const owner = pool.length === 1 ? pool[0] : (target && pool.indexOf(target) >= 0 ? target : '');
+      if (owner && out[owner] === undefined) out[owner] = nameless[0];
+    }
+    return out;
+  }
+
+  /* 维度标签同样要一对一：一条 [肉体|长谷川茗|…] 不能同时加到「长谷川」身上。
+     和判定的区别是一个人可能同时有好几条（肉体 + 嫉妒），所以不限制每人一条。 */
+  function assignDimTags(tags, names, primaryName) {
+    const out = {};
+    const list = Array.isArray(tags) ? tags.filter(function(t) { return !!t; }) : [];
+    if (!list.length) return out;
+    const pool = (Array.isArray(names) ? names : []).filter(Boolean);
+    if (!pool.length) return out;
+    const candidates = scoreNameCandidates(list, pool, normalizeCharToken);
+    const usedTag = {};
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (usedTag[c.ti]) continue;
+      usedTag[c.ti] = true;
+      if (!out[c.name]) out[c.name] = [];
+      out[c.name].push(list[c.ti]);
+    }
+    const target = String(primaryName || '').trim();
+    const owner = pool.length === 1 ? pool[0] : (target && pool.indexOf(target) >= 0 ? target : '');
+    if (owner) {
+      list.forEach(function(t, ti) {
+        if (t.charName || usedTag[ti]) return;
+        usedTag[ti] = true;
+        if (!out[owner]) out[owner] = [];
+        out[owner].push(t);
+      });
+    }
+    return out;
+  }
+
   function pickJudgeTagForCharacter(tags, charName, activeCharCount, primaryName) {
     if (!Array.isArray(tags) || !tags.length) return null;
     const clean = String(charName || '').trim();

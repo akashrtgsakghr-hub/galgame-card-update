@@ -484,7 +484,9 @@
       const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
       const state = loadLocalState();
       const chars = (state && state.stat_data && state.stat_data.角色) || {};
-      for (let i = Math.max(0, nodes.length - 6); i < nodes.length; i++) {
+      /* 扫最近 12 条，不只 6 条：多人卡一屏里可能连着好几轮都没剥干净，
+         少扫两条就会留着上一条的灰字。 */
+      for (let i = Math.max(0, nodes.length - 12); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.innerHTML) continue;
         /* 上一版把标签渲染成徽章，升级后历史消息里还留着；顺手清掉。 */
@@ -566,8 +568,11 @@
       }).finally(function() {
         sanitizeSylveinaRegexTail();
         /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
-           状态栏里有最终好感度，正文不需要再挂第二遍。 */
-        try { if (_calcOut) stripSylveinaTagsFromMessage(); } catch (e) {}
+           状态栏里有最终好感度，正文不需要再挂第二遍。
+           无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
+           （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
+           标签就留在气泡里。剥标签不该依赖结算成不成功。 */
+        try { stripSylveinaTagsFromMessage(); } catch (e) {}
         beautifySylveinaTagsInDom();
       });
     }, 600);

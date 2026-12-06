@@ -3863,10 +3863,96 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* ── 多人卡：角色表归一 ──────────────────────────────────
+     真存档里角色表有四种长相：
+       ① 对象 { 名字: {...} }                 ← 标准
+       ② 数组 [ {名字:'…', 好感度:50}, … ]   ← 外部卡 / 部分 AI 建档
+       ③ 对象但键是数字 { "0": {...} }       ← 世界书建档把数组序列化成了对象
+       ④ 字段名带别名（情感值 / 好感值 / 身体值 / 关系值）
+     以前只有票根（ticket）走了 adaptStatForSkin，另外四个皮肤直接读原表 ——
+     于是同一份数据「票根能看、报纸显示 0 或整块空掉」。
+     现在在数据入口归一一次，五个皮肤吃同一份。 */
+  const SKIN_FIELD_ALIAS = {
+    好感度: ['好感度', '好感值', '情感值', '心动值'],
+    肉体值: ['肉体值', '身体值', '身体', '肉体'],
+    阶段值: ['阶段值', '阶段'],
+    嫉妒值: ['嫉妒值', '嫉妒'],
+    情绪: ['情绪', '心情'],
+    心声: ['心声', '内心'],
+    服饰: ['服饰', '衣着'],
+    重要度: ['重要度', '定位', '定位标签']
+  };
+  function skinField(obj, keys) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (let i = 0; i < keys.length; i++) {
+      const v = obj[keys[i]];
+      if (v !== undefined && v !== null && v !== '') return v;
+    }
+    return undefined;
+  }
+  /* 「在场」在存档里可能是布尔、0/1、也可能是「否 / 不在场 / false」 */
+  function skinPresentFlag(v) {
+    if (v === false || v === 0) return false;
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (s === '否' || s === '不在场' || s === 'false' || s === '0' || s === '离线' || s === '未在场') return false;
+    }
+    return true;
+  }
+  function normalizeSkinCharTable(rawChars) {
+    const next = {};
+    const put = function(nameHint, obj, idx) {
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+      let name = String(nameHint === undefined || nameHint === null ? '' : nameHint).trim();
+      /* 键是数字 → 用条目里的名字；两者都没有才兜底成「角色N」，不丢人 */
+      if (!name || /^\d+$/.test(name)) name = String(skinField(obj, ['名字', '姓名', '名称', 'name']) || '').trim();
+      if (!name) name = '角色' + (idx + 1);
+      if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
+      const c = Object.assign({}, obj);
+      const e = skinField(obj, SKIN_FIELD_ALIAS.好感度);
+      if (c.好感度 === undefined) c.好感度 = (e === undefined ? 0 : (Number(e) || 0));
+      const p = skinField(obj, SKIN_FIELD_ALIAS.肉体值);
+      if (c.肉体值 === undefined) c.肉体值 = (p === undefined ? 0 : (Number(p) || 0));
+      if (c.阶段值 === undefined) {
+        const r = skinField(obj, SKIN_FIELD_ALIAS.阶段值);
+        if (r !== undefined) c.阶段值 = Number(r) || 0;
+        else if (obj.关系值 !== undefined) c.阶段值 = Math.max(-5, Math.min(5, Math.round((Number(obj.关系值) || 0) / 20)));
+        else c.阶段值 = 0;
+      }
+      const i = skinField(obj, SKIN_FIELD_ALIAS.嫉妒值);
+      if (c.嫉妒值 === undefined) c.嫉妒值 = (i === undefined ? 0 : (Number(i) || 0));
+      const emo = skinField(obj, SKIN_FIELD_ALIAS.情绪);
+      if (!c.情绪) c.情绪 = (emo === undefined ? '😐' : emo);
+      const voice = skinField(obj, SKIN_FIELD_ALIAS.心声);
+      if (!c.心声) c.心声 = (voice === undefined ? '……' : voice);
+      const outfit = skinField(obj, SKIN_FIELD_ALIAS.服饰);
+      if (!c.服饰) c.服饰 = (outfit === undefined ? '未记录' : outfit);
+      const imp = skinField(obj, SKIN_FIELD_ALIAS.重要度);
+      if (!c.重要度) c.重要度 = (imp === undefined ? '主要' : imp);
+      c.在场 = skinPresentFlag(obj.在场);
+      if (!next[name]) next[name] = c;
+      else next[name] = Object.assign(next[name], c);
+    };
+    if (Array.isArray(rawChars)) {
+      rawChars.forEach(function(o, idx) { put('', o, idx); });
+    } else if (rawChars && typeof rawChars === 'object') {
+      Object.keys(rawChars).forEach(function(k, idx) { put(k, rawChars[k], idx); });
+    }
+    return next;
+  }
+  function normalizeSkinStatData(raw) {
+    const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const out = Object.assign({}, src);
+    out.世界 = (src.世界 && typeof src.世界 === 'object' && !Array.isArray(src.世界)) ? Object.assign({}, src.世界) : {};
+    out.角色 = normalizeSkinCharTable(src.角色);
+    return out;
+  }
+
   function getSkinStatData() {
     try {
       const data = readMvuLatest();
-      return (data && data.stat_data) || null;
+      if (!data || !data.stat_data) return null;
+      return normalizeSkinStatData(data.stat_data);
     } catch (e) { return null; }
   }
 
@@ -4800,7 +4886,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       html += '<div class="mpp-briefs"><div class="mpp-briefs-head">本市简讯</div>' +
         '<div class="mpp-briefs-grid">' +
         others.map(function(item) {
-          return '<div class="mpp-brief"><span>' + skinEsc(item.name) + '　' + skinEsc(item.stage) +
+          return '<div class="mpp-brief"><span>' + skinEsc(item.name) + (item.present === false ? '（未在场）' : '') +
+            '　' + skinEsc(item.stage) +
             '</span><span>好感 ' + item.affection + '</span></div>';
         }).join('') +
         '</div></div>';
@@ -4851,15 +4938,15 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const leadName = prophetPickLead(names);
     const lead = chars[leadName] || {};
+    /* 多人卡：所有人都在「本市简讯」里出现，不在场的也要给数值 ——
+       以前直接丢掉不在场角色，5 个人的卡只看得到 2 个。 */
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      if (c.在场 === false) return false;
-      return true;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: prophetStageOf(c.阶段值).name,
         affection: prophetNum(c.好感度)
       };
@@ -5135,7 +5222,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       ? '<div class="db-briefs"><p class="db-briefs-title">另讯</p>' +
         others.map(function(o) {
           return '<div class="db-brief"><span class="db-brief-name">' + skinEsc(o.name) +
-            ' · ' + skinEsc(o.stage) + '</span>' +
+            (o.present === false ? '（未在场）' : '') + ' · ' + skinEsc(o.stage) + '</span>' +
             '<span class="db-brief-num">好感 ' + o.affection + '</span></div>';
         }).join('') + '</div>'
       : '';
@@ -5218,14 +5305,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const leadName = dibaoPickLead(names, chars);
     const lead = chars[leadName] || {};
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      if (c.在场 === false) return false;
-      return true;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: dibaoStageOf(c.阶段值).name,
         affection: dibaoNum(c.好感度)
       };
@@ -5385,13 +5470,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const affectionPct = Math.max(0, Math.min(100, Number(lead.好感度) || 0));
 
     const others = names.filter(function(n) {
-      if (n === leadName) return false;
-      const c = chars[n] || {};
-      return c.在场 !== false;
-    }).slice(0, 4).map(function(n) {
+      return n !== leadName;
+    }).slice(0, 8).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
+        present: c.在场 !== false,
         stage: clStageOf(c.阶段值).name,
         affection: clNum(c.好感度)
       };
@@ -5414,7 +5498,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const othersHtml = others.length
       ? '<div class="cl-others">' + others.map(function(o) {
-          return '<div class="cl-other"><span><b>' + skinEsc(o.name) + '</b>　' + skinEsc(o.stage) + '</span>' +
+          return '<div class="cl-other"><span><b>' + skinEsc(o.name) + '</b>' +
+            (o.present === false ? '（未在场）' : '') + '　' + skinEsc(o.stage) + '</span>' +
             '<i>' + skinEsc(o.affection) + '</i></div>';
         }).join('') + '</div>'
       : '';
@@ -5580,7 +5665,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
                 '<span class="char-handwritten-signature">' + skinEsc(signName) + '</span>' +
                 '<span class="hanko-seal">' + skinEsc(sealChar) + '</span>' +
               '</div>' +
-              '<span class="flip-guide-under-sig">EX LIBRIS · TOUCH TO TURN</span>' +
+              '<span class="flip-guide-under-sig">EX LIBRIS · TOUCH TO TURN' +
+                (charData.在场 === false ? ' · 未在场' : '') + '</span>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -5629,7 +5715,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
 
     const keys = Object.keys(chars).filter(function(k) {
-      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && chars[k].在场 !== false;
+      /* 多人卡里不在场的角色也要有卡 —— 玩家需要看到全员数值，而不是只剩在场那两三个 */
+      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && (typeof chars[k] === 'object');
     });
 
     if (!keys.length) {
