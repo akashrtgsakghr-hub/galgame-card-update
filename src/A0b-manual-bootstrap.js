@@ -168,7 +168,7 @@
         }
         const list = picked.map(function (p) {
           const ai = aiMap[p.name];
-          const E = ai ? ai.E : p.E; const B = ai ? ai.B : p.B;
+          const E = clampAffection(ai ? ai.E : p.E); const B = ai ? ai.B : p.B;
           const st = getRStageFromE(E);
           return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: '😐', 心声: ai && ai.why ? ai.why.slice(0, 30) : '……' };
         });

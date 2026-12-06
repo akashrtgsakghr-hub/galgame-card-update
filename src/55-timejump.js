@@ -24,16 +24,21 @@
       // 先固化本次结算游标，成功/失败都只判定一次，避免同一段时间被重复掷骰。
       world._上次好感度跳跃结算日 = gameDay;
       const mode = getCurrentMode();
+      /* 挑战档是另一套量纲（一条回复 0.01~0.05），跨天跳越不能按主线那 1.5 给 ——
+         跳一次给的比一个月回复还多，挑战模式就没意义了。 */
+      const isChallenge = mode === 'challenge';
       const diceThreshold = mode === 'easy' ? 8 : mode === 'normal' ? 13 : 18;
       const dice = Math.floor(Math.random() * 20) + 1;
       const coeff = dayDelta < 180 ? 1.0 : 1.5;
-      const base = 1.5 * coeff;
+      const base = (isChallenge ? 0.03 : 1.5) * coeff;
       let delta = 0; let resultText = '';
       if (dice === 20) { delta = base * 1.5; resultText = '大成功'; }
       else if (dice === 1) { delta = 0; resultText = '大失败（不加不减）'; }
       else if (dice >= diceThreshold) { delta = base; resultText = '成功'; }
       else { delta = 0; resultText = '失败（不加不减）'; }
-      delta = Math.min(delta, 5.0); delta = roundHalf(delta);
+      /* 以前这里用 roundHalf：新版 E 是两位小数，10.35 + 1.5 会被抹成 12.0，
+         玩家看到「跳了七天只涨了一点点」而实际账上还少了 0.15。 */
+      delta = roundCent(Math.min(delta, isChallenge ? 0.05 : 5.0));
       timeJumpCooldown = 5;
       const appliedChanges = [];
       /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
@@ -42,9 +47,13 @@
         for (const name in statData.角色) {
           const ch = statData.角色[name];
           if (!ch || isCharSkeleton(ch) || ch.在场 === false) continue;
-          ch.好感度 = roundHalf((Number(ch.好感度) || 0) + delta);
+          const beforeE = Number(ch.好感度) || 0;
+          const afterE = clampAffection(beforeE + delta);
+          const realDelta = roundCent(afterE - beforeE);
+          if (realDelta === 0) continue;
+          ch.好感度 = afterE;
           syncStageWithAffection(ch);
-          appliedChanges.push(name + ' +' + delta.toFixed(1));
+          appliedChanges.push(name + ' ' + (realDelta > 0 ? '+' : '') + realDelta);
         }
       }
       const saved = await writeMvuLatest(statData);
@@ -62,7 +71,7 @@
     lines.push('');
     lines.push('【掷骰判定】1d20 = ' + info.dice + '（阈值 ≥' + info.threshold + '）');
     lines.push('【结果】' + info.resultText);
-    lines.push('【E值变化】基础奖励 +' + info.delta + '；各角色实际入账按各自本周剩余额度结算。');
+    lines.push('【E值变化】本次跳跃判定基础奖励 ' + (info.delta > 0 ? '+' : '') + info.delta + '（已由脚本直接结算给当前在场角色）。');
     if (info.changes && info.changes.length) lines.push('【实际入账】' + info.changes.join('；'));
     lines.push('【系统时间结算】本次实际经过 ' + info.systemDays + ' 天；已用于倒计时、冷战期限与周期刷新。');
     lines.push('→ 叙事要求：在接下来的剧情中自然体现这段时间流逝后的关系氛围。');

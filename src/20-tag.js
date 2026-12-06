@@ -74,13 +74,13 @@
      模型照抄的概率明显高于一整块后台变量。
      两种写法都收：谁后到用谁；标签会被从正文里删掉，玩家看不到。
 
-     内容段只排除右方括号类（] 〕 】 ］）和换行，**不再排除圆括号**：
+     内容段只排除右方括号类（] 〕 】 ］）和换行，**不排除圆括号**：
      内心话里带括号太常见了（「他居然记得（那次礼堂）的事」），
-     以前把 ）和 ) 也列进排除集，正则会在括号处提前收尾 ——
-     心声被截成半句，剩下的「的事。]」还留在正文里给玩家看。
-     结尾的闭合符改成必需：漏写 ] 时宁可把整行原样留着（看得出是模型没写完），
-     也不要让它一路吃到下一段正文。 */
-  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(\uff08]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d)\uff09\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d)\uff09]/gi;
+     把 ）和 ) 也列进排除集的话，标签会被截成半句。
+     两端的定界符也只认方括号类：以前把 ） 也算成合法闭合符，
+     于是模型漏写 ] 而内容里又刚好有个 ） 时，正则就把半个标签当完整标签吃掉，
+     剩下的「后面还有正文」接在括号后面 —— 玩家看到半句标签。现在漏写 ] 就整行留着。 */
+  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
 
   function extractVoiceTags(mes) {
     const out = [];
@@ -473,7 +473,7 @@
     const useFloor = (opts.floor === undefined ? firstMeetFloorOn() : opts.floor !== false);
     const inv = rollFirstMeetInvestment(mode, adv, dis, { floor: useFloor });
     const before = Number(ch.好感度) || 0;
-    const newE = roundHalf(before + inv.delta);
+    const newE = clampAffection(before + inv.delta);
     ch.好感度 = newE;
     // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却已经写着熟人」的自相矛盾
     ch.阶段值 = getRStageFromE(newE).r;
@@ -497,7 +497,7 @@
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';
     return {
-      dice: inv.dice, total: inv.total, threshold: inv.threshold, tier: inv.tier,
+      dice: inv.dice, adv: inv.adv, dis: inv.dis, total: inv.total, threshold: inv.threshold, tier: inv.tier,
       delta: inv.delta, newE: newE, newR: ch.阶段值,
       source: quota._初见.来源, char: charName, resultText: resultText
     };

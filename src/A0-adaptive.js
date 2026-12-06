@@ -444,7 +444,7 @@ async function applyAdaptiveOpening(charName, values) {
       return;
     }
     const ch = data.stat_data.角色[charName];
-    ch.好感度 = values.e;
+    ch.好感度 = clampAffection(values.e);
     ch.肉体值 = values.p;
     ch.阶段值 = values.r;
     ch.嫉妒值 = values.i;
@@ -491,7 +491,7 @@ async function applyAdaptiveOpening(charName, values) {
     if (!statData.角色[name]) {
       statData.角色[name] = {
         语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-        好感度: values.e || 0, 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
+        好感度: clampAffection(values.e), 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
         情绪: values.emoji || '😐', 心声: values.voice || '……',
         在场: true, 重要度: values.importance || '主要',
         _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
@@ -513,7 +513,7 @@ async function applyAdaptiveOpening(charName, values) {
       };
     } else {
       const ch = statData.角色[name];
-      ch.好感度 = values.e || 0;
+      ch.好感度 = clampAffection(values.e);
       ch.肉体值 = values.p || 0;
       ch.阶段值 = values.r || 0;
       ch.嫉妒值 = values.i || 0;
@@ -664,7 +664,7 @@ async function applyAdaptiveOpening(charName, values) {
       const existed = statData.角色[name] && !isCharSkeleton(statData.角色[name]);
       if (existed) {
         const ch = statData.角色[name];
-        ch.好感度 = item.好感度; ch.肉体值 = item.肉体值; ch.阶段值 = item.阶段值;
+        ch.好感度 = clampAffection(item.好感度); ch.肉体值 = item.肉体值; ch.阶段值 = item.阶段值;
         ch.嫉妒值 = item.嫉妒值; ch.情绪 = item.情绪; ch.心声 = item.心声;
         ch.重要度 = ['主要', '次要', 'NPC'].indexOf(String(item.重要度)) >= 0 ? item.重要度 : (ch.重要度 || '主要');
         if (!ch._quota) ch._quota = {};
@@ -687,7 +687,7 @@ async function applyAdaptiveOpening(charName, values) {
       } else {
         statData.角色[name] = {
           语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-          好感度: item.好感度, 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
+          好感度: clampAffection(item.好感度), 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
           情绪: item.情绪, 心声: item.心声, 在场: true, 重要度: item.重要度 || '主要',
           _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
           _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },

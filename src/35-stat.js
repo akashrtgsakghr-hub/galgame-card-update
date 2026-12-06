@@ -5,22 +5,26 @@
     const found = getLatestAiMessage(); if (!found || !found.msg) return null;
     const mes = String(found.msg.mes || ''); const tag = extractDebuffTag(mes); if (!tag) return null;
     const curE = Number(ch.好感度) || 0;
+    /* challenge 以前缺这一行，会静默落到 normal（扣当前值的一半）。
+       挑战档一条回复才 0.01~0.05，一次冷战掉一半等于把几个月进度抹平；
+       这里显式写出来，语义与 normal 一致（比例 0.5、5 天），要调也只改这一处。 */
     const debuffMap = {
       easy: { ratio: 0.25, days: 3, extra: 1.0 },
       normal: { ratio: 0.5, days: 5, extra: 1.0 },
       hard: { ratio: 0.5, days: 7, extra: 2.0 },
-      hell: { ratio: 0.5, days: 10, extra: 2.0 }
+      hell: { ratio: 0.5, days: 10, extra: 2.0 },
+      challenge: { ratio: 0.5, days: 5, extra: 1.0 }
     };
     const cfg = debuffMap[mode] || debuffMap.normal;
     let delta = curE * cfg.ratio * cfg.extra; if (curE < 0) delta = Math.max(delta, 0);
-    const newE = roundHalf(curE - Math.abs(delta)); ch.好感度 = newE;
+    const newE = clampAffection(curE - Math.abs(delta)); ch.好感度 = newE;
     const nowTime = (readMvuLatest()?.stat_data?.世界?.时间) || '';
     quota._debuff.冷战期 = true;
     quota._debuff.冷却结束时间 = addDaysToGameTime(nowTime, cfg.days);
     quota._debuff.剩余掷骰次数 = 3;
     quota._debuff.冷战期严重度 = 'heavy';
     try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {}
-    return { days: cfg.days, newE: newE, oldE: curE, delta: roundHalf(newE - curE) };
+    return { days: cfg.days, newE: newE, oldE: curE, delta: roundCent(newE - curE) };
   }
 
   const GATE_NODES = [18, 38, 58, 78, 98];
@@ -30,6 +34,27 @@
 
   function getGateThreshold(E) { return 8 + Math.floor(Number(E) / 10); }
   function getNextGateNode(R) { const r = Number(R) || 0; if (r < 0) return GATE_NODES[0]; if (r >= GATE_NODES.length) return null; return GATE_NODES[r]; }
+
+  /* 已经走完几道破门。
+     以前直接用阶段值 R 当索引 —— v5.21.2 把 R 改成「每轮由 E 直接推」之后这条路就死了：
+     阶段边界是 17/34/51/68/85，破门节点是 18/38/58/78/98，每个节点都**恰好**落在
+     下一档里。E 到 18 时 R 已经是 1，查表拿到的是 38；E 到 38 时 R 是 2，查到 58。
+     结果五个门只有一个（18）能在「上一轮 R 还是 0」的巧合下触发，后面四道永远进不去。
+     现在进度独立记在 _已破门档，只看这个计数器，不再问 R。 */
+  function getPassedGateCount(ch) {
+    const q = ch._quota || (ch._quota = {});
+    if (typeof q._已破门档 === 'number' && isFinite(q._已破门档)) {
+      return Math.max(0, Math.min(GATE_NODES.length, Math.floor(q._已破门档)));
+    }
+    /* 老存档平滑迁移：没有这个计数器时，按「现在已经走到第几档」倒推。
+       用 R 而不是 E 倒推，是因为 R 正是「已经跨过几道档」的等价物；
+       正在破门中的那一档还没解锁，要减掉。 */
+    const R = Number(ch.阶段值) || 0;
+    let passed = Math.max(0, Math.min(GATE_NODES.length, Math.floor(R)));
+    if (q.R阶段门 === true && passed > 0) passed -= 1;
+    q._已破门档 = passed;
+    return passed;
+  }
 
   function applyAbyssToGatePenalty(ch, penalty, mode) {
     const E = Number(ch.好感度) || 0; const P = Number(ch.肉体值) || 0; const I = Number(ch.嫉妒值) || 0;
@@ -48,36 +73,45 @@
     const dice = Math.floor(Math.random() * 20) + 1;
     const total = dice + mod + Math.floor(E / 10) + 3; const passed = total >= 20;
     if (passed) { quota.表白期已通过 = true; }
-    else { const penalty = roundHalf(0.5 * 2.0); ch.好感度 = roundHalf(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
+    else { const penalty = roundCent(0.5 * 2.0); ch.好感度 = clampAffection(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
     return { passed: passed, dice: dice, mod: mod, total: total };
   }
 
   function processGateForChar(charName, ch, currentTime, mode) {
     const q = ch._quota || (ch._quota = {}); if (!q._debuff) q._debuff = {};
     const E = Number(ch.好感度) || 0; const R = Number(ch.阶段值) || 0;
+    const passed = getPassedGateCount(ch);
     if (q.R阶段门 !== true) {
-      const nextNode = getNextGateNode(R);
+      const nextNode = passed < GATE_NODES.length ? GATE_NODES[passed] : null;
       if (nextNode !== null && E >= nextNode) {
-        q.R阶段门 = true; q.下次暗掷 = currentTime; q.玩家本周已掷 = false;
+        q.R阶段门 = true; q._当前破门档 = passed; q.下次暗掷 = currentTime; q.玩家本周已掷 = false;
         return { type: 'gate_enter', char: charName, node: nextNode, E: E, R: R, threshold: getGateThreshold(E) };
       }
       return null;
     }
     const threshold = getGateThreshold(E); const rolls = [];
+    /* 解锁只推一格：把「刚通过的那一道」记进计数器，而不是拿 R 反推。
+       idx 兜底用 passed —— 老存档进来时可能没有 _当前破门档。 */
+    const unlockGate = function() {
+      q.R阶段门 = false;
+      const idx = (typeof q._当前破门档 === 'number' && isFinite(q._当前破门档)) ? q._当前破门档 : passed;
+      q._已破门档 = Math.min(GATE_NODES.length, Math.max(passed, idx + 1));
+      delete q._当前破门档;
+    };
     if (q.下次暗掷 && timeReached(currentTime, q.下次暗掷)) {
       const dice = Math.floor(Math.random() * 20) + 1; q.下次暗掷 = addDaysToGameTime(currentTime, GATE_CHAR_ROLL_DAYS);
       const roll = { side: '角色侧', dice: dice, threshold: threshold, result: '' };
-      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
-      else roll.result = '失败，R不变，继续冻结';
+      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = clampAffection(E - penalty); roll.result = '大失败，E-' + penalty; }
+      else if (dice >= threshold) { unlockGate(); roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
+      else roll.result = '失败，本档权限暂未解锁';
       rolls.push(roll);
     }
     const lr = ch._lastRoll || {}; const inCd = q.玩家冷却至 && !timeReached(currentTime, q.玩家冷却至);
     if (lr.事件类型 === '重大' && q.玩家本周已掷 !== true && !inCd) {
       const dice = Math.floor(Math.random() * 20) + 1; q.玩家本周已掷 = true;
       const roll = { side: '玩家侧', dice: dice, threshold: threshold, result: '' };
-      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
+      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = clampAffection(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
+      else if (dice >= threshold) { unlockGate(); roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
       else { q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '失败，3天内不能再掷'; }
       rolls.push(roll);
     }
@@ -93,7 +127,10 @@
     for (const g of gateLogs) {
       if (g.type === 'event_update' && g.event && g.event.type === 'first_meet') {
         const r = g.event.result;
-        lines.push('【' + g.char + '】初见判定完成：1d20=' + r.dice + ' + 优势 ' + r.total + '，阈值 ' + r.threshold + '。');
+        /* 以前这里打的是「1d20=N + 优势 <total>」—— total 是掷骰合计（骰点+优势-劣势），
+           不是优势值。优势 2、骰点 11 会被播成「+13」，跟同一个事件里的 resultText 对不上。 */
+        lines.push('【' + g.char + '】初见判定完成：1d20=' + r.dice + '（优势 ' + (Number(r.adv) || 0)
+          + ' / 劣势 ' + (Number(r.dis) || 0) + '，合计 ' + r.total + '，阈值 ' + r.threshold + '）。');
         lines.push('  → ' + r.resultText);
         lines.push('  → 叙事要求：根据新的关系状态演绎角色对玩家的第一印象。');
       } else if (g.type === 'event_update' && g.event && g.event.type === 'debuff') {
@@ -124,7 +161,7 @@
             lines.push('【' + g.char + '】触发大成功彩蛋事件：【' + e.name + '】。请在 ' + e.rounds + ' 回合内完成。');
             lines.push('  → 风格要求：必须严格按照【日常轻喜剧】风格推进。事件必须极度无厘头、充满巧合和黑色幽默。');
             lines.push('  → 绝对红线：1. 严禁崩坏角色人设；2. 不能太跳脱和超现实；3. 彩蛋只决定接下来事件的氛围，不改变原有世界观。');
-            lines.push('  → 数值计算：本次彩蛋事件在数值计算上【完全等同于重大事件】（基础值区间 1.5~8.0），请在 _lastRoll 中按重大事件填写。');
+            lines.push('  → 数值计算：本次彩蛋事件在判定上【完全等同于重大事件】—— 请在判定标签的「互动类型」位写「重大」，程度按正文实际表现填（轻微/普通/显著/极大）；数值由脚本算，不要自己报数。');
           } else {
             lines.push('【' + g.char + '】新事件开启：【' + e.name + '】(' + (e.isMajor ? '重大' : '日常') + ')。请在 ' + e.rounds + ' 回合内完成。');
             if (e.forbidMajor) {
@@ -189,8 +226,6 @@
         const ch = chars[name]; if (!ch) return;
         const q = ch._quota || {}; const es = q._eventState || {};
         const eventType = es.事件类型 || '日常';
-        const range = eventType === '日常' ? '0.5~2.0' : (eventType === '关键' ? '3.0~5.0' : (eventType === '重大' || eventType === '彩蛋' ? '6.0~10.0' : '0.5~2.0'));
-        const levelTag = eventType === '日常' ? 'L' : (eventType === '关键' ? 'M' : 'H');
         const _q = ch._quota || {};
         if (ch.在场 === true && _q._firstMeetDone !== true) {
           lines.push('【' + name + '】首次登场！');
@@ -617,6 +652,12 @@
        状态卡上看着像脚本坏了。
        夹完要把 delta 重算一遍，否则「嫉妒 99 再 +5」会记成 +5、newValue=100，
        结算提示和正文徽章都在报一个没发生过的涨幅。 */
+    if (dim === 'E') {
+      /* E 有总上限 100 / 下限 -100；夹完要把 delta 重算一遍，
+         否则「99.6 再 +0.5」会记成 +0.5、newValue=100，结算提示在报一个没发生过的涨幅。 */
+      const bounded = clampAffection(newValue);
+      if (bounded !== newValue) { newValue = bounded; delta = roundCent(newValue - oldValue); }
+    }
     if (dim === 'P' || dim === 'I') {
       const floor = Math.max(0, newValue);
       const bounded = (dim === 'I') ? Math.min(100, floor) : floor;
@@ -678,14 +719,18 @@
      它记录的是「这段关系有没有走完一次正式跨档」，不再否定已经发生的好感。 */
   function syncStageWithAffection(ch) {
     if (!ch || typeof ch !== 'object') return false;
-    const E = Number(ch.好感度) || 0;
+    /* 老存档里可能躺着 137 这种越界值（上一版不封顶留下的），在这里顺手收回 100，
+       阶段本来就是灵魂伴侣，不会因为这一步掉档。 */
+    const raw = Number(ch.好感度) || 0;
+    const E = clampAffection(raw);
+    if (E !== raw) ch.好感度 = E;
     const curR = Number(ch.阶段值) || 0;
     const targetR = getRStageFromE(E).r;
     const q = ch._quota || (ch._quota = {});
     if (targetR === curR) return false;
     ch.阶段值 = targetR;
-    /* 掉回负档/回到陌生人以下时，破门标记一并作废，下一档要从头走 */
-    if (targetR < 0) q.R阶段门 = false;
+    /* 掉回负档/回到陌生人以下时，破门标记与破门进度一并作废，下一档要从头走 */
+    if (targetR < 0) { q.R阶段门 = false; q._已破门档 = 0; delete q._当前破门档; }
     return true;
   }
 

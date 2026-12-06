@@ -5,10 +5,11 @@
    旧版按事件预算摊分，等于用「预测的未来互动量」定价 —— 与 6.2 冲突，已废弃。
 
    一轮的结算：
-     base = 影响程度(0.6 / 1.5 / 3.0 / 6.0)
+     base = 影响程度(0.1 / 0.2 / 0.35 / 0.5)
           × 互动类型(日常 1.0 / 重要 1.5 / 重大 2.0)
           × 难度(1.2 / 1.0 / 0.8 / 0.6)
           × 心情(好 1.1 / 平 1.0 / 差 0.9)      ← 只 ±10%，不单独定价
+     单轮封顶 1.5；数值本身封顶 100（灵魂伴侣线）/ 下限 -100（死敌）。
 
    冷却（两个计数器分开）：
      正向 3 连 → 3 回合不给涨；负向 3 连 → 1 回合不给扣（仅 safetyLock 开）
@@ -59,12 +60,15 @@ function judgeValue(tag, mode) {
     return roundCent(sign * (lo + Math.random() * Math.max(0, hi - lo)));
   }
 
-  const base = (cfg.base && cfg.base[tag.degree]) || 1.5;
+  const base = (cfg.base && cfg.base[tag.degree] !== undefined) ? cfg.base[tag.degree] : 0.2;
   const typeMul = (cfg.typeMul && cfg.typeMul[tag.type] !== undefined) ? cfg.typeMul[tag.type] : 1;
   const moodMul = (cfg.moodMul && cfg.moodMul[tag.mood] !== undefined) ? cfg.moodMul[tag.mood] : 1;
   const diffMul = (cfg.diffMul && cfg.diffMul[mode] !== undefined) ? cfg.diffMul[mode] : 1;
   let v = base * typeMul * moodMul * diffMul;
-  const cap = Number(cfg.capPerReply) || 12;
+  /* 兜底值必须跟现役量纲一致：以前写的是 1.5 / 12，属于 v5.21.1 的老口径。
+     配置一旦缺字段（老存档覆盖、外部改了参数表），一条「普通」会突然按 1.5 结算，
+     是 0.2 的 7.5 倍 —— 玩家看到的就是「同一句话昨天加 0.2、今天加 1.5」。 */
+  const cap = Number(cfg.capPerReply) || 1.5;
   if (Math.abs(v) > cap) v = cap;
   return roundCent(sign * v);
 }
@@ -113,8 +117,8 @@ function judgeRollback(ch) {
   const j = judgeState(ch);
   const s = j.快照;
   if (!s) return false;
-  /* 好感度不设上下限（v5.21.2）：回滚只把数值退回去，不截断。 */
-  ch.好感度 = roundCent(Number(s.E) || 0);
+  /* 回滚只把数值退回去。快照本身是夹过的，这里再夹一次兜住老存档的越界快照。 */
+  ch.好感度 = clampAffection(Number(s.E) || 0);
   j.正连加 = Number(s.正连加) || 0;
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
@@ -183,7 +187,12 @@ function applyJudge(ch, tag, evTag, mode, opts) {
 
   const dir = tag ? tag.dir : '无';
   if (dir === '正') {
-    if (Number(j.正冷却) > 0) {
+    if (before >= AFFECTION_MAX) {
+      /* 已经满 100：这一分加不进去，也不要白白消耗连加计数去触发冷却 ——
+         否则玩家在终点线会被「冷却中」反复拦住，却永远涨不了。 */
+      delta = 0;
+      blocked = '已封顶';
+    } else if (Number(j.正冷却) > 0) {
       j.正冷却 = Math.max(0, Number(j.正冷却) - 1);
       blocked = '正冷却';
       cooldown = { kind: '正', left: j.正冷却 };
@@ -198,7 +207,10 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     }
   } else if (dir === '负') {
     const guard = (typeof getSafetyLock === 'function') ? getSafetyLock() : true;
-    if (guard && Number(j.负冷却) > 0) {
+    if (before <= AFFECTION_MIN) {
+      delta = 0;
+      blocked = '已封底';
+    } else if (guard && Number(j.负冷却) > 0) {
       j.负冷却 = Math.max(0, Number(j.负冷却) - 1);
       blocked = '负冷却';
       cooldown = { kind: '负', left: j.负冷却 };
@@ -221,8 +233,8 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     if (typeof getSafetyLock !== 'function' || getSafetyLock()) j.负连扣 = 0;
   }
 
-  /* 不截断：好感度没有天花板，85 分以上一律是灵魂伴侣，数字还能继续走。 */
-  let after = roundCent(before + delta);
+  /* 统一过 clampAffection：总上限 100（灵魂伴侣），下限 -100（死敌）。 */
+  let after = clampAffection(before + delta);
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 

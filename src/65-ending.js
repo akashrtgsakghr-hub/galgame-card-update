@@ -242,7 +242,7 @@
       '<div style="margin:0 16px 12px;padding:11px 14px;background:linear-gradient(90deg,rgba(14,32,52,0.94),rgba(34,13,40,0.94));border:1px dashed #7dd3fc;border-left:3px solid #7dd3fc;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:inset 0 0 14px rgba(125,211,252,0.14);">' +
         '<div style="flex:1;min-width:200px;font-size:11.5px;line-height:1.65;color:#e0f2fe;">' +
           '<div style="font-weight:600;color:#7dd3fc;letter-spacing:0.8px;">📖 AFTER STORY · 是否查看《' + escapeFeatureHtml(record.charName) + '》视角后日谈番外？</div>' +
-          '<div style="font-size:10.5px;color:#cbd5e1;">点下方按钮将自动填充提示词至聊天输入框并发送，让 AI 在当前对话内以《' + escapeFeatureHtml(record.charName) + '》视角继续创作一篇 <b>5000～8000字</b> 的结局后完整番外</div>' +
+          '<div style="font-size:10.5px;color:#cbd5e1;">点下方按钮将在后台静默创作一篇 <b>5000～8000字</b> 的《' + escapeFeatureHtml(record.charName) + '》视角完整番外（不占用聊天楼层，生成后自动收入档案柜，可在月相系统里随时查看、导出保存）</div>' +
         '</div>' +
         '<button type="button" data-mp-ending-action="epilogue" data-mp-ending-id="' + escapeFeatureHtml(record.id) + '" style="padding:8px 14px;border:1px solid #7dd3fc;background:linear-gradient(180deg,#163c5e,#0c2136);color:#f0f9ff;font:600 11.5px monospace;cursor:pointer;box-shadow:2px 2px 0 #060d17;white-space:nowrap;">✨ 后台写后日谈（不占聊天）</button>' +
       '</div>'
@@ -473,6 +473,17 @@
     try {
       const nodes = mainDoc.querySelectorAll('.mes .mes_text');
       if (!nodes || !nodes.length) return;
+      /* 正文里所有「给脚本算账用」的标签：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
+         以前这里只认 Sylveina —— v5.21.0 之后主线改成 [判定|…]，气泡里就一直留着
+         一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
+         标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
+         排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      /* 老版本那种用圆括号包起来的 Sylveina 标签 */
+      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
+      const state = loadLocalState();
+      const chars = (state && state.stat_data && state.stat_data.角色) || {};
       for (let i = Math.max(0, nodes.length - 6); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.innerHTML) continue;
@@ -483,13 +494,17 @@
             if (legacy[k].parentNode) legacy[k].parentNode.removeChild(legacy[k]);
           }
         } catch (e) {}
-        if (!/Sylveina/i.test(el.textContent || '')) continue;
+        const textSample = el.textContent || '';
+        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|心声)\s*[|｜]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
-        const domTagRe = /[\[\u3014\u3010\uff3b(（]\s*Sylveina\s*[|｜]([^\]\u3015\u3011\uff3d)）<\r\n]+)[\]\u3015\u3011\uff3d)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
-        /* 标签只给脚本算账用，玩家不需要看第二遍：
-           最终好感度在状态栏里已经有了，正文再挂一个徽章是重复。
-           所以这里直接删干净，连它后面那个 s 占位符一起。 */
-        const stripped = rawHtml.replace(domTagRe, '');
+        let stripped = rawHtml.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
+        /* 心声只清「已经入档」的角色 —— 跟 ingestBackendVariables 一条口径：
+           名字对不上任何档案时原样留着，那可能是还没入档的新人，宁可让玩家
+           看到一行怪东西，也别吞掉可能是伏笔的内容。 */
+        stripped = stripped.replace(domVoiceRe, function(full, name) {
+          const key = _findCharKey(chars, String(name || '').trim());
+          return (key && chars[key] && !isCharSkeleton(chars[key])) ? '' : full;
+        });
         if (stripped === rawHtml) continue;
         el.innerHTML = stripped
           .replace(/<p>\s*<\/p>/gi, '')

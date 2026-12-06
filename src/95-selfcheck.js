@@ -30,18 +30,24 @@
       + '实际会因负面互动、事件奖励与游玩频率而变，不保证完成时间。</div>';
   }
 
-  /* 难度四档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数，
-     文案统一成「名字 · 状态 + 每周最多加多少」，不再混用「满月/新月」这种只有老玩家懂的叫法。 */
+  /* 难度五档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数。
+     副标题以前写「每周最多 +X」—— v5.21.2 把周额度整体取消后那句话就是虚标了，
+     现在改成「一条多少」：主线四档按「程度 × 类型 × 难度」结算，单条落在 0.1~0.5 × 系数；
+     挑战档是独立区间。数字直接取自参数表，不另抄一份。 */
   function renderDifficultyPicker(selectedLevel, isArcadeMode) {
+    const jcfg = (MOON_FORMULA_PARAMS && MOON_FORMULA_PARAMS.judge) || {};
+    const diffMul = jcfg.diffMul || {};
     return '<div class="mp-mode-grid" role="group" aria-label="' + (isArcadeMode ? '街机难度' : '游戏难度') + '">' +
       ['easy', 'normal', 'hard', 'hell', 'challenge'].map(function(m) {
         const item = LUNAR_META[m];
         const isAct = m === selectedLevel;
+        const sub = isArcadeMode ? '难度 ' + item.name
+          : (m === 'challenge' ? '一条 +0.01~0.05'
+            : '一条 0.1~0.5 · ×' + (diffMul[m] === undefined ? 1 : diffMul[m]));
         return '<button type="button" class="mp-mode-btn' + (isAct ? ' active' : '') + '" data-mode="' + m + '" aria-pressed="' + isAct + '">' +
           '<div class="mp-mode-moon">' + item.glyph + '</div>' +
           '<div>' + item.name + '</div>' +
-          '<div>' + (isArcadeMode ? '难度 ' + item.name
-            : (m === 'challenge' ? '一条 +0.01~0.05' : '每周最多 +' + String(Math.round(item.quota * 10) / 10))) + '</div></button>';
+          '<div>' + sub + '</div></button>';
       }).join('') + '</div>' +
       '<div class="mp-mode-description">' + (isArcadeMode
         ? '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + '</b>　' + ARCADE_DIFFICULTY_HINTS[selectedLevel] + '。只影响小游戏，不改剧情难度。'
@@ -429,7 +435,7 @@
       pocketFold('adv-build', '建档案 / 搬存档', '第一次玩，或者换了新聊天还想接着玩',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-adapt"><span>一键建档案</span><small>AI 读一遍聊天记录，把人和现在的数值填好</small></button>' +
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
-      pocketFold('adv-roll', '重摇 / 查上限', '觉得这轮加少了，或者想知道上限清没清',
+      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷战、破门还有几次',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
         '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
       '</div>' +
@@ -932,10 +938,10 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
       else warn('目前只有一份，聊几句再看一次更稳');
     } catch (e) { fail('备份读取失败'); }
     lines.push('<div class="mp-log-subhead">── 算分规则 ──</div>');
-    info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
-    info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
-    info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('好感度没有周额度也没有总上限：按每条回复结算，涨多少看这一轮发生了什么。阶段（0–100 六档）才有档次，数值本身可以一直往上走。');
+    info('暗号格式：[判定|角色名|类型|心情|方向|程度|依据]（旧 Sylveina / 转指标签已废弃）');
+    info('基础值：轻微 0.1 · 普通 0.2 · 显著 0.35 · 极大 0.5');
+    info('单轮上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
+    info('好感度总上限 100（灵魂伴侣线）、下限 -100（死敌），不分周、没有周额度；按每条回复的判定结算，满了就停住。');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -1035,14 +1041,14 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
       else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta));
     } catch (e) { lines.push('✖ 负向结算测试异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4B】好感度没有天花板：过了 100 还能继续涨</div>');
+    lines.push('<div class="mp-log-subhead">【测试4B】好感度总上限 100：满了就不再往上加</div>');
     try {
       const mockOver = { 好感度: 100, 肉体值: 0, 阶段值: 5, 嫉妒值: 0, _quota: {} };
       const overRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
       const overResult = computeCharDelta(mockOver, overRoll, 'normal');
-      if (overResult && overResult.newValue > 100) lines.push('✔ 100 分再涨没有被截断 · ' + overResult.oldValue + ' → ' + overResult.newValue);
-      else lines.push('✖ 上限仍然存在：newValue=' + (overResult && overResult.newValue));
-    } catch (e) { lines.push('✖ 突破上限测试异常：' + (e.message || e)); }
+      if (overResult && overResult.newValue === 100 && overResult.delta === 0) lines.push('✔ 100 分封顶生效 · ' + overResult.oldValue + ' → ' + overResult.newValue);
+      else lines.push('✖ 上限没生效：newValue=' + (overResult && overResult.newValue) + ' Δ=' + (overResult && overResult.delta));
+    } catch (e) { lines.push('✖ 封顶测试异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试5】阶段门仿真</div>');
     try {
@@ -1529,7 +1535,7 @@ const stateKey = getChatStateKey();
           const clone = JSON.parse(JSON.stringify(ch));
           const snap = clone._quota && clone._quota._preRollSnapshot;
           if (snap && typeof snap === 'object') {
-            if (snap.好感度 !== undefined) clone.好感度 = snap.好感度;
+            if (snap.好感度 !== undefined) clone.好感度 = clampAffection(snap.好感度);
             if (snap.肉体值 !== undefined) clone.肉体值 = snap.肉体值;
             if (snap.阶段值 !== undefined) clone.阶段值 = snap.阶段值;
             if (snap.嫉妒值 !== undefined) clone.嫉妒值 = snap.嫉妒值;
@@ -1617,7 +1623,7 @@ const stateKey = getChatStateKey();
     { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
       a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
-      a: '有。<b>开始游戏 → 检查每周上限</b> 能看这周还剩多少，也能手动清零。<br>这是为了防止一直聊同一件事把分刷爆。' },
+      a: '<b>没有周额度了</b>（v5.21.2 取消）。聊多少轮就按多少轮结算，不再有「这周额度用完了、怎么聊都不动」。<br>节奏由<b>冷却</b>管：连着 3 次有效增长 → 锁 3 回合，那几轮会弹「+0（冷却中，还剩 N 回合）」。<br>数值本身也没有天花板，100 只是「灵魂伴侣」那条线。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],
       a: '大约每 <b>8~12 回合</b>来一个日常小事件。<br>嫌慢嫌快：<b>玩法与手感 → 小事件来得多勤</b>，慢 / 中 / 快三档都能调。' },
     { cat: 'number', q: '开局给的分太高 / 太低', keys: ['初见', '开局', '底分', '保底'],

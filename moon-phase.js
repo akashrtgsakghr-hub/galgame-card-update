@@ -35,10 +35,21 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.2';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.2 好感度重定口径：一条回复只加 0.1~0.5，且没有天花板】\n" +
+  const MOON_FORMULA_VERSION = '5.21.3';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.3 修五道破门门、同楼层重复结算，好感总上限回到 100】\n" +
+    "- **破门节点恢复**：18/38/58/78/98 五道门以前只有 18 能进。阶段值改成每轮由好感度直接推之后，查表却还拿它当索引，每个节点都落在下一档里，等于后面四道全废。现在进度单独记，解锁只推一格。\n" +
+    "- **同一楼层不再算两遍**：脚本算完会把 [判定|…] 从正文删掉，可时钟指纹只抠了 Sylveina 一种标签 —— 删掉后再触发一次同楼层就被当新楼层，时间再走、回合再 +1、好感再结算一次。现在六类标签统一归一化。\n" +
+    "- **好感总上限 100**：取消的是每周额度，不是总上限。满 100 后正向判定直接 +0，且不会白白消耗「3 加 3 冷」的连加计数；下限 -100。老存档里遗留的 137 会在下次同步时收回。\n" +
+    "- **两位小数不再被抹平**：跨天跳越、踩雷冷战、表白失败、初见建档四处还在用旧的半位取整，10.35 加 1.5 会变成 12.0。现在全部保两位。\n" +
+    "- **聊天气泡里的标签清干净**：[判定] [肉体] [嫉妒] [事件] 以前要等下一轮才消失，现在当轮就剥；心声只清已入档角色，新人不会被吞。\n" +
+    "- **结算留痕分色**：冷却中（蓝）、已满/触底（黄）、AI 漏写标签（黄）不再混成同一句，不用再去改自己的写法。\n" +
+    "- **初见播报改对**：以前写成「1d20=N + 优势 <合计>」，优势 2、骰点 11 会被播成 +13。现在优势 / 劣势 / 合计分开写。\n" +
+    "- **注入不跑两遍**：同一轮里 generation_started 和 prompt_ready 各跑一次完整注入链，现在后者只在前者没触发时兜底。\n" +
+    "- 顺手扫掉旧口径：自检「算分规则」还写着已退役的 Sylveina 标签、注入里的「周上限」、难度选择器的「每周最多 +X」。\n" +
+    "\n" +
+    "📢【v5.21.2 好感度重定口径：一条回复只加 0.1~0.5，取消周额度改用冷却】\n" +
     "- **单条量级砍到十分之一**：以前一条回复能加 6~12 分，十轮就封顶，像在刷表格。现在按判定结果给 0.1 / 0.2 / 0.35 / 0.5，聊一场戏就是一点点往前挪。\n" +
-    "- **数值不再封顶**：100 只是阶段标尺的终点，过了 100 还能继续涨（阶段停在灵魂伴侣）。负数侧同理，掉破 -100 仍在「死敌」。\n" +
+    "- **总体上限保持 100**：取消每周加分额度，改由「3 加 3 冷」控制节奏；好感度总上限仍封顶在 100（灵魂伴侣），负档最低 -100（死敌），18/38/58/78/98 破门机制照常生效。\n" +
     "- **周额度整体废除**：以前每周有 10/7/5/3 的加分上限，聊到额度就静默不动，玩家只能猜是不是脚本坏了。现在只受「3 加 3 冷」约束，冷却由脚本强制。\n" +
     "- **旧标签彻底退役**：[Sylveina|L|+|3.5] 和 [转折|角色|+18|理由] 不再结算。它们让 AI 自己报数字，和你定的「值由脚本算」直接冲突；写进正文也会被剥掉，玩家看不到。\n" +
     "- **重大转折改用判定表达**：记忆恢复、生死关头、关系挑明这类翻页时刻，判「重大 + 极大」就够了，不需要另开标签。\n" +
@@ -264,7 +275,7 @@
   const LUNAR_META = {
     easy: { name: '简单', glyph: '🌕', title: '满月', quota: '10.0', detail: '加分最多、也不容易翻脸。想慢慢谈恋爱的卡选这个。' },
     normal: { name: '普通', glyph: '🌗', title: '下弦月', quota: '7.0', detail: '加分适中，日常和冲突都能跑。不知道选哪个就选这个。' },
-    hard: { name: '困难', glyph: '🌙', title: '峨眉月', quota: '5.0', detail: '每周能加的分更少，更难哄。适合冲突多、节奏快的卡。' },
+    hard: { name: '困难', glyph: '🌙', title: '峨眉月', quota: '5.0', detail: '单次加分系数 ×0.8，扣分更狠，更难哄。适合冲突多、节奏快的卡。' },
     hell: { name: '地狱', glyph: '🌑', title: '新月', quota: '3.0', detail: '加分最少，而且默认锁剧情（回不了头）。适合重度虐恋、黑深残的卡。' },
     /* 挑战：不是「更难的 hell」，是另一套算法 —— 不用事件预算，一条回复给 0.01~0.05。
        eta 是给选项下面那行警告用的，口径写死在 detail 里，玩家选之前就知道要多久。 */
@@ -273,7 +284,6 @@
       eta: '约 1111 小时 / 133 天',
       detail: '有效回复只加 0.01~0.05，到灵魂伴侣线（100）预计要 3300~10000 次有效互动。'
         + '按每次 0.03、每小时 40 条、每天 50 条估算：约 6666 条回复、1111 小时、133 天到灵魂伴侣线（100）。'
-        + '过了 100 还能继续涨 —— 好感度本身没有上限，只是阶段不再变化。'
         + '这是给「一整个月只玩一张卡」的人准备的，图快别选。'
     }
   };
@@ -310,12 +320,17 @@
      全部抹成 0 或 0.5 —— 玩家看到「结算了但一点没动」。
      E 维度单独走这条，其余维度仍用 roundHalf（0.5 的颗粒度够用）。 */
   function roundCent(v) { return Math.round(Number(v) * 100) / 100; }
-  /* 好感度没有上下限（v5.21.2）。面板和注入里原来写死 'X/100'，
-     超过 100 会变成「137/100」这种自相矛盾的东西 —— 统一走这个格式化。 */
-  function formatEShow(v) {
+  /* 好感度总上限 100（灵魂伴侣线），下限 -100（死敌）。
+     阶段边界 17/34/51/68/85 都在这个区间里，所以封顶不会影响阶段推进 ——
+     它只是让「100 就是终点」这件事在账上成立，不会出现 137/100 这种自相矛盾的显示。
+     所有写 好感度 的入口统一走 clampAffection，任意途径都不破界。 */
+  const AFFECTION_MAX = 100;
+  const AFFECTION_MIN = -100;
+  function clampAffection(v) {
     const n = roundCent(Number(v) || 0);
-    return n > 100 ? String(n) : n + '/100';
+    return Math.max(AFFECTION_MIN, Math.min(AFFECTION_MAX, n));
   }
+  function formatEShow(v) { return clampAffection(v) + '/100'; }
   function getDimCoeff(v) {
     const n = Number(v) || 0;
     if (n < 30) return 0.5; if (n <= 60) return 1.5; if (n <= 80) return 1.0; return 0.5;
@@ -1165,13 +1180,13 @@
      模型照抄的概率明显高于一整块后台变量。
      两种写法都收：谁后到用谁；标签会被从正文里删掉，玩家看不到。
 
-     内容段只排除右方括号类（] 〕 】 ］）和换行，**不再排除圆括号**：
+     内容段只排除右方括号类（] 〕 】 ］）和换行，**不排除圆括号**：
      内心话里带括号太常见了（「他居然记得（那次礼堂）的事」），
-     以前把 ）和 ) 也列进排除集，正则会在括号处提前收尾 ——
-     心声被截成半句，剩下的「的事。]」还留在正文里给玩家看。
-     结尾的闭合符改成必需：漏写 ] 时宁可把整行原样留着（看得出是模型没写完），
-     也不要让它一路吃到下一段正文。 */
-  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(\uff08]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d)\uff09\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d)\uff09]/gi;
+     把 ）和 ) 也列进排除集的话，标签会被截成半句。
+     两端的定界符也只认方括号类：以前把 ） 也算成合法闭合符，
+     于是模型漏写 ] 而内容里又刚好有个 ） 时，正则就把半个标签当完整标签吃掉，
+     剩下的「后面还有正文」接在括号后面 —— 玩家看到半句标签。现在漏写 ] 就整行留着。 */
+  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
 
   function extractVoiceTags(mes) {
     const out = [];
@@ -1564,7 +1579,7 @@
     const useFloor = (opts.floor === undefined ? firstMeetFloorOn() : opts.floor !== false);
     const inv = rollFirstMeetInvestment(mode, adv, dis, { floor: useFloor });
     const before = Number(ch.好感度) || 0;
-    const newE = roundHalf(before + inv.delta);
+    const newE = clampAffection(before + inv.delta);
     ch.好感度 = newE;
     // R 一律由 E 推导：以前成功分支硬写 R=1，会出现「E=3.5 却已经写着熟人」的自相矛盾
     ch.阶段值 = getRStageFromE(newE).r;
@@ -1588,7 +1603,7 @@
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';
     return {
-      dice: inv.dice, total: inv.total, threshold: inv.threshold, tier: inv.tier,
+      dice: inv.dice, adv: inv.adv, dis: inv.dis, total: inv.total, threshold: inv.threshold, tier: inv.tier,
       delta: inv.delta, newE: newE, newR: ch.阶段值,
       source: quota._初见.来源, char: charName, resultText: resultText
     };
@@ -1987,22 +2002,26 @@ async function _collectAllWorldbooks(includeDisabled) {
     const found = getLatestAiMessage(); if (!found || !found.msg) return null;
     const mes = String(found.msg.mes || ''); const tag = extractDebuffTag(mes); if (!tag) return null;
     const curE = Number(ch.好感度) || 0;
+    /* challenge 以前缺这一行，会静默落到 normal（扣当前值的一半）。
+       挑战档一条回复才 0.01~0.05，一次冷战掉一半等于把几个月进度抹平；
+       这里显式写出来，语义与 normal 一致（比例 0.5、5 天），要调也只改这一处。 */
     const debuffMap = {
       easy: { ratio: 0.25, days: 3, extra: 1.0 },
       normal: { ratio: 0.5, days: 5, extra: 1.0 },
       hard: { ratio: 0.5, days: 7, extra: 2.0 },
-      hell: { ratio: 0.5, days: 10, extra: 2.0 }
+      hell: { ratio: 0.5, days: 10, extra: 2.0 },
+      challenge: { ratio: 0.5, days: 5, extra: 1.0 }
     };
     const cfg = debuffMap[mode] || debuffMap.normal;
     let delta = curE * cfg.ratio * cfg.extra; if (curE < 0) delta = Math.max(delta, 0);
-    const newE = roundHalf(curE - Math.abs(delta)); ch.好感度 = newE;
+    const newE = clampAffection(curE - Math.abs(delta)); ch.好感度 = newE;
     const nowTime = (readMvuLatest()?.stat_data?.世界?.时间) || '';
     quota._debuff.冷战期 = true;
     quota._debuff.冷却结束时间 = addDaysToGameTime(nowTime, cfg.days);
     quota._debuff.剩余掷骰次数 = 3;
     quota._debuff.冷战期严重度 = 'heavy';
     try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {}
-    return { days: cfg.days, newE: newE, oldE: curE, delta: roundHalf(newE - curE) };
+    return { days: cfg.days, newE: newE, oldE: curE, delta: roundCent(newE - curE) };
   }
 
   const GATE_NODES = [18, 38, 58, 78, 98];
@@ -2012,6 +2031,27 @@ async function _collectAllWorldbooks(includeDisabled) {
 
   function getGateThreshold(E) { return 8 + Math.floor(Number(E) / 10); }
   function getNextGateNode(R) { const r = Number(R) || 0; if (r < 0) return GATE_NODES[0]; if (r >= GATE_NODES.length) return null; return GATE_NODES[r]; }
+
+  /* 已经走完几道破门。
+     以前直接用阶段值 R 当索引 —— v5.21.2 把 R 改成「每轮由 E 直接推」之后这条路就死了：
+     阶段边界是 17/34/51/68/85，破门节点是 18/38/58/78/98，每个节点都**恰好**落在
+     下一档里。E 到 18 时 R 已经是 1，查表拿到的是 38；E 到 38 时 R 是 2，查到 58。
+     结果五个门只有一个（18）能在「上一轮 R 还是 0」的巧合下触发，后面四道永远进不去。
+     现在进度独立记在 _已破门档，只看这个计数器，不再问 R。 */
+  function getPassedGateCount(ch) {
+    const q = ch._quota || (ch._quota = {});
+    if (typeof q._已破门档 === 'number' && isFinite(q._已破门档)) {
+      return Math.max(0, Math.min(GATE_NODES.length, Math.floor(q._已破门档)));
+    }
+    /* 老存档平滑迁移：没有这个计数器时，按「现在已经走到第几档」倒推。
+       用 R 而不是 E 倒推，是因为 R 正是「已经跨过几道档」的等价物；
+       正在破门中的那一档还没解锁，要减掉。 */
+    const R = Number(ch.阶段值) || 0;
+    let passed = Math.max(0, Math.min(GATE_NODES.length, Math.floor(R)));
+    if (q.R阶段门 === true && passed > 0) passed -= 1;
+    q._已破门档 = passed;
+    return passed;
+  }
 
   function applyAbyssToGatePenalty(ch, penalty, mode) {
     const E = Number(ch.好感度) || 0; const P = Number(ch.肉体值) || 0; const I = Number(ch.嫉妒值) || 0;
@@ -2030,36 +2070,45 @@ async function _collectAllWorldbooks(includeDisabled) {
     const dice = Math.floor(Math.random() * 20) + 1;
     const total = dice + mod + Math.floor(E / 10) + 3; const passed = total >= 20;
     if (passed) { quota.表白期已通过 = true; }
-    else { const penalty = roundHalf(0.5 * 2.0); ch.好感度 = roundHalf(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
+    else { const penalty = roundCent(0.5 * 2.0); ch.好感度 = clampAffection(E - penalty); quota.表白期冷却至 = addDaysToGameTime(currentTime, 14); }
     return { passed: passed, dice: dice, mod: mod, total: total };
   }
 
   function processGateForChar(charName, ch, currentTime, mode) {
     const q = ch._quota || (ch._quota = {}); if (!q._debuff) q._debuff = {};
     const E = Number(ch.好感度) || 0; const R = Number(ch.阶段值) || 0;
+    const passed = getPassedGateCount(ch);
     if (q.R阶段门 !== true) {
-      const nextNode = getNextGateNode(R);
+      const nextNode = passed < GATE_NODES.length ? GATE_NODES[passed] : null;
       if (nextNode !== null && E >= nextNode) {
-        q.R阶段门 = true; q.下次暗掷 = currentTime; q.玩家本周已掷 = false;
+        q.R阶段门 = true; q._当前破门档 = passed; q.下次暗掷 = currentTime; q.玩家本周已掷 = false;
         return { type: 'gate_enter', char: charName, node: nextNode, E: E, R: R, threshold: getGateThreshold(E) };
       }
       return null;
     }
     const threshold = getGateThreshold(E); const rolls = [];
+    /* 解锁只推一格：把「刚通过的那一道」记进计数器，而不是拿 R 反推。
+       idx 兜底用 passed —— 老存档进来时可能没有 _当前破门档。 */
+    const unlockGate = function() {
+      q.R阶段门 = false;
+      const idx = (typeof q._当前破门档 === 'number' && isFinite(q._当前破门档)) ? q._当前破门档 : passed;
+      q._已破门档 = Math.min(GATE_NODES.length, Math.max(passed, idx + 1));
+      delete q._当前破门档;
+    };
     if (q.下次暗掷 && timeReached(currentTime, q.下次暗掷)) {
       const dice = Math.floor(Math.random() * 20) + 1; q.下次暗掷 = addDaysToGameTime(currentTime, GATE_CHAR_ROLL_DAYS);
       const roll = { side: '角色侧', dice: dice, threshold: threshold, result: '' };
-      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
-      else roll.result = '失败，R不变，继续冻结';
+      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = clampAffection(E - penalty); roll.result = '大失败，E-' + penalty; }
+      else if (dice >= threshold) { unlockGate(); roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '角色侧' }; }
+      else roll.result = '失败，本档权限暂未解锁';
       rolls.push(roll);
     }
     const lr = ch._lastRoll || {}; const inCd = q.玩家冷却至 && !timeReached(currentTime, q.玩家冷却至);
     if (lr.事件类型 === '重大' && q.玩家本周已掷 !== true && !inCd) {
       const dice = Math.floor(Math.random() * 20) + 1; q.玩家本周已掷 = true;
       const roll = { side: '玩家侧', dice: dice, threshold: threshold, result: '' };
-      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = roundHalf(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
-      else if (dice >= threshold) { q.R阶段门 = false; roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
+      if (dice === 1) { const penalty = applyAbyssToGatePenalty(ch, GATE_FAIL_E_PENALTY, mode); ch.好感度 = clampAffection(E - penalty); q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '大失败，E-' + penalty; }
+      else if (dice >= threshold) { unlockGate(); roll.result = '成功，本档解锁'; rolls.push(roll); return { type: 'gate_success', char: charName, rolls: rolls, newR: getRStageFromE(Number(ch.好感度) || 0).r, side: '玩家侧' }; }
       else { q.玩家冷却至 = addDaysToGameTime(currentTime, GATE_PLAYER_CD_DAYS); roll.result = '失败，3天内不能再掷'; }
       rolls.push(roll);
     }
@@ -2075,7 +2124,10 @@ async function _collectAllWorldbooks(includeDisabled) {
     for (const g of gateLogs) {
       if (g.type === 'event_update' && g.event && g.event.type === 'first_meet') {
         const r = g.event.result;
-        lines.push('【' + g.char + '】初见判定完成：1d20=' + r.dice + ' + 优势 ' + r.total + '，阈值 ' + r.threshold + '。');
+        /* 以前这里打的是「1d20=N + 优势 <total>」—— total 是掷骰合计（骰点+优势-劣势），
+           不是优势值。优势 2、骰点 11 会被播成「+13」，跟同一个事件里的 resultText 对不上。 */
+        lines.push('【' + g.char + '】初见判定完成：1d20=' + r.dice + '（优势 ' + (Number(r.adv) || 0)
+          + ' / 劣势 ' + (Number(r.dis) || 0) + '，合计 ' + r.total + '，阈值 ' + r.threshold + '）。');
         lines.push('  → ' + r.resultText);
         lines.push('  → 叙事要求：根据新的关系状态演绎角色对玩家的第一印象。');
       } else if (g.type === 'event_update' && g.event && g.event.type === 'debuff') {
@@ -2106,7 +2158,7 @@ async function _collectAllWorldbooks(includeDisabled) {
             lines.push('【' + g.char + '】触发大成功彩蛋事件：【' + e.name + '】。请在 ' + e.rounds + ' 回合内完成。');
             lines.push('  → 风格要求：必须严格按照【日常轻喜剧】风格推进。事件必须极度无厘头、充满巧合和黑色幽默。');
             lines.push('  → 绝对红线：1. 严禁崩坏角色人设；2. 不能太跳脱和超现实；3. 彩蛋只决定接下来事件的氛围，不改变原有世界观。');
-            lines.push('  → 数值计算：本次彩蛋事件在数值计算上【完全等同于重大事件】（基础值区间 1.5~8.0），请在 _lastRoll 中按重大事件填写。');
+            lines.push('  → 数值计算：本次彩蛋事件在判定上【完全等同于重大事件】—— 请在判定标签的「互动类型」位写「重大」，程度按正文实际表现填（轻微/普通/显著/极大）；数值由脚本算，不要自己报数。');
           } else {
             lines.push('【' + g.char + '】新事件开启：【' + e.name + '】(' + (e.isMajor ? '重大' : '日常') + ')。请在 ' + e.rounds + ' 回合内完成。');
             if (e.forbidMajor) {
@@ -2171,8 +2223,6 @@ async function _collectAllWorldbooks(includeDisabled) {
         const ch = chars[name]; if (!ch) return;
         const q = ch._quota || {}; const es = q._eventState || {};
         const eventType = es.事件类型 || '日常';
-        const range = eventType === '日常' ? '0.5~2.0' : (eventType === '关键' ? '3.0~5.0' : (eventType === '重大' || eventType === '彩蛋' ? '6.0~10.0' : '0.5~2.0'));
-        const levelTag = eventType === '日常' ? 'L' : (eventType === '关键' ? 'M' : 'H');
         const _q = ch._quota || {};
         if (ch.在场 === true && _q._firstMeetDone !== true) {
           lines.push('【' + name + '】首次登场！');
@@ -2599,6 +2649,12 @@ async function _collectAllWorldbooks(includeDisabled) {
        状态卡上看着像脚本坏了。
        夹完要把 delta 重算一遍，否则「嫉妒 99 再 +5」会记成 +5、newValue=100，
        结算提示和正文徽章都在报一个没发生过的涨幅。 */
+    if (dim === 'E') {
+      /* E 有总上限 100 / 下限 -100；夹完要把 delta 重算一遍，
+         否则「99.6 再 +0.5」会记成 +0.5、newValue=100，结算提示在报一个没发生过的涨幅。 */
+      const bounded = clampAffection(newValue);
+      if (bounded !== newValue) { newValue = bounded; delta = roundCent(newValue - oldValue); }
+    }
     if (dim === 'P' || dim === 'I') {
       const floor = Math.max(0, newValue);
       const bounded = (dim === 'I') ? Math.min(100, floor) : floor;
@@ -2660,14 +2716,18 @@ async function _collectAllWorldbooks(includeDisabled) {
      它记录的是「这段关系有没有走完一次正式跨档」，不再否定已经发生的好感。 */
   function syncStageWithAffection(ch) {
     if (!ch || typeof ch !== 'object') return false;
-    const E = Number(ch.好感度) || 0;
+    /* 老存档里可能躺着 137 这种越界值（上一版不封顶留下的），在这里顺手收回 100，
+       阶段本来就是灵魂伴侣，不会因为这一步掉档。 */
+    const raw = Number(ch.好感度) || 0;
+    const E = clampAffection(raw);
+    if (E !== raw) ch.好感度 = E;
     const curR = Number(ch.阶段值) || 0;
     const targetR = getRStageFromE(E).r;
     const q = ch._quota || (ch._quota = {});
     if (targetR === curR) return false;
     ch.阶段值 = targetR;
-    /* 掉回负档/回到陌生人以下时，破门标记一并作废，下一档要从头走 */
-    if (targetR < 0) q.R阶段门 = false;
+    /* 掉回负档/回到陌生人以下时，破门标记与破门进度一并作废，下一档要从头走 */
+    if (targetR < 0) { q.R阶段门 = false; q._已破门档 = 0; delete q._当前破门档; }
     return true;
   }
 
@@ -3300,10 +3360,11 @@ async function _collectAllWorldbooks(includeDisabled) {
    旧版按事件预算摊分，等于用「预测的未来互动量」定价 —— 与 6.2 冲突，已废弃。
 
    一轮的结算：
-     base = 影响程度(0.6 / 1.5 / 3.0 / 6.0)
+     base = 影响程度(0.1 / 0.2 / 0.35 / 0.5)
           × 互动类型(日常 1.0 / 重要 1.5 / 重大 2.0)
           × 难度(1.2 / 1.0 / 0.8 / 0.6)
           × 心情(好 1.1 / 平 1.0 / 差 0.9)      ← 只 ±10%，不单独定价
+     单轮封顶 1.5；数值本身封顶 100（灵魂伴侣线）/ 下限 -100（死敌）。
 
    冷却（两个计数器分开）：
      正向 3 连 → 3 回合不给涨；负向 3 连 → 1 回合不给扣（仅 safetyLock 开）
@@ -3354,12 +3415,15 @@ function judgeValue(tag, mode) {
     return roundCent(sign * (lo + Math.random() * Math.max(0, hi - lo)));
   }
 
-  const base = (cfg.base && cfg.base[tag.degree]) || 1.5;
+  const base = (cfg.base && cfg.base[tag.degree] !== undefined) ? cfg.base[tag.degree] : 0.2;
   const typeMul = (cfg.typeMul && cfg.typeMul[tag.type] !== undefined) ? cfg.typeMul[tag.type] : 1;
   const moodMul = (cfg.moodMul && cfg.moodMul[tag.mood] !== undefined) ? cfg.moodMul[tag.mood] : 1;
   const diffMul = (cfg.diffMul && cfg.diffMul[mode] !== undefined) ? cfg.diffMul[mode] : 1;
   let v = base * typeMul * moodMul * diffMul;
-  const cap = Number(cfg.capPerReply) || 12;
+  /* 兜底值必须跟现役量纲一致：以前写的是 1.5 / 12，属于 v5.21.1 的老口径。
+     配置一旦缺字段（老存档覆盖、外部改了参数表），一条「普通」会突然按 1.5 结算，
+     是 0.2 的 7.5 倍 —— 玩家看到的就是「同一句话昨天加 0.2、今天加 1.5」。 */
+  const cap = Number(cfg.capPerReply) || 1.5;
   if (Math.abs(v) > cap) v = cap;
   return roundCent(sign * v);
 }
@@ -3408,8 +3472,8 @@ function judgeRollback(ch) {
   const j = judgeState(ch);
   const s = j.快照;
   if (!s) return false;
-  /* 好感度不设上下限（v5.21.2）：回滚只把数值退回去，不截断。 */
-  ch.好感度 = roundCent(Number(s.E) || 0);
+  /* 回滚只把数值退回去。快照本身是夹过的，这里再夹一次兜住老存档的越界快照。 */
+  ch.好感度 = clampAffection(Number(s.E) || 0);
   j.正连加 = Number(s.正连加) || 0;
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
@@ -3478,7 +3542,12 @@ function applyJudge(ch, tag, evTag, mode, opts) {
 
   const dir = tag ? tag.dir : '无';
   if (dir === '正') {
-    if (Number(j.正冷却) > 0) {
+    if (before >= AFFECTION_MAX) {
+      /* 已经满 100：这一分加不进去，也不要白白消耗连加计数去触发冷却 ——
+         否则玩家在终点线会被「冷却中」反复拦住，却永远涨不了。 */
+      delta = 0;
+      blocked = '已封顶';
+    } else if (Number(j.正冷却) > 0) {
       j.正冷却 = Math.max(0, Number(j.正冷却) - 1);
       blocked = '正冷却';
       cooldown = { kind: '正', left: j.正冷却 };
@@ -3493,7 +3562,10 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     }
   } else if (dir === '负') {
     const guard = (typeof getSafetyLock === 'function') ? getSafetyLock() : true;
-    if (guard && Number(j.负冷却) > 0) {
+    if (before <= AFFECTION_MIN) {
+      delta = 0;
+      blocked = '已封底';
+    } else if (guard && Number(j.负冷却) > 0) {
       j.负冷却 = Math.max(0, Number(j.负冷却) - 1);
       blocked = '负冷却';
       cooldown = { kind: '负', left: j.负冷却 };
@@ -3516,8 +3588,8 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     if (typeof getSafetyLock !== 'function' || getSafetyLock()) j.负连扣 = 0;
   }
 
-  /* 不截断：好感度没有天花板，85 分以上一律是灵魂伴侣，数字还能继续走。 */
-  let after = roundCent(before + delta);
+  /* 统一过 clampAffection：总上限 100（灵魂伴侣），下限 -100（死敌）。 */
+  let after = clampAffection(before + delta);
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 
@@ -3562,8 +3634,22 @@ function judgeTrackLine(ch) {
      只要两次拿到的都是「清洗后等价」的文本，指纹就稳定。 */
   function normalizeClockSigText(text) {
     let t = String(text || '');
-    try { t = t.replace(SYLVEINA_TAG_GLOBAL_RE, ''); } catch (e) {}
-    try { t = t.replace(VOICE_TAG_GLOBAL_RE, ''); } catch (e) {}
+    /* 五类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
+       以前只抠了 Sylveina 和心声 —— 于是算完之后 stripSylveinaTagsFromMessage()
+       把 [判定|…] 从原文删掉，同一楼层下一次触发时归一化结果不一样、指纹不一样，
+       被当成新楼层：时钟再走 10 分钟、_回合 再 +1、判定再结算一遍。
+       「刷新一下时间就变了」「同一句话加了两次分」都是这么来的。 */
+    const tagRes = [
+      SYLVEINA_TAG_GLOBAL_RE,
+      JUDGE_TAG_GLOBAL_RE,
+      DIM_TAG_GLOBAL_RE,
+      EVENT_TAG_GLOBAL_RE,
+      TURN_TAG_GLOBAL_RE,
+      VOICE_TAG_GLOBAL_RE
+    ];
+    for (let i = 0; i < tagRes.length; i++) {
+      try { if (tagRes[i]) t = t.replace(tagRes[i], ''); } catch (e) {}
+    }
     /* 反向模式的任务板行 */
     t = t.replace(/(?:^|\r?\n)[ \t]*\[板\][^\r\n]*/gi, '');
     /* 后台变量行 / MVU 块 / 状态占位 */
@@ -3663,11 +3749,16 @@ function judgeTrackLine(ch) {
       const changedChars = [];
       const stageChangedChars = [];
       const weeklyBlockedChars = [];
+      /* 冷却中那几个角色也记一笔 —— 否则「连加 3 次被锁」这一轮在结算留痕里
+         长得和「AI 没写标签」一模一样，玩家会以为脚本没跑。 */
+      const cooldownChars = [];
       const gateLogs = [];
       const eventLogs = [];
       const achievementRequests = [];
       const endingRequests = [];
-      const turnSignature = latestAi ? String(latestAi.idx) + ':' + stableFeatureHash(latestAiText.replace(SYLVEINA_TAG_GLOBAL_RE, '').trim()) : stableFeatureHash(String(currentTime));
+      /* 指纹和时钟走同一套归一化：两边口径不一致，就会出现「时钟认了、判定不认」
+         或者反过来 —— 同一楼层被算两遍。 */
+      const turnSignature = latestAi ? String(latestAi.idx) + ':' + stableFeatureHash(normalizeClockSigText(latestAiText)) : stableFeatureHash(String(currentTime));
       /* 成就闸门（以前 isMajor 一律给成就：dice>=15 就有 25%，再叠加判定间隔，频率高得离谱）。
          现在只有三种情况能解锁：彩蛋（1d20=20）、主线节点事件、重大事件里掷到 19/20。
          另外每个角色有冷却，同一角色 60 回合内最多解锁一次，避免「一晚上拿三个」。 */
@@ -3754,10 +3845,11 @@ function judgeTrackLine(ch) {
               if (judgeApplied.cooldown) {
                 /* 用户要求的格式：+0（冷却中，还剩 N 回合）
                    后面补当前好感与阶段，一个 toast 说完，不用再去翻状态卡。 */
+                cooldownChars.push(name + '（' + judgeApplied.cooldown.kind + '向冷却，剩 ' + judgeApplied.cooldown.left + ' 回合）');
                 try {
                   const _st = judgeApplied.stage ? judgeApplied.stage.name : '';
                   toast(name + ' 好感 +0（冷却中，还剩 ' + judgeApplied.cooldown.left + ' 回合）'
-                    + ' · 当前 ' + judgeApplied.after + '/100' + (_st ? ' · ' + _st : ''), 'info');
+                    + ' · 当前 ' + formatEShow(judgeApplied.after) + (_st ? ' · ' + _st : ''), 'info');
                 } catch (e) {}
               } else if (judgeApplied.delta !== 0) {
                 changedChars.push({
@@ -3765,6 +3857,10 @@ function judgeTrackLine(ch) {
                   delta: judgeApplied.delta, newValue: judgeApplied.after,
                   reason: judgeApplied.dir + '向·' + judgeApplied.degree + '（' + judgeApplied.stage.name + '）'
                 });
+              } else if (judgeApplied.blocked) {
+                /* 满 100 / 到底 -100：这一分加不进去。留痕里要说清是「结算规则拦的」，
+                   不要让玩家以为 AI 又漏写标签了。 */
+                weeklyBlockedChars.push(name + '（' + formatEShow(judgeApplied.after) + '，已' + (judgeApplied.blocked === '已封顶' ? '满' : '触底') + '）');
               }
             }
           }
@@ -3962,6 +4058,7 @@ function judgeTrackLine(ch) {
           turn: Math.max(0, Math.floor(Number(world._回合) || 0)),
           tags: parsedJudgeTags.length,
           changed: changedChars.map(function(c) { return { name: c.name, field: c.field, delta: c.delta, newValue: c.newValue }; }),
+          cooldown: cooldownChars.slice(),
           blocked: weeklyBlockedChars.slice(),
           clamp: statData._最后推进 && statData._最后推进.是否拦截 ? String(statData._最后推进.来源 || '') : ''
         });
@@ -4127,23 +4224,39 @@ function renderSettleTraceHtml(ch) {
     const rec = loadLastSettle();
     let text = '';
     let color = '#94a3b8';
+    const floorTxt = '上一轮（' + (rec && rec.floor >= 0 ? rec.floor + ' 楼' : '—') + '）：';
+    /* 冷却要按角色挑出来：同一轮里 A 被锁、B 涨了分，状态卡停在 B 上时
+       不该让玩家看到「结算了，但 A 没有变化」这种含糊话。 */
+    const myCd = (rec && rec.cooldown) ? rec.cooldown.filter(function(s) {
+      return !name || String(s).indexOf(name) === 0;
+    }) : [];
     if (!rec) {
       text = '还没有结算记录：这一局还没跑过一轮完整结算';
+    } else if (myCd.length) {
+      /* 冷却和「漏写标签」在面板上必须分得开：都是 +0，但一个是脚本按规则拦，
+         一个是 AI 没按格式写。混成一句话，玩家会一直去改自己的写法。 */
+      text = floorTxt + myCd.join('、') + '，本轮 +0';
+      color = '#7dd3fc';
+    } else if (rec.blocked && rec.blocked.length && rec.blocked.some(function(s) { return !name || String(s).indexOf(name) >= 0; })) {
+      /* 封顶 / 触底 / 规则拦截：数值本身没动，但原因和「漏写标签」完全不同，必须单说 */
+      const mineB = rec.blocked.filter(function(s) { return !name || String(s).indexOf(name) >= 0; });
+      text = floorTxt + mineB.join('、') + '，本轮 +0';
+      color = '#fbbf24';
     } else if (rec.changed && rec.changed.length) {
       const mine = rec.changed.filter(function(c) { return !name || c.name === name; });
       if (mine.length) {
-        text = '上一轮（' + (rec.floor >= 0 ? rec.floor + ' 楼' : '—') + '）：' + mine.map(function(c) {
+        text = floorTxt + mine.map(function(c) {
           return c.field + ' ' + (c.delta >= 0 ? '+' : '') + c.delta + ' → ' + c.newValue;
         }).join('、');
         color = '#6ee7b7';
       } else {
-        text = '上一轮（' + (rec.floor >= 0 ? rec.floor + ' 楼' : '—') + '）：结算了，但' + (name || '这个角色') + '没有变化';
+        text = floorTxt + '结算了，但' + (name || '这个角色') + '没有变化';
       }
-    } else if (rec.blocked && rec.blocked.length) {
-      text = '上一轮（' + (rec.floor >= 0 ? rec.floor + ' 楼' : '—') + '）：' + rec.blocked.join('、') + ' 的加分被本周额度挡住了';
-      color = '#fbbf24';
+    } else if (Number(rec.tags) > 0) {
+      text = floorTxt + '已收到判定标签，本轮判为「无变化」（+0）';
+      color = '#94a3b8';
     } else {
-      text = '上一轮（' + (rec.floor >= 0 ? rec.floor + ' 楼' : '—') + '）：没检测到数值标签 —— AI 这轮没按格式写，不是脚本没跑';
+      text = floorTxt + '没检测到判定标签 —— AI 这轮没按格式写，不是脚本没跑';
       color = '#fbbf24';
     }
     settleHtml = '<div class="mp-lcd-settle" style="margin-top:6px;font-size:10.5px;line-height:1.5;color:' + color + ';">' + lcdEscape(text) + '</div>';
@@ -4186,16 +4299,21 @@ function renderSettleTraceHtml(ch) {
       // 先固化本次结算游标，成功/失败都只判定一次，避免同一段时间被重复掷骰。
       world._上次好感度跳跃结算日 = gameDay;
       const mode = getCurrentMode();
+      /* 挑战档是另一套量纲（一条回复 0.01~0.05），跨天跳越不能按主线那 1.5 给 ——
+         跳一次给的比一个月回复还多，挑战模式就没意义了。 */
+      const isChallenge = mode === 'challenge';
       const diceThreshold = mode === 'easy' ? 8 : mode === 'normal' ? 13 : 18;
       const dice = Math.floor(Math.random() * 20) + 1;
       const coeff = dayDelta < 180 ? 1.0 : 1.5;
-      const base = 1.5 * coeff;
+      const base = (isChallenge ? 0.03 : 1.5) * coeff;
       let delta = 0; let resultText = '';
       if (dice === 20) { delta = base * 1.5; resultText = '大成功'; }
       else if (dice === 1) { delta = 0; resultText = '大失败（不加不减）'; }
       else if (dice >= diceThreshold) { delta = base; resultText = '成功'; }
       else { delta = 0; resultText = '失败（不加不减）'; }
-      delta = Math.min(delta, 5.0); delta = roundHalf(delta);
+      /* 以前这里用 roundHalf：新版 E 是两位小数，10.35 + 1.5 会被抹成 12.0，
+         玩家看到「跳了七天只涨了一点点」而实际账上还少了 0.15。 */
+      delta = roundCent(Math.min(delta, isChallenge ? 0.05 : 5.0));
       timeJumpCooldown = 5;
       const appliedChanges = [];
       /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
@@ -4204,9 +4322,13 @@ function renderSettleTraceHtml(ch) {
         for (const name in statData.角色) {
           const ch = statData.角色[name];
           if (!ch || isCharSkeleton(ch) || ch.在场 === false) continue;
-          ch.好感度 = roundHalf((Number(ch.好感度) || 0) + delta);
+          const beforeE = Number(ch.好感度) || 0;
+          const afterE = clampAffection(beforeE + delta);
+          const realDelta = roundCent(afterE - beforeE);
+          if (realDelta === 0) continue;
+          ch.好感度 = afterE;
           syncStageWithAffection(ch);
-          appliedChanges.push(name + ' +' + delta.toFixed(1));
+          appliedChanges.push(name + ' ' + (realDelta > 0 ? '+' : '') + realDelta);
         }
       }
       const saved = await writeMvuLatest(statData);
@@ -4224,7 +4346,7 @@ function renderSettleTraceHtml(ch) {
     lines.push('');
     lines.push('【掷骰判定】1d20 = ' + info.dice + '（阈值 ≥' + info.threshold + '）');
     lines.push('【结果】' + info.resultText);
-    lines.push('【E值变化】基础奖励 +' + info.delta + '；各角色实际入账按各自本周剩余额度结算。');
+    lines.push('【E值变化】本次跳跃判定基础奖励 ' + (info.delta > 0 ? '+' : '') + info.delta + '（已由脚本直接结算给当前在场角色）。');
     if (info.changes && info.changes.length) lines.push('【实际入账】' + info.changes.join('；'));
     lines.push('【系统时间结算】本次实际经过 ' + info.systemDays + ' 天；已用于倒计时、冷战期限与周期刷新。');
     lines.push('→ 叙事要求：在接下来的剧情中自然体现这段时间流逝后的关系氛围。');
@@ -4424,6 +4546,7 @@ function renderSettleTraceHtml(ch) {
       try { saveInjectReport(); } catch (e) {}
     }
     /* 拼 prompt 之前：这一轮的规则必须在这时候就位。 */
+    let _lastInjectAt = 0;
     trySubscribe('generation_started', function(type) {
       if (String(type || '') === 'quiet') {
         _quietTurn = true;
@@ -4431,14 +4554,21 @@ function renderSettleTraceHtml(ch) {
         return;
       }
       _quietTurn = false;
-      try { runPromptInjectionSequence(); } catch (e) {}
+      try {
+        runPromptInjectionSequence();
+        _lastInjectAt = Date.now();
+      } catch (e) {}
     });
-    /* prompt 已拼好：重算一遍内容（给下一轮更鲜的值），并把心声那句贴到 chat 末尾。
-       老版本酒馆在拼之前就读 extension_prompts，这时内容和已拼好的 prompt 一致，
-       injectTailIntoFinalChat 会检测到重复、不再追加。 */
+    /* prompt 已拼好：正常情况下紧接着 generation_started 触发，
+       1.5 秒内重复跑一遍整条注入链（二十来个 injector、每个都要读存档拼文本）
+       纯属浪费，还会把这个窗口里的值再算一次。只有老版酒馆没发 generation_started 时
+       才在这里补注 —— 那种情况下 _lastInjectAt 还是很久以前的值。
+       心声那句无论如何都要贴到 chat 末尾。 */
     trySubscribe('chat_completion_prompt_ready', function(chatData) {
       if (_quietTurn) return;
-      try { runPromptInjectionSequence(); } catch (e) {}
+      if (Date.now() - _lastInjectAt > 1500) {
+        try { runPromptInjectionSequence(); _lastInjectAt = Date.now(); } catch (e) {}
+      }
       try { injectTailIntoFinalChat(chatData, typeof getVoiceTailNote === 'function' ? getVoiceTailNote() : ''); } catch (e) {}
     });
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
@@ -4844,7 +4974,7 @@ function renderSettleTraceHtml(ch) {
       '<div style="margin:0 16px 12px;padding:11px 14px;background:linear-gradient(90deg,rgba(14,32,52,0.94),rgba(34,13,40,0.94));border:1px dashed #7dd3fc;border-left:3px solid #7dd3fc;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;box-shadow:inset 0 0 14px rgba(125,211,252,0.14);">' +
         '<div style="flex:1;min-width:200px;font-size:11.5px;line-height:1.65;color:#e0f2fe;">' +
           '<div style="font-weight:600;color:#7dd3fc;letter-spacing:0.8px;">📖 AFTER STORY · 是否查看《' + escapeFeatureHtml(record.charName) + '》视角后日谈番外？</div>' +
-          '<div style="font-size:10.5px;color:#cbd5e1;">点下方按钮将自动填充提示词至聊天输入框并发送，让 AI 在当前对话内以《' + escapeFeatureHtml(record.charName) + '》视角继续创作一篇 <b>5000～8000字</b> 的结局后完整番外</div>' +
+          '<div style="font-size:10.5px;color:#cbd5e1;">点下方按钮将在后台静默创作一篇 <b>5000～8000字</b> 的《' + escapeFeatureHtml(record.charName) + '》视角完整番外（不占用聊天楼层，生成后自动收入档案柜，可在月相系统里随时查看、导出保存）</div>' +
         '</div>' +
         '<button type="button" data-mp-ending-action="epilogue" data-mp-ending-id="' + escapeFeatureHtml(record.id) + '" style="padding:8px 14px;border:1px solid #7dd3fc;background:linear-gradient(180deg,#163c5e,#0c2136);color:#f0f9ff;font:600 11.5px monospace;cursor:pointer;box-shadow:2px 2px 0 #060d17;white-space:nowrap;">✨ 后台写后日谈（不占聊天）</button>' +
       '</div>'
@@ -5075,6 +5205,17 @@ function renderSettleTraceHtml(ch) {
     try {
       const nodes = mainDoc.querySelectorAll('.mes .mes_text');
       if (!nodes || !nodes.length) return;
+      /* 正文里所有「给脚本算账用」的标签：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
+         以前这里只认 Sylveina —— v5.21.0 之后主线改成 [判定|…]，气泡里就一直留着
+         一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
+         标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
+         排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      /* 老版本那种用圆括号包起来的 Sylveina 标签 */
+      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
+      const state = loadLocalState();
+      const chars = (state && state.stat_data && state.stat_data.角色) || {};
       for (let i = Math.max(0, nodes.length - 6); i < nodes.length; i++) {
         const el = nodes[i];
         if (!el || !el.innerHTML) continue;
@@ -5085,13 +5226,17 @@ function renderSettleTraceHtml(ch) {
             if (legacy[k].parentNode) legacy[k].parentNode.removeChild(legacy[k]);
           }
         } catch (e) {}
-        if (!/Sylveina/i.test(el.textContent || '')) continue;
+        const textSample = el.textContent || '';
+        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|心声)\s*[|｜]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
-        const domTagRe = /[\[\u3014\u3010\uff3b(（]\s*Sylveina\s*[|｜]([^\]\u3015\u3011\uff3d)）<\r\n]+)[\]\u3015\u3011\uff3d)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
-        /* 标签只给脚本算账用，玩家不需要看第二遍：
-           最终好感度在状态栏里已经有了，正文再挂一个徽章是重复。
-           所以这里直接删干净，连它后面那个 s 占位符一起。 */
-        const stripped = rawHtml.replace(domTagRe, '');
+        let stripped = rawHtml.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
+        /* 心声只清「已经入档」的角色 —— 跟 ingestBackendVariables 一条口径：
+           名字对不上任何档案时原样留着，那可能是还没入档的新人，宁可让玩家
+           看到一行怪东西，也别吞掉可能是伏笔的内容。 */
+        stripped = stripped.replace(domVoiceRe, function(full, name) {
+          const key = _findCharKey(chars, String(name || '').trim());
+          return (key && chars[key] && !isCharSkeleton(chars[key])) ? '' : full;
+        });
         if (stripped === rawHtml) continue;
         el.innerHTML = stripped
           .replace(/<p>\s*<\/p>/gi, '')
@@ -17812,8 +17957,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       var imp = c['重要度'] || '次要';
       var itemCode = 'EXH.' + String(index + 1).padStart(2, '0');
 
-      /* 这里是进度条宽度百分比，不是数值封顶 —— 好感度本身没有上限（v5.21.2），
-         超过 100 时条画满即可，旁边显示的数字照实。 */
+      /* 这里是进度条宽度百分比，不是数值封顶 —— 好感上限 100（肉体无上限），
+         超过范围时条画满即可，旁边显示的数字照实。 */
       var emoBar = Math.min(100, Math.max(0, emo));
       var phyBar = Math.min(100, Math.max(0, phy));
       var relBar = Math.min(100, Math.max(0, rel));
@@ -27991,18 +28136,24 @@ function wbUiBindFileInput() {
       + '实际会因负面互动、事件奖励与游玩频率而变，不保证完成时间。</div>';
   }
 
-  /* 难度四档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数，
-     文案统一成「名字 · 状态 + 每周最多加多少」，不再混用「满月/新月」这种只有老玩家懂的叫法。 */
+  /* 难度五档（v5.20.0 增加挑战）。四处都会用到（面板、街机、设置组），所以抽成一个函数。
+     副标题以前写「每周最多 +X」—— v5.21.2 把周额度整体取消后那句话就是虚标了，
+     现在改成「一条多少」：主线四档按「程度 × 类型 × 难度」结算，单条落在 0.1~0.5 × 系数；
+     挑战档是独立区间。数字直接取自参数表，不另抄一份。 */
   function renderDifficultyPicker(selectedLevel, isArcadeMode) {
+    const jcfg = (MOON_FORMULA_PARAMS && MOON_FORMULA_PARAMS.judge) || {};
+    const diffMul = jcfg.diffMul || {};
     return '<div class="mp-mode-grid" role="group" aria-label="' + (isArcadeMode ? '街机难度' : '游戏难度') + '">' +
       ['easy', 'normal', 'hard', 'hell', 'challenge'].map(function(m) {
         const item = LUNAR_META[m];
         const isAct = m === selectedLevel;
+        const sub = isArcadeMode ? '难度 ' + item.name
+          : (m === 'challenge' ? '一条 +0.01~0.05'
+            : '一条 0.1~0.5 · ×' + (diffMul[m] === undefined ? 1 : diffMul[m]));
         return '<button type="button" class="mp-mode-btn' + (isAct ? ' active' : '') + '" data-mode="' + m + '" aria-pressed="' + isAct + '">' +
           '<div class="mp-mode-moon">' + item.glyph + '</div>' +
           '<div>' + item.name + '</div>' +
-          '<div>' + (isArcadeMode ? '难度 ' + item.name
-            : (m === 'challenge' ? '一条 +0.01~0.05' : '每周最多 +' + String(Math.round(item.quota * 10) / 10))) + '</div></button>';
+          '<div>' + sub + '</div></button>';
       }).join('') + '</div>' +
       '<div class="mp-mode-description">' + (isArcadeMode
         ? '<b>' + LUNAR_META[selectedLevel].glyph + ' ' + LUNAR_META[selectedLevel].name + '</b>　' + ARCADE_DIFFICULTY_HINTS[selectedLevel] + '。只影响小游戏，不改剧情难度。'
@@ -28390,7 +28541,7 @@ function wbUiBindFileInput() {
       pocketFold('adv-build', '建档案 / 搬存档', '第一次玩，或者换了新聊天还想接着玩',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-adapt"><span>一键建档案</span><small>AI 读一遍聊天记录，把人和现在的数值填好</small></button>' +
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
-      pocketFold('adv-roll', '重摇 / 查上限', '觉得这轮加少了，或者想知道上限清没清',
+      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷战、破门还有几次',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
         '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
       '</div>' +
@@ -28893,10 +29044,10 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
       else warn('目前只有一份，聊几句再看一次更稳');
     } catch (e) { fail('备份读取失败'); }
     lines.push('<div class="mp-log-subhead">── 算分规则 ──</div>');
-    info('暗号格式：' + (getCardMode() === 'multi' ? '[Sylveina|角色名|L/M/H|+/-|基础值]' : '[Sylveina|L/M/H|+/-|基础值]'));
-    info('基础值区间：L=0.5~2.0 · M=3.0~5.0 · H=6.0~10.0');
-    info('单次上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
-    info('好感度没有周额度也没有总上限：按每条回复结算，涨多少看这一轮发生了什么。阶段（0–100 六档）才有档次，数值本身可以一直往上走。');
+    info('暗号格式：[判定|角色名|类型|心情|方向|程度|依据]（旧 Sylveina / 转指标签已废弃）');
+    info('基础值：轻微 0.1 · 普通 0.2 · 显著 0.35 · 极大 0.5');
+    info('单轮上限：' + MOON_FORMULA_PARAMS.singleCap + ' 点');
+    info('好感度总上限 100（灵魂伴侣线）、下限 -100（死敌），不分周、没有周额度；按每条回复的判定结算，满了就停住。');
 
     lines.push('<div class="mp-log-subhead">── 人设小抄 ──</div>');
     try {
@@ -28996,14 +29147,14 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
       else lines.push('✖ 负向结算异常：Δ=' + (negativeResult && negativeResult.delta));
     } catch (e) { lines.push('✖ 负向结算测试异常：' + (e.message || e)); }
 
-    lines.push('<div class="mp-log-subhead">【测试4B】好感度没有天花板：过了 100 还能继续涨</div>');
+    lines.push('<div class="mp-log-subhead">【测试4B】好感度总上限 100：满了就不再往上加</div>');
     try {
       const mockOver = { 好感度: 100, 肉体值: 0, 阶段值: 5, 嫉妒值: 0, _quota: {} };
       const overRoll = { 事件类型: '重大', 方向: '正向', 主维度: 'E', 基础值: 8.0 };
       const overResult = computeCharDelta(mockOver, overRoll, 'normal');
-      if (overResult && overResult.newValue > 100) lines.push('✔ 100 分再涨没有被截断 · ' + overResult.oldValue + ' → ' + overResult.newValue);
-      else lines.push('✖ 上限仍然存在：newValue=' + (overResult && overResult.newValue));
-    } catch (e) { lines.push('✖ 突破上限测试异常：' + (e.message || e)); }
+      if (overResult && overResult.newValue === 100 && overResult.delta === 0) lines.push('✔ 100 分封顶生效 · ' + overResult.oldValue + ' → ' + overResult.newValue);
+      else lines.push('✖ 上限没生效：newValue=' + (overResult && overResult.newValue) + ' Δ=' + (overResult && overResult.delta));
+    } catch (e) { lines.push('✖ 封顶测试异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试5】阶段门仿真</div>');
     try {
@@ -29490,7 +29641,7 @@ const stateKey = getChatStateKey();
           const clone = JSON.parse(JSON.stringify(ch));
           const snap = clone._quota && clone._quota._preRollSnapshot;
           if (snap && typeof snap === 'object') {
-            if (snap.好感度 !== undefined) clone.好感度 = snap.好感度;
+            if (snap.好感度 !== undefined) clone.好感度 = clampAffection(snap.好感度);
             if (snap.肉体值 !== undefined) clone.肉体值 = snap.肉体值;
             if (snap.阶段值 !== undefined) clone.阶段值 = snap.阶段值;
             if (snap.嫉妒值 !== undefined) clone.嫉妒值 = snap.嫉妒值;
@@ -29578,7 +29729,7 @@ const stateKey = getChatStateKey();
     { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
       a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
-      a: '有。<b>开始游戏 → 检查每周上限</b> 能看这周还剩多少，也能手动清零。<br>这是为了防止一直聊同一件事把分刷爆。' },
+      a: '<b>没有周额度了</b>（v5.21.2 取消）。聊多少轮就按多少轮结算，不再有「这周额度用完了、怎么聊都不动」。<br>节奏由<b>冷却</b>管：连着 3 次有效增长 → 锁 3 回合，那几轮会弹「+0（冷却中，还剩 N 回合）」。<br>数值本身也没有天花板，100 只是「灵魂伴侣」那条线。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],
       a: '大约每 <b>8~12 回合</b>来一个日常小事件。<br>嫌慢嫌快：<b>玩法与手感 → 小事件来得多勤</b>，慢 / 中 / 快三档都能调。' },
     { cat: 'number', q: '开局给的分太高 / 太低', keys: ['初见', '开局', '底分', '保底'],
@@ -30378,7 +30529,7 @@ function archiveBind(root) {
     '【角色资料一致性】\n' +
     '· 角色的姓名、身份、性别、语言、称呼和签名遵循角色卡及脚本已保存资料。\n' +
     '· 不为填充资料而在剧情正文中输出资料表、变量赋值或系统说明。\n' +
-    '· 关系阶段、表白期状态、周上限及 E/P/R/I 均由脚本维护，不要回写这些数值。仅当本轮状态提示明确要求时，回写世界时间/地点及角色的情绪、心声、在场和对玩家称呼。',
+    '· 关系阶段、表白期状态及 E/P/R/I 均由脚本维护，不要回写这些数值。仅当本轮状态提示明确要求时，回写世界时间/地点及角色的情绪、心声、在场和对玩家称呼。',
 
     '[卡组模式与角色小抄]\n' +
     '【卡组模式】\n' +
@@ -30409,7 +30560,7 @@ function archiveBind(root) {
     '【事件导演协作】\n' +
     '· 1d20、1d4 的实际结果由脚本生成；必须采纳脚本明确提供的骰点和结果，不得自己重掷、改写或补算。\n' +
     '· 事件导演提供事件类型、剩余回合、主线事件或彩蛋要求时，按其推进；重大事件、日常事件及彩蛋的风格和期限以本轮提示为准。\n' +
-    '· 柔板/行板/快板、难度档位、周上限和时间跳跃由脚本设置控制。不要自行解释或修改这些后台设置。\n' +
+    '· 柔板/行板/快板、难度档位和时间跳跃由脚本设置控制。不要自行解释或修改这些后台设置。\n' +
     '【时间跳跃与锚定】\n' +
     '· 时间跳跃成功与否、跳过天数及锚定是否生效由脚本判定；只按注入结果继续叙事。\n' +
     '· 若脚本提示世界线已锚定，不得通过叙事擅自解除或回滚；锚定解除由脚本设置与状态控制。',
@@ -30665,11 +30816,12 @@ function archiveBind(root) {
 
     {
       id: 'quota', label: '周上限', priority: 60,
-      keys: ['周上限', '上限', '触顶'],
-      title: '周上限',
-      body: '· 每个角色每个游戏内 7 天周期的正向 E 增量有总上限。\n' +
-        '· 触顶后脚本仍会照常处理剧情，但正向 E 实际入账为 0；负向 E 不占用正向额度。\n' +
-        '· 周额度只影响数值结算，不要求角色因此心不在焉、冷淡或改变对玩家的态度。'
+      keys: ['周上限', '周额度', '额度', '触顶', '冷却'],
+      title: '周上限（已取消）',
+      body: '· 现在没有每周加分上限，也没有「额度用尽」这回事；老存档里的「已用 / 起始」字段是死数据，不再被读。\n' +
+        '· 唯一会拦住加分的是「连续 3 次有效增长 → 冷却 3 回合」，负向是「连续 3 次扣分 → 冷却 1 回合」（仅安全锁开启时）。\n' +
+        '· 冷却只拦同方向：锁着加分时，扣分照常生效。\n' +
+        '· 这条只影响数值结算，不要求角色因此心不在焉、冷淡或改变对玩家的态度。'
     },
 
     {
@@ -32759,7 +32911,7 @@ async function applyAdaptiveOpening(charName, values) {
       return;
     }
     const ch = data.stat_data.角色[charName];
-    ch.好感度 = values.e;
+    ch.好感度 = clampAffection(values.e);
     ch.肉体值 = values.p;
     ch.阶段值 = values.r;
     ch.嫉妒值 = values.i;
@@ -32806,7 +32958,7 @@ async function applyAdaptiveOpening(charName, values) {
     if (!statData.角色[name]) {
       statData.角色[name] = {
         语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-        好感度: values.e || 0, 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
+        好感度: clampAffection(values.e), 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
         情绪: values.emoji || '😐', 心声: values.voice || '……',
         在场: true, 重要度: values.importance || '主要',
         _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
@@ -32828,7 +32980,7 @@ async function applyAdaptiveOpening(charName, values) {
       };
     } else {
       const ch = statData.角色[name];
-      ch.好感度 = values.e || 0;
+      ch.好感度 = clampAffection(values.e);
       ch.肉体值 = values.p || 0;
       ch.阶段值 = values.r || 0;
       ch.嫉妒值 = values.i || 0;
@@ -32979,7 +33131,7 @@ async function applyAdaptiveOpening(charName, values) {
       const existed = statData.角色[name] && !isCharSkeleton(statData.角色[name]);
       if (existed) {
         const ch = statData.角色[name];
-        ch.好感度 = item.好感度; ch.肉体值 = item.肉体值; ch.阶段值 = item.阶段值;
+        ch.好感度 = clampAffection(item.好感度); ch.肉体值 = item.肉体值; ch.阶段值 = item.阶段值;
         ch.嫉妒值 = item.嫉妒值; ch.情绪 = item.情绪; ch.心声 = item.心声;
         ch.重要度 = ['主要', '次要', 'NPC'].indexOf(String(item.重要度)) >= 0 ? item.重要度 : (ch.重要度 || '主要');
         if (!ch._quota) ch._quota = {};
@@ -33002,7 +33154,7 @@ async function applyAdaptiveOpening(charName, values) {
       } else {
         statData.角色[name] = {
           语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-          好感度: item.好感度, 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
+          好感度: clampAffection(item.好感度), 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
           情绪: item.情绪, 心声: item.心声, 在场: true, 重要度: item.重要度 || '主要',
           _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
           _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
@@ -33211,7 +33363,7 @@ async function applyAdaptiveOpening(charName, values) {
         }
         const list = picked.map(function (p) {
           const ai = aiMap[p.name];
-          const E = ai ? ai.E : p.E; const B = ai ? ai.B : p.B;
+          const E = clampAffection(ai ? ai.E : p.E); const B = ai ? ai.B : p.B;
           const st = getRStageFromE(E);
           return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: '😐', 心声: ai && ai.why ? ai.why.slice(0, 30) : '……' };
         });

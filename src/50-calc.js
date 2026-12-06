@@ -7,8 +7,22 @@
      只要两次拿到的都是「清洗后等价」的文本，指纹就稳定。 */
   function normalizeClockSigText(text) {
     let t = String(text || '');
-    try { t = t.replace(SYLVEINA_TAG_GLOBAL_RE, ''); } catch (e) {}
-    try { t = t.replace(VOICE_TAG_GLOBAL_RE, ''); } catch (e) {}
+    /* 五类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
+       以前只抠了 Sylveina 和心声 —— 于是算完之后 stripSylveinaTagsFromMessage()
+       把 [判定|…] 从原文删掉，同一楼层下一次触发时归一化结果不一样、指纹不一样，
+       被当成新楼层：时钟再走 10 分钟、_回合 再 +1、判定再结算一遍。
+       「刷新一下时间就变了」「同一句话加了两次分」都是这么来的。 */
+    const tagRes = [
+      SYLVEINA_TAG_GLOBAL_RE,
+      JUDGE_TAG_GLOBAL_RE,
+      DIM_TAG_GLOBAL_RE,
+      EVENT_TAG_GLOBAL_RE,
+      TURN_TAG_GLOBAL_RE,
+      VOICE_TAG_GLOBAL_RE
+    ];
+    for (let i = 0; i < tagRes.length; i++) {
+      try { if (tagRes[i]) t = t.replace(tagRes[i], ''); } catch (e) {}
+    }
     /* 反向模式的任务板行 */
     t = t.replace(/(?:^|\r?\n)[ \t]*\[板\][^\r\n]*/gi, '');
     /* 后台变量行 / MVU 块 / 状态占位 */
@@ -108,11 +122,16 @@
       const changedChars = [];
       const stageChangedChars = [];
       const weeklyBlockedChars = [];
+      /* 冷却中那几个角色也记一笔 —— 否则「连加 3 次被锁」这一轮在结算留痕里
+         长得和「AI 没写标签」一模一样，玩家会以为脚本没跑。 */
+      const cooldownChars = [];
       const gateLogs = [];
       const eventLogs = [];
       const achievementRequests = [];
       const endingRequests = [];
-      const turnSignature = latestAi ? String(latestAi.idx) + ':' + stableFeatureHash(latestAiText.replace(SYLVEINA_TAG_GLOBAL_RE, '').trim()) : stableFeatureHash(String(currentTime));
+      /* 指纹和时钟走同一套归一化：两边口径不一致，就会出现「时钟认了、判定不认」
+         或者反过来 —— 同一楼层被算两遍。 */
+      const turnSignature = latestAi ? String(latestAi.idx) + ':' + stableFeatureHash(normalizeClockSigText(latestAiText)) : stableFeatureHash(String(currentTime));
       /* 成就闸门（以前 isMajor 一律给成就：dice>=15 就有 25%，再叠加判定间隔，频率高得离谱）。
          现在只有三种情况能解锁：彩蛋（1d20=20）、主线节点事件、重大事件里掷到 19/20。
          另外每个角色有冷却，同一角色 60 回合内最多解锁一次，避免「一晚上拿三个」。 */
@@ -199,10 +218,11 @@
               if (judgeApplied.cooldown) {
                 /* 用户要求的格式：+0（冷却中，还剩 N 回合）
                    后面补当前好感与阶段，一个 toast 说完，不用再去翻状态卡。 */
+                cooldownChars.push(name + '（' + judgeApplied.cooldown.kind + '向冷却，剩 ' + judgeApplied.cooldown.left + ' 回合）');
                 try {
                   const _st = judgeApplied.stage ? judgeApplied.stage.name : '';
                   toast(name + ' 好感 +0（冷却中，还剩 ' + judgeApplied.cooldown.left + ' 回合）'
-                    + ' · 当前 ' + judgeApplied.after + '/100' + (_st ? ' · ' + _st : ''), 'info');
+                    + ' · 当前 ' + formatEShow(judgeApplied.after) + (_st ? ' · ' + _st : ''), 'info');
                 } catch (e) {}
               } else if (judgeApplied.delta !== 0) {
                 changedChars.push({
@@ -210,6 +230,10 @@
                   delta: judgeApplied.delta, newValue: judgeApplied.after,
                   reason: judgeApplied.dir + '向·' + judgeApplied.degree + '（' + judgeApplied.stage.name + '）'
                 });
+              } else if (judgeApplied.blocked) {
+                /* 满 100 / 到底 -100：这一分加不进去。留痕里要说清是「结算规则拦的」，
+                   不要让玩家以为 AI 又漏写标签了。 */
+                weeklyBlockedChars.push(name + '（' + formatEShow(judgeApplied.after) + '，已' + (judgeApplied.blocked === '已封顶' ? '满' : '触底') + '）');
               }
             }
           }
@@ -407,6 +431,7 @@
           turn: Math.max(0, Math.floor(Number(world._回合) || 0)),
           tags: parsedJudgeTags.length,
           changed: changedChars.map(function(c) { return { name: c.name, field: c.field, delta: c.delta, newValue: c.newValue }; }),
+          cooldown: cooldownChars.slice(),
           blocked: weeklyBlockedChars.slice(),
           clamp: statData._最后推进 && statData._最后推进.是否拦截 ? String(statData._最后推进.来源 || '') : ''
         });

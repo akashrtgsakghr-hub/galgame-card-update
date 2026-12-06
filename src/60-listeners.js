@@ -128,6 +128,7 @@
       try { saveInjectReport(); } catch (e) {}
     }
     /* 拼 prompt 之前：这一轮的规则必须在这时候就位。 */
+    let _lastInjectAt = 0;
     trySubscribe('generation_started', function(type) {
       if (String(type || '') === 'quiet') {
         _quietTurn = true;
@@ -135,14 +136,21 @@
         return;
       }
       _quietTurn = false;
-      try { runPromptInjectionSequence(); } catch (e) {}
+      try {
+        runPromptInjectionSequence();
+        _lastInjectAt = Date.now();
+      } catch (e) {}
     });
-    /* prompt 已拼好：重算一遍内容（给下一轮更鲜的值），并把心声那句贴到 chat 末尾。
-       老版本酒馆在拼之前就读 extension_prompts，这时内容和已拼好的 prompt 一致，
-       injectTailIntoFinalChat 会检测到重复、不再追加。 */
+    /* prompt 已拼好：正常情况下紧接着 generation_started 触发，
+       1.5 秒内重复跑一遍整条注入链（二十来个 injector、每个都要读存档拼文本）
+       纯属浪费，还会把这个窗口里的值再算一次。只有老版酒馆没发 generation_started 时
+       才在这里补注 —— 那种情况下 _lastInjectAt 还是很久以前的值。
+       心声那句无论如何都要贴到 chat 末尾。 */
     trySubscribe('chat_completion_prompt_ready', function(chatData) {
       if (_quietTurn) return;
-      try { runPromptInjectionSequence(); } catch (e) {}
+      if (Date.now() - _lastInjectAt > 1500) {
+        try { runPromptInjectionSequence(); _lastInjectAt = Date.now(); } catch (e) {}
+      }
       try { injectTailIntoFinalChat(chatData, typeof getVoiceTailNote === 'function' ? getVoiceTailNote() : ''); } catch (e) {}
     });
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
