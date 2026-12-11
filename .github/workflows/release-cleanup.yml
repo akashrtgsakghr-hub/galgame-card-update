@@ -1,0 +1,41 @@
+name: release-cleanup
+
+# 误发版清理：把 tools/release-cleanup-list.txt 里列的 tag 连同它的 Release 一起删掉。
+# 只在「改这个清单」时触发；清单留空就什么都不做。
+# 用途：不小心把旧版也发上去了、附件传错版本、想撤掉一条 Release。
+
+on:
+  push:
+    paths:
+      - 'tools/release-cleanup-list.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 按清单删除 Release 与 tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          list="tools/release-cleanup-list.txt"
+          if [ ! -f "$list" ]; then echo "没有清单，跳过"; exit 0; fi
+          while IFS= read -r raw; do
+            t=$(printf '%s' "$raw" | tr -d '\r' | sed 's/#.*//' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            [ -z "$t" ] && continue
+            echo "→ $t"
+            if gh release view "$t" >/dev/null 2>&1; then
+              gh release delete "$t" --yes --cleanup-tag && echo "  ✅ Release 与 tag 已删除" || echo "  ✖ 删除失败"
+            else
+              echo "  · 没有同名 Release"
+              git push origin --delete "$t" 2>/dev/null && echo "  ✅ tag 已删除" || echo "  · tag 也不存在"
+            fi
+          done < "$list"
