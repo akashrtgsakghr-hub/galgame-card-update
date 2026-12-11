@@ -480,6 +480,8 @@
       pocketFold('sys-check', '先体检', '不知道哪坏了，就点这两个',
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-selfcheck"><span>系统自检</span><small>一条条列给你：哪项正常、哪项不正常</small></button>' +
         '<button class="mp-btn" id="moon-phase-simtest"><span>拿假数据试算</span><small>不碰你的存档，只验证算法跑不跑得通</small></button></div>', true) +
+      pocketFold('sys-repair', '数据修复', '数值卡住不动、正文里还留着标签，来这里',
+        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-data-repair"><span>重置维度 / 清残留</span><small>改 E/P/I，并把聊天里的旧标签真的删掉</small></button></div>', true) +
       pocketFold('sys-conflict', '查打架', '怀疑和别的插件/世界书撞了',
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-conflict"><span>冲突扫描</span><small>查世界书里有没有重复、互相打架的条目</small></button>' +
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
@@ -797,6 +799,7 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-selfcheck', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#f472d0">运行自检...</span>'; const html = await runSelfCheckWithArcade(); statusEl.innerHTML = '<span style="color:#f9a8d4">✔ 自检完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 自检报告', html); });
     bindClick('#moon-phase-simtest', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">运行测试...</span>'; const html = await runSimulationTest(); statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 测试完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 测试结果', html); });
     bindClick('#moon-phase-conflict', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">扫描冲突...</span>'; const result = await runConflictScan(); statusEl.innerHTML = result.hasConflict ? '<span style="color:#fbbf24">⚠ 发现冲突</span>' : '<span style="color:#6ee7b7">✔ 未发现冲突</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 冲突扫描', result.html); });
+    bindClick('#moon-phase-data-repair', function() { openDataRepairDialog(panel); });
     bindClick('#moon-phase-reroll', function() { openRerollDialog(panel); });
     bindClick('#moon-phase-pack-migrate', function() { startMigrationPack(panel); });
     bindClick('#moon-phase-bio', function() { openAuditionMainDialog(panel); });
@@ -1447,6 +1450,225 @@ const stateKey = getChatStateKey();
         });
       });
     } });
+  }
+
+  /* ── 数据修复：重置维度 / 清正文残留 ─────────────────────────────
+     两个需求其实是同一件事的两半：
+       ① 数值被写坏了（欲望焊死在 70+）→ 改档案里的值；
+       ② 旧标签还留在历史消息的原文里 → 模型照样读得到，必须真的删字。
+     面板上原来只有「自检 / 试算 / 冲突扫描」，都是只读的；坏掉的档只能靠控制台救。
+     这里补一个能落地的修复入口。 */
+
+  /* 一行后台变量是不是归月相管（和 40-backend 的 _backendFieldKind 同一口径） */
+  function isMoonOwnedVarLine(line) {
+    const m = String(line || '').match(/^[ \t>|]*(?:[-*·•][ \t]*)?(世界|角色)\s*[.．]\s*([^\r\n=＝:：]{1,80}?)\s*[=＝:：]/);
+    if (!m) return false;
+    const parts = String(m[2] || '').split(/[.．]/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (m[1] === '世界') return ['时间', '当前时间', 'time', '地点'].indexOf(parts[0]) >= 0;
+    const f = parts[1];
+    if (!f) return false;
+    return ['好感度', '好感', '肉体值', '肉体', '阶段值', '阶段', '嫉妒值', '嫉妒',
+      '情绪', '心情', '表情', '心声', '内心话', '独白', '在场', '重要度', '角色定位',
+      '对玩家称呼', '专属称呼'].indexOf(f) >= 0;
+  }
+
+  const MOON_TAG_RESIDUE_RE = /[\[\u3014\u3010\uff3b(（]\s*(?:判定|肉体|嫉妒|事件|心声|建档|初见|Sylveina|转折)\s*[|｜][^\]\u3015\u3011\uff3d)）\r\n]*[\]\u3015\u3011\uff3d)）]?/gi;
+
+  function stripMoonResidueText(text) {
+    let out = String(text == null ? '' : text);
+    /* MVU 块：只删月相自己那几个字段，别人的变量原样留着，块删空了才整块去掉 */
+    out = out.replace(/<UpdateVariable>([\s\S]*?)<\/UpdateVariable>/gi, function (full, inner) {
+      const kept = String(inner).split(/\r?\n/).filter(function (line) {
+        return line.trim() && !isMoonOwnedVarLine(line);
+      });
+      return kept.length ? '<UpdateVariable>\n' + kept.join('\n') + '\n</UpdateVariable>' : '';
+    });
+    /* 块外的裸变量行 */
+    out = out.split(/\r?\n/).filter(function (line) {
+      return !isMoonOwnedVarLine(line);
+    }).join('\n');
+    /* 标签 / 占位 / 任务板 */
+    out = out.replace(MOON_TAG_RESIDUE_RE, '')
+      .replace(/<StatusPlaceHolderImpl\s*\/>/gi, '')
+      .replace(/(?:^|\r?\n)[ \t]*\[板\][^\r\n]*/gi, '');
+    return out.replace(/<p>\s*<\/p>/gi, '')
+      .replace(/(?:<br\s*\/?>\s*){3,}/gi, '<br><br>')
+      .replace(/[ \t]+$/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  /* 真正改写消息原文：mes / swipes / swipe_info 三处都要动 —— 模型读的是这些，
+     只改当前显示的那一份，翻到别的 swipe 又会把旧值带回来。 */
+  async function purgeMoonResidueFromChat() {
+    const result = { ok: false, changed: 0, total: 0, msg: '' };
+    try {
+      const ctx = getSTCtx();
+      const chat = (ctx && ctx.chat) || (typeof window !== 'undefined' ? window.chat : null) || (typeof chat_ !== 'undefined' ? chat_ : null);
+      if (!chat || !chat.length) { result.msg = '读不到聊天记录'; return result; }
+      result.total = chat.length;
+      const cleanOne = function (t) {
+        if (typeof t !== 'string') return t;
+        const n = stripMoonResidueText(t);
+        return n === t ? t : n;
+      };
+      let changed = 0;
+      for (let i = 0; i < chat.length; i++) {
+        const m = chat[i];
+        if (!m || m.is_system) continue;
+        let dirty = false;
+        if (typeof m.mes === 'string') {
+          const n = cleanOne(m.mes);
+          if (n !== m.mes) { m.mes = n; dirty = true; }
+        }
+        if (Array.isArray(m.swipes)) {
+          for (let k = 0; k < m.swipes.length; k++) {
+            const n = cleanOne(m.swipes[k]);
+            if (n !== m.swipes[k]) { m.swipes[k] = n; dirty = true; }
+          }
+        }
+        if (Array.isArray(m.swipe_info)) {
+          for (let k = 0; k < m.swipe_info.length; k++) {
+            const sw = m.swipe_info[k];
+            if (sw && typeof sw.mes === 'string') {
+              const n = cleanOne(sw.mes);
+              if (n !== sw.mes) { sw.mes = n; dirty = true; }
+            }
+          }
+        }
+        if (dirty) changed++;
+      }
+      result.changed = changed;
+      try {
+        if (ctx && typeof ctx.saveChat === 'function') await ctx.saveChat();
+        else if (typeof saveChat === 'function') await saveChat();
+      } catch (e) {}
+      result.ok = true;
+      result.msg = changed ? ('已清理 ' + changed + ' 条消息') : '这一局没找到残留标签';
+      try { toast(result.msg + '（如页面还显示旧内容，刷新一次）', changed ? 'success' : 'info'); } catch (e) {}
+      return result;
+    } catch (e) {
+      result.msg = '清理失败：' + (e && e.message || e);
+      return result;
+    }
+  }
+
+  /* 重置维度：改值 + 清掉会「继续加」的运行时字段。
+     只改数值不清运行时，下一轮照样往上爬，玩家会觉得按钮没用。 */
+  async function resetMoonDimensions(scopeName, vals) {
+    const out = { ok: false, applied: [], msg: '' };
+    try {
+      const data = readMvuLatest();
+      const statData = data && data.stat_data;
+      const chars = (statData && statData.角色) || null;
+      if (!chars) { out.msg = '当前没有角色档案'; return out; }
+      const targets = (scopeName && scopeName !== '__all__') ? [scopeName] : Object.keys(chars);
+      for (let i = 0; i < targets.length; i++) {
+        const n = targets[i];
+        const ch = chars[n];
+        if (!ch || typeof ch !== 'object') continue;
+        if (vals.E !== null) ch.好感度 = clampAffection(vals.E);
+        if (vals.P !== null) ch.肉体值 = Math.max(0, roundHalf(vals.P));
+        if (vals.I !== null) ch.嫉妒值 = Math.max(0, roundHalf(vals.I));
+        if (!ch._quota || typeof ch._quota !== 'object') ch._quota = {};
+        if (!ch._invidia || typeof ch._invidia !== 'object') ch._invidia = {};
+        ch._invidia.重力等级 = '';
+        ch._invidia.大失败反噬值 = 0;
+        ch._lastRoll = { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 };
+        ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
+        ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
+        ch._quota.正冷却 = 0; ch._quota.负冷却 = 0; ch._quota.正连加 = 0; ch._quota.负连扣 = 0;
+        try { syncStageWithAffection(ch); } catch (e) {}
+        out.applied.push({ name: n, E: ch.好感度, P: ch.肉体值, I: ch.嫉妒值, R: ch.阶段值 });
+      }
+      if (!out.applied.length) { out.msg = '没有可应用的角色'; return out; }
+      const ok = await writeMvuLatest(statData);
+      out.ok = !!ok;
+      out.msg = ok ? ('已重置 ' + out.applied.length + ' 个角色') : '写盘失败';
+      try { refreshPanel(); } catch (e) {}
+      try { scheduleSkinRefresh({}); } catch (e) {}
+      return out;
+    } catch (e) {
+      out.msg = '重置失败：' + (e && e.message || e);
+      return out;
+    }
+  }
+
+  function openDataRepairDialog(panel) {
+    const data = readMvuLatest();
+    const chars = (data && data.stat_data && data.stat_data.角色) || {};
+    const names = Object.keys(chars).filter(function (n) { return chars[n] && typeof chars[n] === 'object'; });
+    if (!names.length) {
+      showModalDialog('数据修复', '<div style="font-size:12px;color:#94a3b8;">这一局还没有角色档案。先建档再来。</div>', null, { confirmText: '关闭' });
+      return;
+    }
+    const nowLine = names.map(function (n) {
+      const c = chars[n];
+      return '<span style="color:#7dd3fc">' + escapeFeatureHtml(n) + '</span> E' + (c.好感度 || 0)
+        + ' / P' + (c.肉体值 || 0) + ' / I' + (c.嫉妒值 || 0) + ' / R' + (c.阶段值 || 0)
+        + (c.在场 === false ? '<span style="color:#94a3b8">（不在场）</span>' : '');
+    }).join('<br>');
+
+    const inputStyle = 'width:100%;padding:7px 8px;border-radius:7px;border:1px solid rgba(148,163,184,0.3);background:#171a22;color:#e2e8f0;font-size:12px;font-family:inherit;';
+    const html = '<div style="font-size:11.5px;color:#94a3b8;line-height:1.8;margin-bottom:8px;">这一局现在：<br>' + nowLine + '</div>' +
+      '<div style="font-size:11.5px;color:#e2e8f0;margin:10px 0 6px;">重置维度</div>' +
+      '<select id="moon-repair-char" style="' + inputStyle + 'margin-bottom:8px;">' +
+        '<option value="__all__">全部角色</option>' +
+        names.map(function (n) { return '<option value="' + escapeFeatureHtml(n) + '">' + escapeFeatureHtml(n) + '</option>'; }).join('') +
+      '</select>' +
+      '<div style="display:flex;gap:6px;margin-bottom:6px;">' +
+        '<div style="flex:1;"><div style="font-size:10px;color:#64748b;margin-bottom:3px;">好感 E</div><input id="moon-repair-e" type="number" step="1" placeholder="不动" style="' + inputStyle + '"></div>' +
+        '<div style="flex:1;"><div style="font-size:10px;color:#64748b;margin-bottom:3px;">欲望 P</div><input id="moon-repair-p" type="number" step="1" min="0" placeholder="不动" style="' + inputStyle + '"></div>' +
+        '<div style="flex:1;"><div style="font-size:10px;color:#64748b;margin-bottom:3px;">嫉妒 I</div><input id="moon-repair-i" type="number" step="1" min="0" placeholder="不动" style="' + inputStyle + '"></div>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#64748b;line-height:1.6;margin-bottom:8px;">留空 = 不动，填 0 = 归零。重置会同时清掉「会继续往上加」的运行时字段（重力、连加冷却、冷战、事件状态）。</div>' +
+      '<button id="moon-repair-apply" style="width:100%;padding:9px;border-radius:9px;border:1px solid rgba(56,189,248,0.5);background:#0c2540;color:#7dd3fc;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">应用重置</button>' +
+      '<div id="moon-repair-log" style="margin-top:8px;font-size:11px;color:#cbd5e1;min-height:16px;line-height:1.7;"></div>' +
+      '<div style="height:1px;background:rgba(148,163,184,0.18);margin:14px 0 10px;"></div>' +
+      '<div style="font-size:11.5px;color:#e2e8f0;margin-bottom:4px;">清正文残留</div>' +
+      '<div style="font-size:10.5px;color:#94a3b8;line-height:1.7;margin-bottom:8px;">把这一局所有消息里的 [判定] / [肉体] / [心声] / [建档] 标签、<code>角色.X.好感度=</code> 这类后台行、<code>&lt;UpdateVariable&gt;</code> 里的月相字段真的删掉（含各条 swipe）。<br><span style="color:#fbbf24;">会改写聊天原文，先导出备份。</span></div>' +
+      '<button id="moon-repair-purge" style="width:100%;padding:9px;border-radius:9px;border:1px solid rgba(251,191,36,0.45);background:#1f1a0c;color:#fbbf24;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;">清理残留（会改聊天原文）</button>' +
+      '<div id="moon-repair-log2" style="margin-top:8px;font-size:11px;color:#cbd5e1;min-height:16px;line-height:1.7;"></div>';
+
+    showModalDialog('数据修复', html, null, {
+      confirmText: '关闭',
+      onOpen: function (mask) {
+        const logEl = mask.querySelector('#moon-repair-log');
+        const log2 = mask.querySelector('#moon-repair-log2');
+        const applyBtn = mask.querySelector('#moon-repair-apply');
+        const purgeBtn = mask.querySelector('#moon-repair-purge');
+        const numOrNull = function (id) {
+          const el = mask.querySelector(id);
+          if (!el) return null;
+          const raw = String(el.value || '').trim();
+          if (!raw) return null;
+          const n = Number(raw);
+          return isFinite(n) ? n : null;
+        };
+        if (applyBtn) applyBtn.addEventListener('click', async function () {
+          const scope = mask.querySelector('#moon-repair-char').value;
+          const vals = { E: numOrNull('#moon-repair-e'), P: numOrNull('#moon-repair-p'), I: numOrNull('#moon-repair-i') };
+          if (vals.E === null && vals.P === null && vals.I === null) {
+            logEl.innerHTML = '<span style="color:#fbbf24">三项都空着，没有可改的东西。</span>';
+            return;
+          }
+          logEl.innerHTML = '<span style="color:#7dd3fc">写入中…</span>';
+          const r = await resetMoonDimensions(scope, vals);
+          logEl.innerHTML = r.ok
+            ? '<span style="color:#6ee7b7">✔ ' + escapeFeatureHtml(r.msg) + '</span><br>' + r.applied.map(function (x) {
+                return escapeFeatureHtml(x.name) + ' → E' + x.E + ' / P' + x.P + ' / I' + x.I + ' / R' + x.R;
+              }).join('<br>')
+            : '<span style="color:#f87171">✖ ' + escapeFeatureHtml(r.msg) + '</span>';
+        });
+        if (purgeBtn) purgeBtn.addEventListener('click', async function () {
+          log2.innerHTML = '<span style="color:#7dd3fc">清理中…</span>';
+          const r = await purgeMoonResidueFromChat();
+          log2.innerHTML = r.ok
+            ? '<span style="color:#6ee7b7">✔ ' + escapeFeatureHtml(r.msg) + '（共 ' + r.total + ' 条）</span><br><span style="color:#94a3b8">页面若仍显示旧内容，刷新一次即可。</span>'
+            : '<span style="color:#f87171">✖ ' + escapeFeatureHtml(r.msg) + '</span>';
+        });
+      }
+    });
   }
 
   function openRerollDialog(panel) {

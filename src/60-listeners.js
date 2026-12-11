@@ -123,6 +123,9 @@
       try { injectRelationshipFactsPrompt(); } catch (e) {}
       // 掌机金手指转写的那本《后宫王神宠秘籍》：玩家点了金手指才有内容，没点就是空。
       try { injectPocketWorldBook(); } catch (e) {}
+      /* 开局建档：表里没有档案时，注一段「在正文之后顺手把档案写出来」的指令。
+         放在心声提醒之前 —— 那一句是真正的最后一条，模型更容易记住。 */
+      try { if (typeof injectBootstrapPrompt === 'function') injectBootstrapPrompt(); } catch (e) {}
       // 真正的最后一条：心声标签提醒。
       try { injectVoiceTagReminder(); } catch (e) {}
       try { saveInjectReport(); } catch (e) {}
@@ -169,6 +172,9 @@
       setTimeout(function() { checkAndPromptBackfill(); }, 3800);
       setTimeout(function() { checkAndPromptBioEnable(); }, 4600);
       setTimeout(function() { beautifySylveinaTagsInDom(); }, 1000);
+      /* 打开聊天就先挂起开局建档：这样玩家发出的第一句就带着建档指令，
+         第一条回复里就有档案 —— 不必等一个回合才补。 */
+      setTimeout(function() { try { if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open'); } catch (e) {} }, 900);
       setTimeout(function() {
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })

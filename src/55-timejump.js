@@ -46,7 +46,7 @@
       if (delta !== 0 && statData.角色) {
         for (const name in statData.角色) {
           const ch = statData.角色[name];
-          if (!ch || isCharSkeleton(ch) || ch.在场 === false) continue;
+          if (!ch || isCharSkeleton(ch) || isCharAway(ch)) continue;
           const beforeE = Number(ch.好感度) || 0;
           const afterE = clampAffection(beforeE + delta);
           const realDelta = roundCent(afterE - beforeE);

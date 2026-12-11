@@ -209,7 +209,7 @@
       let heartbeatChanged = false;
       Object.keys(res.statData.角色).forEach(function(name) {
         const ch = res.statData.角色[name];
-        if (!ch || isCharSkeleton(ch) || ch.在场 === false) return;
+        if (!ch || isCharSkeleton(ch) || isCharAway(ch)) return;
         if (!ch._quota || typeof ch._quota !== 'object') ch._quota = {};
         const q = ch._quota;
         if (String(q._心声同步楼层 == null ? '' : q._心声同步楼层) === floorKey) return;

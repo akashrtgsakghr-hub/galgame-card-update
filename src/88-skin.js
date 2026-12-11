@@ -3899,6 +3899,24 @@
     }
     return true;
   }
+  /* 模板占位名（「角色名称」「角色1」）不是人名。
+     AI 抄模板时会把它写进后台变量，早期档案就真叫这个名字，状态栏上四个大字。 */
+  function skinIsPlaceholderName(s) {
+    const v = String(s == null ? '' : s).replace(/\s+/g, '').trim();
+    if (!v) return true;
+    if (['角色名称', '角色正名', '角色名', '示例角色', '示例', '名字', '姓名', '名称',
+      '无名', '未命名', '未知角色', '未知', '{{char}}', '{{user}}', '本人', '某人'].indexOf(v) >= 0) return true;
+    if (/^角色[0-9A-Za-z一二三四五六七八九十]?$/.test(v)) return true;
+    if (/^[（(]?未命名[）)]?$/.test(v)) return true;
+    return false;
+  }
+  function skinFallbackName(idx) {
+    let card = '';
+    try { card = String(getCurrentCardName() || '').trim(); } catch (e) { card = ''; }
+    if (!card || card === '(未知卡牌)' || skinIsPlaceholderName(card)) card = '';
+    return card || ('未命名角色' + ((Number(idx) || 0) + 1));
+  }
+
   function normalizeSkinCharTable(rawChars) {
     const next = {};
     const put = function(nameHint, obj, idx) {
@@ -3908,6 +3926,8 @@
       if (!name || /^\d+$/.test(name)) name = String(skinField(obj, ['名字', '姓名', '名称', 'name']) || '').trim();
       if (!name) name = '角色' + (idx + 1);
       if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
+      /* 早期 AI 把「角色名称」当真人名写进来过：显示时回落到卡名，别在状态栏上挂四个占位字 */
+      if (skinIsPlaceholderName(name)) name = skinFallbackName(idx);
       const c = Object.assign({}, obj);
       const e = skinField(obj, SKIN_FIELD_ALIAS.好感度);
       if (c.好感度 === undefined) c.好感度 = (e === undefined ? 0 : (Number(e) || 0));

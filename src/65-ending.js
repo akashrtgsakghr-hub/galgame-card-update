@@ -478,7 +478,7 @@
          一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
          标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
          排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
-      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       /* 老版本那种用圆括号包起来的 Sylveina 标签 */
       const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
@@ -497,7 +497,7 @@
           }
         } catch (e) {}
         const textSample = el.textContent || '';
-        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|心声)\s*[|｜]/i.test(textSample)) continue;
+        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
         let stripped = rawHtml.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
         /* 心声只清「已经入档」的角色 —— 跟 ingestBackendVariables 一条口径：
@@ -525,6 +525,9 @@
     // ⓪ 对面已经回过话、但还没有档案 → 先立一份 0 值档案
     //    （必须先于 ①：否则后台变量和后面的掷骰都找不到角色，整轮被跳过）
     try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
+    /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
+       先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
+    try { await tickBootstrapAfterReply(); } catch (e) {}
     // ① 等建档落盘后再摄入本轮后台变量，避免新角色的旧快照覆盖刚收到的心声。
     try { await applyBackendVariablesFromLatest(); } catch (e) {}
     /* 攻略模式：四件事都放在标签清洗之前 —— 先处理正文，再动标签。

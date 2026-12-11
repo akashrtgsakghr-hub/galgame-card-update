@@ -153,9 +153,9 @@
       /* 判定标签：AI 只描述「这轮发生了什么」（类型 / 心情 / 方向 / 程度 / 依据），
          数值由 47-judge.js 算。这是 v5.20.0 的主通道。 */
       const parsedJudgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(latestAiText) : [];
-      /* 嫉妒的自然回落按「游戏日」走（读 _invidia.每日衰减基数），所以这里要一份当前游戏日。
-         和 processEventSystem 用的是同一个口径，不另立一套时间轴。 */
-      const dimGameDay = Math.max(0, Math.floor(Number(world._游戏日) || Number(world._内部流逝天数) || 0));
+      /* 回落不再看游戏日：P / I 都是「每回合退一个小数」，
+         记账用的是本轮签名，所以同一轮重复结算不会重复扣。
+         游戏日仍然照常推进，只是跟回落脱钩了。 */
       const primaryTarget = pickPrimaryTarget(chars, activeCharNames);
       /* 判定标签先做一对一分配：一条只能归一个角色。
          以前在循环里按角色各自 indexOf 子串匹配，「长谷川」和「长谷川茗」会同时认领同一条，
@@ -338,16 +338,26 @@
               ch._quota._dimSig[dt.dimension] = turnSignature;
             }
           }
-          /* 嫉妒自然回落：这一轮没收到 [嫉妒] 就按「每日衰减基数」往下掉。
-             不进 changedChars —— 每回合弹一条「嫉妒 -0.5」比不弹更烦；
+          /* 嫉妒自然回落：这一轮没收到 [嫉妒] 就按「每回合回落」往下掉一点点。
+             不进 changedChars —— 每回合弹一条「嫉妒 -0.1」比不弹更烦；
              面板在函数末尾统一刷新，玩家打开就能看到。
-             有标签的那轮不降，但要把当天记下来，否则第二天会把这天补扣一次。 */
+             有标签的那轮不降，但要把这一轮记下来，否则同轮重结算会补扣一次。 */
           const gotEnvyTag = dimTags.some(function(t) { return t.dimension === 'I'; });
           if (gotEnvyTag) {
-            try { applyEnvyDecay(ch, dimGameDay, { markOnly: true }); } catch (e) {}
+            try { applyEnvyDecay(ch, turnSignature, { markOnly: true }); } catch (e) {}
           } else {
-            const decay = applyEnvyDecay(ch, dimGameDay);
-            if (decay) { try { console.log('[Doki] 嫉妒回落：', name, decay.oldValue, '→', decay.newValue, '（' + decay.days + ' 天 × ' + decay.base + '）'); } catch (e) {} }
+            const decay = applyEnvyDecay(ch, turnSignature);
+            if (decay) { try { console.log('[Doki] 嫉妒回落：', name, decay.oldValue, '→', decay.newValue, '（每回合 ' + decay.base + '）'); } catch (e) {} }
+          }
+          /* 欲望同一条口径：这一轮没收到 [肉体] 就退一小口。
+             欲望本来就是即时状态，没有回落就等于只会涨；加上它还能「凭空产生」，
+             不设下坡的话几十轮之后就焊死在顶上了。 */
+          const gotLustTag = dimTags.some(function(t) { return t.dimension === 'P'; });
+          if (gotLustTag) {
+            try { applyDesireDecay(ch, turnSignature, { markOnly: true }); } catch (e) {}
+          } else {
+            const lustDecay = applyDesireDecay(ch, turnSignature);
+            if (lustDecay) { try { console.log('[Doki] 欲望回落：', name, lustDecay.oldValue, '→', lustDecay.newValue, '（每回合 ' + lustDecay.base + '）'); } catch (e) {} }
           }
         } catch (e) { try { console.warn('[Doki] 分维度结算失败：', e); } catch (e2) {} }
 

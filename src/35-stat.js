@@ -396,7 +396,7 @@
          下一轮提醒里就没这个人了，状态卡会一直停在「离场」。 */
       const names = Object.keys(chars).filter(function(n) {
         const ch = chars[n];
-        return ch && !isCharSkeleton(ch) && ch.在场 !== false;
+        return ch && !isCharSkeleton(ch) && !isCharAway(ch);
       }).slice(0, 3);
       if (!names.length) { _voiceTailNote = ''; callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false); return; }
       const lines = [];
@@ -592,6 +592,12 @@
     if (!dim || !MOON_FORMULA_PARAMS.dimToField[dim]) return null;
     const fieldName = MOON_FORMULA_PARAMS.dimToField[dim];
     const oldValue = Number(charData[fieldName]) || 0;
+    /* 离场不计欲望：人已经不在场，这一轮出现的 [肉体|…] 一律不结算。
+       以前没有这道闸，角色退场之后 P 还照涨，状态栏就成了「人不在、欲望还在爬」。
+       E / I 不受这条约束：不在场也能被提起、也能吃醋。 */
+    if (dim === 'P' && isCharAway(charData)) {
+      return { delta: 0, oldValue: oldValue, newValue: oldValue, fieldName: fieldName, dimension: 'P', emotionResult: null, isAbyss: false, weeklyBlocked: false, skipped: '不在场' };
+    }
     const base = Number(lastRoll.基础值) || 0;
     if (base === 0) {
       return { delta: 0, oldValue: oldValue, newValue: oldValue, fieldName: fieldName, dimension: dim, emotionResult: null, isAbyss: false, weeklyBlocked: false };
@@ -638,14 +644,16 @@
        每回合做一次自然回落（见 applyEnvyDecay）。 */
     if (dim === 'I' && Math.abs(delta) > 5) delta = Math.sign(delta) * 5;
     if (dim !== 'P' && Math.abs(delta) > MOON_FORMULA_PARAMS.singleCap) delta = Math.sign(delta) * MOON_FORMULA_PARAMS.singleCap;
-    /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平 */
-    delta = (dim === 'E') ? roundCent(delta) : roundHalf(delta);
+    /* E 用百分位：判定一回合可能只有 0.6~2，roundHalf 会把零头抹平。
+       P / I 从 v5.21.6 起也走百分位：它们是每回合退 0.1 / 0.25 的小数，
+       再按 0.5 取整的话，「69.9 再 +3」会被抹成 73，两边对不上账。 */
+    delta = (dim === 'R') ? roundHalf(delta) : roundCent(delta);
     /* v5.21.2：好感度不再有周额度（用户要求取消）。
        以前这里按 mode 卡每周上限，涨到额度就静默变 0；
        跟「按回复条数累积」的定位冲突 —— 聊得再多，一周也就那几分。 */
     const weeklyBlocked = false;
     if (dim === 'R') delta = 0;
-    let newValue = (dim === 'E') ? roundCent(oldValue + delta) : roundHalf(oldValue + delta);
+    let newValue = (dim === 'R') ? roundHalf(oldValue + delta) : roundCent(oldValue + delta);
     /* 下限一律 0（负数没意义）；上限只有嫉妒有。
        肉体不封顶 —— 用户要的是「可以一口气加很多」，
        硬塞一个 100 的天花板，剧情里真要连着写几场亲密戏就会卡住不动，
@@ -661,53 +669,99 @@
     if (dim === 'P' || dim === 'I') {
       const floor = Math.max(0, newValue);
       const bounded = (dim === 'I') ? Math.min(100, floor) : floor;
-      if (bounded !== newValue) { newValue = bounded; delta = roundHalf(newValue - oldValue); }
+      if (bounded !== newValue) { newValue = bounded; delta = roundCent(newValue - oldValue); }
     }
     return { delta: delta, oldValue: oldValue, newValue: newValue, fieldName: fieldName, dimension: dim, emotionResult: emotionResult, isAbyss: isAbyss, weeklyBlocked: weeklyBlocked };
   }
 
-  /* 嫉妒的自然回落。
+  /* ── P / I 的自然回落（v5.21.6：改成「每回合退一个小数」）───────────
+     旧版按「游戏日」退。问题在于玩家一晚上能聊几十轮，时钟常常跨不过一天，
+     于是回落整局都不发生 —— 欲望照样一路涨到 70+ 焊死在那里。
+     现在改成每回合退一点点，用「一个游戏日 ≈ 20 回合」折算，让每日的体感
+     和旧版对齐：
 
-     这里**不另定规则**，而是接回角色档案里本来就有的那个字段：
-       `_invidia.每日衰减基数`
-     它从 v4.6 起就写在每个角色档案的模板里（同组还有 重力等级 / 骰子判定阈值 /
-     大失败反噬值 / 主动互动阈值），只是从来没有代码去读它 —— 嫉妒一直是「只按事件变、
-     不会自己消」的状态。现在把这一条接上，用的是既有设计，不是我新发明的数值：
+       欲望 2 点/日 → 0.1 点/回合（默认，一直生效）
+       嫉妒 5 点/日 → 0.25 点/回合（默认仍是 0，即不自动退，与旧版一致）
 
-       每日衰减基数 > 0  → 每跨过一个**游戏日**，嫉妒减这么多
-       每日衰减基数 = 0  → 不自动衰减（默认值；所有老存档都是 0，行为与旧版完全一致）
+     配置（都写在角色档案 _invidia 里）：
+       欲望每回合回落 / 嫉妒每回合回落 —— 直接写每回合的数，支持小数
+       欲望衰减基数 / 每日衰减基数     —— 老字段照样认，会按 20 折算成每回合
+       任一项为 0                       → 关掉这一维的自动回落
 
-     为什么按「日」不按「回合」：醋是过一夜会淡的东西。
-     按回合算的话，玩家一晚上聊四十轮，天都没亮嫉妒就自己清零了，那不合理。
-     走 `_内部流逝天数`，和「好感周额度按游戏日重置」是同一个时间轴。
+     记 `_desireDecayTurn` / `_envyDecayTurn` 存的是「回合签名」，
+     同一轮重复结算（重 roll、重放同一楼）不会重复扣；
+     写了该类标签的那一轮也不扣（markOnly 只记账），
+     降不降由玩家做了什么决定 —— 写负值才是「被哄没了」。 */
+  const ROUNDS_PER_GAME_DAY = 20;
+  const DESIRE_DECAY_PER_TURN = 0.1;
+  const ENVY_DECAY_PER_TURN = 0;
 
-     收到 [嫉妒] 标签的那一轮不衰减 —— 那轮本来就有由头，
-     降不降由玩家做了什么决定（写负值才是「被哄好了」）。 */
-  function applyEnvyDecay(charData, gameDay, opts) {
+  function pickDecayBase(cfg, perTurnKeys, dailyKeys, fallback) {
+    const src = cfg || {};
+    for (let i = 0; i < perTurnKeys.length; i++) {
+      const raw = src[perTurnKeys[i]];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const n = Number(raw);
+      if (isFinite(n) && n >= 0) return n;
+    }
+    for (let i = 0; i < dailyKeys.length; i++) {
+      const raw = src[dailyKeys[i]];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const n = Number(raw);
+      if (isFinite(n) && n >= 0) return n / ROUNDS_PER_GAME_DAY;
+    }
+    return fallback;
+  }
+
+  function getDesireDecayBase(ch) {
+    const cfg = (ch && ch._invidia) || {};
+    return pickDecayBase(cfg, ['欲望每回合回落', '欲望回落'], ['欲望衰减基数'], DESIRE_DECAY_PER_TURN);
+  }
+
+  function getEnvyDecayBase(ch) {
+    const cfg = (ch && ch._invidia) || {};
+    return pickDecayBase(cfg, ['嫉妒每回合回落', '嫉妒回落'], ['每日衰减基数'], ENVY_DECAY_PER_TURN);
+  }
+
+  /* 通用的每回合回落：turnKey 是本轮签名（见 50-calc turnSignature）。
+     一步一步减、每步保留两位小数，所以 70 → 69.9 → 69.8 不会攒出漂移。 */
+  function applyTurnDecay(charData, turnKey, opts, cfg) {
     if (!charData) return null;
-    const cfg = charData._invidia || {};
-    const base = Number(cfg.每日衰减基数) || 0;
+    const token = String(turnKey == null ? '' : turnKey);
+    if (!token) return null;
+    const base = cfg.base;
     if (!(base > 0)) return null;
     const q = charData._quota || (charData._quota = {});
-    const day = Math.max(0, Math.floor(Number(gameDay) || 0));
-    const lastRaw = Number(q._envyDecayDay);
-    const hasLast = isFinite(lastRaw);
-    if (hasLast && day <= lastRaw) return null;
-    /* markOnly：这一轮收到了 [嫉妒]，按设计不降，但「这一天」照样要记下来。
-       不记的话，下一次衰减会从更早那天算起，把今天连本带利补扣掉 ——
-       玩家看到的是「明明安抚了她，第二天反而掉得更多」。 */
+    if (String(q[cfg.turnField] || '') === token) return null;
+    /* markOnly：这一轮确实吃了该类标签，按设计不降，但回合要记下来，
+       否则同一轮再结算一次会把这一轮补扣一遍。 */
     const markOnly = !!(opts && opts.markOnly);
-    q._envyDecayDay = day;
+    q[cfg.turnField] = token;
     if (markOnly) return null;
-    const cur = Number(charData.嫉妒值) || 0;
+    const cur = Number(charData[cfg.field]) || 0;
     if (cur <= 0) return null;
-    /* 一次跨了好几天就按天数乘。上界 7 天，避免玩家跳一年直接把嫉妒清零之后
-       又觉得「怎么一觉醒来全没了」—— 超过一周的部分不再累乘。 */
-    const days = hasLast ? Math.max(1, Math.min(7, day - lastRaw)) : 1;
-    const next = Math.max(0, roundHalf(cur - base * days));
+    const next = Math.max(0, roundCent(cur - base));
     if (next === cur) return null;
-    charData.嫉妒值 = next;
-    return { oldValue: cur, newValue: next, delta: roundHalf(next - cur), fieldName: '嫉妒值', dimension: 'I', days: days, base: base };
+    charData[cfg.field] = next;
+    return {
+      oldValue: cur, newValue: next, delta: roundCent(next - cur),
+      fieldName: cfg.field, dimension: cfg.dimension,
+      base: base, perTurn: true, turn: token
+    };
+  }
+
+  function applyEnvyDecay(charData, turnKey, opts) {
+    return applyTurnDecay(charData, turnKey, opts, {
+      base: getEnvyDecayBase(charData),
+      field: '嫉妒值', dimension: 'I', turnField: '_envyDecayTurn'
+    });
+  }
+
+  function applyDesireDecay(charData, turnKey, opts) {
+    return applyTurnDecay(charData, turnKey, opts, {
+      base: getDesireDecayBase(charData),
+      field: '肉体值', dimension: 'P', turnField: '_desireDecayTurn'
+    });
   }
 
   /* 阶段值永远等于 E 推出来的那一档。
@@ -745,7 +799,7 @@
       if (!ch || isCharSkeleton(ch)) continue;
       let score = (weight[String(ch.重要度 || '').trim()] || 2) * 1000;
       if (ch.在场 === true) score += 500;
-      else if (ch.在场 === false) score -= 500;
+      else if (isCharAway(ch)) score -= 500;
       score += Math.max(-200, Math.min(200, Number(ch.好感度) || 0));
       if (score > bestScore) { bestScore = score; best = n; }
     }

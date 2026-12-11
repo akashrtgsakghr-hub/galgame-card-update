@@ -297,6 +297,66 @@
      放宽与收紧的地方：
        放宽 —— 字段顺序不敏感，可少写角色名（单人场景），「无」只要一个方向词。
        收紧 —— 没有依据（<4 字）整条丢弃；方向和程度互相矛盾（正向 + 轻微缺程度）按缺省补。 */
+  /* ── 开局建档标签：让主 API 在写正文时顺手把初始档案写出来 ──────────
+       口径（用户反复确认）：检测到没有档案时，不另开一次模型调用，
+       而是往当前 prompt 里注一段建档指令，由正在写正文的那个 API 一并输出档案。
+       格式（脚本收走后玩家看不到）：
+         [建档|角色名|好感度|肉体值|情绪|心声|依据]
+       数值只作初始值，之后一律由判定标签推进 —— 这条只负责「开局第一笔」。 */
+  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+
+  function parseBootstrapTagBody(body) {
+    const parts = String(body || '').split(/[|｜]/).map(function (s) { return String(s).trim(); });
+    if (parts.length < 3) return null;
+    const name = String(parts[0] || '').replace(/^[\s"'「『【]+|[\s"'」』】]+$/g, '').trim();
+    if (!name) return null;
+    const nums = [];
+    const texts = [];
+    for (let i = 1; i < parts.length; i++) {
+      const p = parts[i];
+      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋' || c === '−' || c === '—') ? '-' : '+'; });
+      if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(num)) { nums.push(parseFloat(num)); continue; }
+      texts.push(p);
+    }
+    /* 至少要有好感度；肉体值缺省按 0 */
+    if (!nums.length) return null;
+    let emoji = '';
+    let voice = '';
+    let basis = '';
+    const rest = texts.filter(function (t) { return !!t; });
+    if (rest.length) {
+      /* 情绪位只放一个 emoji / 一两个字；长了说明 AI 没写情绪、直接写心声了 */
+      if (rest[0] && rest[0].length <= 8 && !/[，。！？,.!?]/.test(rest[0])) { emoji = rest[0]; rest.shift(); }
+      voice = rest[0] || '';
+      basis = rest[1] || '';
+    }
+    return {
+      charName: name,
+      E: nums[0],
+      P: nums.length > 1 ? nums[1] : 0,
+      emoji: emoji,
+      voice: voice,
+      basis: basis
+    };
+  }
+
+  function extractAllBootstrapTags(mes) {
+    const out = [];
+    if (!mes) return out;
+    const text = String(mes);
+    const re = new RegExp(BOOTSTRAP_TAG_GLOBAL_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const parsed = parseBootstrapTagBody(m[1]);
+      if (!parsed) continue;
+      parsed.index = m.index;
+      parsed.end = re.lastIndex;
+      parsed.fullMatch = m[0];
+      out.push(parsed);
+    }
+    return out;
+  }
+
   const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
   const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
@@ -536,6 +596,11 @@
     else if (dice === 1) { tier = '大失败'; delta = -10; }
     else if (total >= threshold) { tier = '成功'; delta = roundHalf((total / 2) * firstMeetCoeff(mode)); }
     else if (opts.floor !== false) { floor = Math.floor(Math.random() * FIRST_MEET_FLOOR_DICE) + 1; delta = floor; }
+    /* 开局首建要封顶：大成功一次给 30 分，两个陌生人开局直接跨进「熟人」，
+       和「阶段只由已发生的事件决定」冲突。中途入场的新角色不受这条约束。 */
+    if (opts.cap !== undefined && opts.cap !== null && isFinite(Number(opts.cap)) && Number(opts.cap) > 0 && delta > Number(opts.cap)) {
+      delta = roundHalf(Number(opts.cap));
+    }
     return { dice: dice, adv: adv, dis: dis, total: total, threshold: threshold, tier: tier, delta: delta, floor: floor };
   }
 
@@ -561,7 +626,7 @@
     const adv = tag ? tag.优势 : (opts.adv || 0);
     const dis = tag ? tag.劣势 : (opts.dis || 0);
     const useFloor = (opts.floor === undefined ? firstMeetFloorOn() : opts.floor !== false);
-    const inv = rollFirstMeetInvestment(mode, adv, dis, { floor: useFloor });
+    const inv = rollFirstMeetInvestment(mode, adv, dis, { floor: useFloor, cap: opts.cap });
     const before = Number(ch.好感度) || 0;
     const newE = clampAffection(before + inv.delta);
     ch.好感度 = newE;

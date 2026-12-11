@@ -66,6 +66,45 @@
      这两个来源都是脚本自己要求 AI 输出的，不会误伤正文里的普通名词。 */
   const BOOTSTRAP_NAME_STOP = ['你', '我', '他', 'Ta', '它', '玩家', '用户', 'User', 'user', '旁白', '众人', '大家', '系统', '未知'];
 
+  /* 老存档修复：早期 AI 把模板里的「角色名称」当真人名写进了后台变量，
+     档案里就真有一个叫「角色名称」的角色 —— 状态栏上顶着四个大字，好感度也记在它头上。
+     这里把这类键改回卡名（单人卡），整块搬过去，_quota / 心声 / 阶段一个字段都不丢。
+     返回改了几个；调用方负责写盘。 */
+  function repairPlaceholderCharKeys(statData) {
+    if (!statData || !statData.角色 || typeof statData.角色 !== 'object') return 0;
+    const chars = statData.角色;
+    const keys = Object.keys(chars).filter(function(k) { return !isCharSkeleton(chars[k]); });
+    const bad = keys.filter(function(k) { return isPlaceholderCharName(k); });
+    if (!bad.length) return 0;
+    const cardName = getAutoBootstrapCardName();
+    const canUseCard = !!cardName && !isPlaceholderCharName(cardName);
+    let renamed = 0;
+    bad.forEach(function(oldKey, idx) {
+      let target = '';
+      if (bad.length === 1 && canUseCard && !chars[cardName]) target = cardName;
+      else target = (canUseCard ? cardName : '角色') + '·' + (idx + 1);
+      if (!target || chars[target]) target = '未命名角色' + (idx + 1);
+      if (chars[target]) return;
+      chars[target] = chars[oldKey];
+      delete chars[oldKey];
+      renamed++;
+    });
+    return renamed;
+  }
+
+  const BOOTSTRAP_NAME_PLACEHOLDERS = [
+    '角色名称', '角色正名', '角色名', '示例角色', '示例', '名字', '姓名', '名称',
+    '无名', '未命名', '未知角色', '未知', '{{char}}', '{{user}}', '本人', '某人'
+  ];
+  function isPlaceholderCharName(v) {
+    const s = String(v == null ? '' : v).replace(/\s+/g, '').trim();
+    if (!s) return true;
+    if (BOOTSTRAP_NAME_PLACEHOLDERS.indexOf(s) >= 0) return true;
+    if (/^角色[0-9一二三四五六七八九十A-Za-z]?$/.test(s)) return true;
+    if (/^[（(]?未命名[）)]?$/.test(s)) return true;
+    return false;
+  }
+
   function collectNamedCharsFromMessage(text) {
     const names = [];
     const push = function(n) {
@@ -73,6 +112,8 @@
       v = v.replace(/^[「『\[【(（<]+/, '').replace(/[」』\]】)）>]+$/, '').trim();
       if (!v || v.length > 12) return;
       if (BOOTSTRAP_NAME_STOP.indexOf(v) >= 0) return;
+      /* 「角色名称」「角色1」这类是模板占位，不是人 */
+      if (isPlaceholderCharName(v)) return;
       if (names.indexOf(v) < 0) names.push(v);
     };
     const src = String(text || '');
@@ -101,6 +142,7 @@
       const n = String(m[1] || '').trim();
       if (!n || names.indexOf(n) >= 0) continue;
       if (BOOTSTRAP_NAME_STOP.indexOf(n) >= 0) continue;
+      if (isPlaceholderCharName(n)) continue;
       if (/[的了是在说问道着过他Ta我你]/.test(n)) continue;
       if (/^(?:时间|地点|地点|选项|选择|备注|状态|好感|阶段|肉体|嫉妒|心声|情绪|当前)$/.test(n)) continue;
       names.push(n);
@@ -122,6 +164,235 @@
     return '';
   }
 
+  /* ── 开局建档：注入提示词，让主 API 在写正文时一并输出档案 ─────────
+     用户口径（多次确认）：检测到没有档案，不要另开一次模型调用 ——
+     往当前对话的 prompt 里注一段建档指令，正在写正文的那个 API 顺手把
+     初始档案写进回复里，脚本收走它、建/填档，再从正文里删掉。
+     状态按聊天存，换聊天不会串；pending 期间每一轮都注入，直到收到档案。 */
+  const BOOTSTRAP_STATE_KEY = 'moon_bootstrap_state_v1';
+  const BOOTSTRAP_MAX_ROUNDS = 3;          // 连着 3 轮没写档案就回落，不再一直占 prompt
+  const BOOTSTRAP_FALLBACK_CAP = 8;        // 回落时初见骰封顶：最多「陌生人偏有好感」
+
+  function readBootstrapState() {
+    let s = null;
+    try { s = readChatFeatureValue(BOOTSTRAP_STATE_KEY, null); } catch (e) { s = null; }
+    if (!s || typeof s !== 'object' || Array.isArray(s)) s = {};
+    return {
+      pending: s.pending === true,
+      names: Array.isArray(s.names) ? s.names.filter(function (n) { return !!n; }) : [],
+      rounds: Number(s.rounds) || 0,
+      at: Number(s.at) || 0
+    };
+  }
+  function writeBootstrapState(next) {
+    const s = Object.assign({ pending: false, names: [], rounds: 0, at: 0 }, next || {});
+    try { writeChatFeatureValue(BOOTSTRAP_STATE_KEY, s); } catch (e) {}
+    return s;
+  }
+  function isBootstrapPending() { return readBootstrapState().pending; }
+  function clearBootstrapPending() { writeBootstrapState({ pending: false, names: [], rounds: 0, at: 0 }); }
+
+  /* 需要建档的角色名单：单人卡用卡名，多人卡用最近正文里点到名的人 + 世界书候选 */
+  function resolveBootstrapNames(tableEmpty) {
+    const out = [];
+    const push = function (n) {
+      const v = String(n == null ? '' : n).trim();
+      if (!v || v.length > 20) return;
+      if (isPlaceholderCharName(v)) return;
+      if (out.indexOf(v) >= 0) return;
+      out.push(v);
+    };
+    const mode = getCardMode();
+    const latestTagMsg = getLatestAiMessage();
+    const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
+    if (!tableEmpty) {
+      collectNamedCharsFromMessage(latestText).forEach(push);
+      return out;
+    }
+    if (mode !== 'multi') {
+      const cardName = getAutoBootstrapCardName();
+      if (cardName) push(cardName);
+      return out;
+    }
+    collectNamedCharsFromMessage(latestText).forEach(push);
+    if (!out.length) guessSpeakerNames(latestText).slice(0, 4).forEach(push);
+    if (!out.length && typeof wbCharacterCandidates === 'function') {
+      try { wbCharacterCandidates().slice(0, 4).forEach(function (c) { push(c && c.name); }); } catch (e) {}
+    }
+    return out;
+  }
+
+  /* 什么时候该挂起建档：开着自动建档、表里还没有真档案、且不在 pending。
+     chat-open 时调用一次，生成前的注入里再兜一次 —— 这样玩家发出的第一句
+     就带着建档指令，第一条回复里就有档案。 */
+  function armBootstrapIfNeeded(reason) {
+    try {
+      if (getSettings().autoBootstrap === false) return false;
+      const data = readMvuLatest();
+      const statData = data && data.stat_data;
+      if (!statData) return false;
+      const st = readBootstrapState();
+      if (st.pending) return true;
+      const tableEmpty = isCharsTableEmpty(statData.角色);
+      if (!tableEmpty) return false;
+      /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
+      if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
+      const names = resolveBootstrapNames(true);
+      if (!names.length) return false;
+      writeBootstrapState({ pending: true, names: names.slice(0, 6), rounds: 0, at: Date.now() });
+      try { console.log('[月相] 已经挂起开局建档，等待主 AI 在回复里输出档案：' + names.join('、')); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* 每一轮生成前注入。文本要写成「命令」而不是「说明」——
+     模型在同一个 prompt 里同时看到演绎规则和这一段，越靠后越容易被执行。 */
+  function injectBootstrapPrompt() {
+    const key = PROMPT_KEY + '_bootstrap';
+    try {
+      if (getSettings().autoBootstrap === false) { callSetPrompt(key, '', 0, 1, false); return false; }
+      armBootstrapIfNeeded('inject');
+      const st = readBootstrapState();
+      if (!st.pending) { callSetPrompt(key, '', 0, 1, false); return false; }
+      const names = st.names.slice(0, 6);
+      if (!names.length) { callSetPrompt(key, '', 0, 1, false); return false; }
+      const multi = getCardMode() === 'multi';
+      const lines = [];
+      lines.push('═══════════════════════════════════');
+      lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
+      lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      lines.push('');
+      lines.push('【只能依据已经发生的事实】角色卡的人设与场景、玩家的 persona、开场白、已有对话。');
+      lines.push('· 角色卡里写的后期感情、终态关系只是潜在方向，不得当作开局起点，也不得提前显现。');
+      lines.push('· 熟悉、信任、依恋必须有具体事件支撑；没有新事件就按最低档。');
+      lines.push('· 不得读心，不得默认选最暧昧的解释；证据不足就是证据不足。');
+      lines.push('· 角色卡的性格（温柔、宠溺、纵容）只决定说话方式，不决定关系起点。');
+      lines.push('');
+      lines.push('【数值尺度】');
+      lines.push('· 此前互不相识、或开场白就是第一次见面 → 好感度 0~5，陌生人。');
+      lines.push('· 人设/世界书已写明有过相处（同学、同事、邻居、常客）→ 10~30，按实际熟悉度取低；超过 30 必须能引用原文。');
+      lines.push('· 明确写了长期亲密关系（恋人、夫妻、多年挚友）→ 60 以上，依据里引用原文。');
+      lines.push('· 有明确冲突、厌恶、背叛 → 给负值。');
+      lines.push('· 肉体值只按已写明的身体接触事实给，没有就 0。');
+      lines.push('');
+      lines.push('【输出格式】正文写完之后，每个角色单独一行，不要放进代码块：');
+      lines.push('[建档|角色名|好感度|肉体值|情绪|心声|依据]');
+      lines.push('例：[建档|' + names[0] + '|3|0|😐|这人刚才那句话有点意思。|仅开场白初见，无相处史]');
+      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（每个一行，一人一条）' : ''));
+      lines.push('· 角色名用角色卡里的本名，别写「角色名称」「角色1」这类占位词；玩家 / {{user}} 不建。');
+      lines.push('· 情绪只放一个 emoji；心声 15~30 字、第一人称；依据 ≤40 字，引用原文或写「仅开场白初见」。');
+      lines.push('· 这几行脚本会自己收走，玩家看不到，所以不要写进叙事里，也不要复述数值。');
+      callSetPrompt(key, lines.join('\n'), 0, 1, false);
+      return true;
+    } catch (e) {
+      try { callSetPrompt(key, '', 0, 1, false); } catch (e2) {}
+      return false;
+    }
+  }
+
+  /* 收主 AI 写出来的 [建档|…]：建/填档 + 从正文删掉 + 解除挂起。
+     数值在这一步落定，之后一律由判定标签推进，不再走初见骰。 */
+  async function applyBootstrapTagsFromLatest() {
+    try {
+      if (typeof extractAllBootstrapTags !== 'function') return 0;
+      const found = getLatestAiMessage();
+      if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
+      const raw = String(found.msg.mes);
+      if (!/建档\s*[|｜]/.test(raw)) return 0;
+      const tags = extractAllBootstrapTags(raw);
+      if (!tags.length) return 0;
+
+      const data = readMvuLatest();
+      const statData = data && data.stat_data;
+      if (!statData) return 0;
+      if (!statData.角色 || typeof statData.角色 !== 'object') statData.角色 = {};
+      const now = String((statData.世界 && statData.世界.时间) || '2000年01月01日 · 星期六 · 00:00');
+      const fresh = buildAutoBootstrapEntry(now);
+      const made = [];
+      for (let i = 0; i < tags.length; i++) {
+        const t = tags[i];
+        if (!t || !t.charName) continue;
+        if (isPlaceholderCharName(t.charName)) continue;
+        const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, t.charName) || t.charName) : t.charName);
+        let entry = statData.角色[n];
+        if (!entry || typeof entry !== 'object') {
+          entry = JSON.parse(JSON.stringify(fresh));
+          statData.角色[n] = entry;
+        } else if (isCharSkeleton(entry)) {
+          entry = fillSkeletonEntry(entry, fresh);
+          statData.角色[n] = entry;
+        }
+        entry.好感度 = clampAffection(t.E);
+        entry.阶段值 = getRStageFromE(entry.好感度).r;
+        entry.肉体值 = Math.max(0, Number(t.P) || 0);
+        if (t.emoji) entry.情绪 = String(t.emoji).slice(0, 8);
+        if (t.voice) entry.心声 = String(t.voice).slice(0, 60);
+        if (!entry._quota || typeof entry._quota !== 'object') entry._quota = {};
+        entry._quota._firstMeetDone = true;
+        entry._quota._初见待结算 = false;
+        entry._quota._开局待判定 = false;
+        entry._quota._autoBootstrapped = true;
+        entry._quota._开局来源 = '主 AI 建档';
+        entry._quota._开局依据 = String(t.basis || '').slice(0, 80);
+        made.push(n);
+      }
+      if (!made.length) return 0;
+
+      /* 从正文里删掉：这些行只给脚本看 */
+      let cleaned = raw.replace(new RegExp(BOOTSTRAP_TAG_GLOBAL_RE.source, 'gi'), '');
+      cleaned = cleaned.replace(/<p>\s*<\/p>/gi, '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').trim();
+      found.msg.mes = cleaned;
+
+      /* 迁移标记必须写在落盘之前：写在 writeMvuLatest 之后等于只改了内存，
+         下次读回来还是旧值，于是「已经建过档」的判断一直为假。 */
+      statData[MIGRATED_FLAG] = true;
+      const ok = await writeMvuLatest(statData);
+      if (!ok) return made.length;
+      /* 只解掉「这一轮真的建好了」的人：多人卡一次要给四五个角色写档案，
+         模型漏写一两个很常见。以前收到任意一条就整体解除挂起，
+         剩下的角色就再也不会被提醒了 —— 名单要按剩余的重写，下一轮继续追。 */
+      try {
+        const st = readBootstrapState();
+        const stillMissing = st.names.filter(function (n) {
+          const hit = (typeof _findCharKey === 'function') ? _findCharKey(statData.角色, n) : '';
+          if (!hit) return true;
+          const ch = statData.角色[hit];
+          return !ch || isCharSkeleton(ch) || (ch._quota && ch._quota._开局待判定 === true);
+        });
+        if (stillMissing.length) {
+          writeBootstrapState({ pending: true, names: stillMissing, rounds: st.rounds, at: st.at || Date.now() });
+        } else {
+          clearBootstrapPending();
+        }
+      } catch (e) { clearBootstrapPending(); }
+      try { toast('开局档案已建立：' + made.map(function (n) { return n + ' ' + formatEShow(statData.角色[n].好感度); }).join('、'), 'success'); } catch (e) {}
+      try { console.log('[月相] 主 AI 建档：' + made.join('、')); } catch (e) {}
+      return made.length;
+    } catch (e) { return 0; }
+  }
+
+  /* 每轮回复后调一次：收到档案就收尾；没收到就记一轮，够了就回落 */
+  async function tickBootstrapAfterReply() {
+    let got = 0;
+    try { got = await applyBootstrapTagsFromLatest(); } catch (e) { got = 0; }
+    if (got > 0) return got;
+    const st = readBootstrapState();
+    if (!st.pending) return 0;
+    writeBootstrapState({ pending: true, names: st.names, rounds: st.rounds + 1, at: st.at || Date.now() });
+    try { await bootstrapFallbackIfStuck(); } catch (e) {}
+    return 0;
+  }
+
+  /* 挂起太久没等到档案：回落到「0 值骨架 + 初见骰（封顶 8）」，别让玩家一直空着 */
+  async function bootstrapFallbackIfStuck() {
+    const st = readBootstrapState();
+    if (!st.pending) return false;
+    if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
+    clearBootstrapPending();
+    try { await autoBootstrapCharacter('fallback'); } catch (e) {}
+    return true;
+  }
+
   function buildAutoBootstrapEntry(worldTime) {
     const now = String(worldTime || '2000年01月01日 · 星期六 · 00:00');
     const stage = getRStageFromE(0);
@@ -129,7 +400,7 @@
       语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
       好感度: 0, 肉体值: 0, 阶段值: stage.r, 嫉妒值: 0,
       情绪: '😐', 心声: '……', 在场: true, 重要度: '主要',
-      _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+      _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
       _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
       _quota: {
         好感度周上限已用: 0, 周上限起始: now, R阶段门: false,
@@ -179,6 +450,15 @@
       const data = readMvuLatest();
       if (!data || !data.stat_data) return null;
       const statData = data.stat_data;
+      /* 老存档里如果已经躺着「角色名称」这种占位键，先改回卡名 ——
+         否则状态栏会一直顶着四个占位大字，而且好感度记在一个不存在的人头上。 */
+      try {
+        const repaired = repairPlaceholderCharKeys(statData);
+        if (repaired) {
+          await writeMvuLatest(statData);
+          try { console.log('[月相] 已把占位角色键改回真名：' + repaired + ' 个'); } catch (e) {}
+        }
+      } catch (e) {}
       const tableEmpty = isCharsTableEmpty(statData.角色);
 
       const mode = getCardMode();
@@ -202,6 +482,7 @@
       const pushName = function(n) {
         const v = String(n || '').trim();
         if (!v) return;
+        if (isPlaceholderCharName(v)) return;
         /* 玩家勾过「永久不再建档」的人，无论从哪条路进来都不建 */
         try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(v)) return; } catch (e) {}
         if (names.indexOf(v) < 0) names.push(v);
@@ -263,11 +544,23 @@
       if (world._内部流逝天数 === undefined || !isFinite(Number(world._内部流逝天数))) world._内部流逝天数 = 0;
       if (!statData.角色 || typeof statData.角色 !== 'object') statData.角色 = {};
 
+      /* ── 开局建档的口径（v5.21.5 改）─────────────────────────────
+         检测到没有档案时，不另开一次模型调用，而是挂起一份「待建档」状态：
+         下一轮生成前把建档指令注进当前 prompt，由正在写正文的主 API
+         在回复里一并输出 [建档|…]；applyBootstrapTagsFromLatest 收到后建/填档。
+         这里只建 0 值骨架（让状态卡有东西显示），并且不掷初见骰 ——
+         否则陌生人又会被初见骰顶进「熟人」。 */
+      let awaitingBootstrap = false;
+      if (tableEmpty) {
+        try { awaitingBootstrap = armBootstrapIfNeeded(reason === 'silent' ? 'silent' : reason); } catch (e) {}
+      }
+
       const fresh = buildAutoBootstrapEntry(now);
       const made = [];
       for (let i = 0; i < names.length; i++) {
         const raw = names[i];
         if (!raw) continue;
+        if (isPlaceholderCharName(raw)) continue;
         /* 先把 AI 写的名字对回档案里已有的键，别按字面新建一个人。
            档案是按卡名建的（「长谷川 茗」），AI 写的是剧情里的名字（「长谷川」/「长谷川茗」）——
            以前这里直接 statData.角色[n] 取不到就新建一份 0 值档案，于是同一个角色长出两个：
@@ -276,13 +569,26 @@
         const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, raw) || raw) : raw);
         const exist = statData.角色[n];
         if (exist && !isCharSkeleton(exist)) continue;
-        if (exist) statData.角色[n] = fillSkeletonEntry(exist, fresh);
-        else {
-          const entry = JSON.parse(JSON.stringify(fresh));
+        let entry;
+        if (exist) {
+          statData.角色[n] = fillSkeletonEntry(exist, fresh);
+          entry = statData.角色[n];
+        } else {
+          entry = JSON.parse(JSON.stringify(fresh));
           /* 补录进来的新人先按「次要」算，免得抢了主攻略对象的戏；
              卡名本人和第一份档案仍然是「主要」。 */
           if (!tableEmpty && n !== cardName) entry.重要度 = '次要';
           statData.角色[n] = entry;
+        }
+        /* 开局首建：先挂成「等主 AI 写档案」。
+           初见骰标记为已完成，免得 0 值骨架在这一步被掷出一个起点 ——
+           初始数值只认主 AI 写的那条 [建档|…]。 */
+        if (tableEmpty && awaitingBootstrap) {
+          if (!entry._quota || typeof entry._quota !== 'object') entry._quota = JSON.parse(JSON.stringify(fresh._quota));
+          entry._quota._开局待判定 = true;
+          entry._quota._初见待结算 = false;
+          entry._quota._firstMeetDone = true;
+          entry._quota._开局来源 = '待主 AI 建档';
         }
         made.push(n);
       }
@@ -311,11 +617,16 @@
             const n = made[i];
             const ch = sd.角色[n];
             if (!ch || !ch._quota || ch._quota._firstMeetDone === true) continue;
+            /* 等着主 AI 写档案的那一批不掷：初始值由 [建档|…] 给 */
+            if (ch._quota._开局待判定 === true) continue;
             try {
               const inv = await processFirstMeetForChar(n, ch, getCurrentMode(), {
                 allowScriptRoll: true,
                 force: true,
                 worldTime: now,
+                /* 开局首建封顶 8：初见骰大成功一次 +30 会把陌生人直接送进「熟人」档。
+                   中途入场的新角色不封，照原规则走。 */
+                cap: tableEmpty ? 8 : 0,
                 source: tableEmpty ? '自动建档' : '新角色入档'
               });
               if (inv) firstMeetNotes.push(n + ' E' + (inv.delta >= 0 ? '+' : '') + inv.delta + '（' + inv.tier + '）');
@@ -325,11 +636,12 @@
         }
       } catch (e) {}
 
-      try { console.log('[月相] 自动建档：' + made.join('、') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
+      try { console.log('[月相] 自动建档：' + made.join('、') + (awaitingBootstrap ? ' / 等主 AI 写初始档案' : '') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
       if (reason !== 'silent') {
         const fmTxt = firstMeetNotes.length ? ' · 初见 ' + firstMeetNotes.join('、') : '';
+        const waitTxt = (tableEmpty && awaitingBootstrap) ? ' · 开局关系由 AI 结合角色卡与你的设定判断，下一条回复里出档案' : '';
         toast(tableEmpty
-          ? '已自动建好档案' + fmTxt + ' · 想更贴合开场可点「🚀 开局适配」校准'
+          ? '已建好档案骨架' + waitTxt + fmTxt
           : '新角色已入档：' + made.join('、') + fmTxt, 'info');
       }
       try { refreshPanel(); } catch (e) {}
@@ -494,7 +806,7 @@ async function applyAdaptiveOpening(charName, values) {
         好感度: clampAffection(values.e), 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
         情绪: values.emoji || '😐', 心声: values.voice || '……',
         在场: true, 重要度: values.importance || '主要',
-        _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+        _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
         _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
         _quota: {
           好感度周上限已用: values.好感度周上限已用 || 0,
@@ -689,7 +1001,7 @@ async function applyAdaptiveOpening(charName, values) {
           语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
           好感度: clampAffection(item.好感度), 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
           情绪: item.情绪, 心声: item.心声, 在场: true, 重要度: item.重要度 || '主要',
-          _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+          _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
           _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
           _quota: {
             好感度周上限已用: 0, 周上限起始: now, R阶段门: false, 下次暗掷: now, 玩家本周已掷: false, 玩家冷却至: now,
@@ -720,6 +1032,8 @@ async function applyAdaptiveOpening(charName, values) {
       }
     });
     const ok = await writeMvuLatest(statData);
+    /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
+    if (ok) { try { clearBootstrapPending(); } catch (e) {} }
     if (ok) { toast('多人卡批量建档完成：' + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }

@@ -1429,6 +1429,20 @@
     } });
   }
 
+  /* 占位名（「角色名称」「角色1」）在面板上显示成卡名。
+     有些老存档的键就是占位符 —— 档案键不动（怕和 AI 写入对不上），只改展示。 */
+  function lcdDisplayName(name) {
+    const n = String(name == null ? '' : name).trim();
+    if (!n) return n;
+    if (typeof skinIsPlaceholderName === 'function' && skinIsPlaceholderName(n)) {
+      let card = '';
+      try { card = String(getCurrentCardName() || '').trim(); } catch (e) { card = ''; }
+      if (card && card !== '(未知卡牌)' && !skinIsPlaceholderName(card)) return card;
+      return '未命名角色';
+    }
+    return n;
+  }
+
   function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn) {
     const data = readMvuLatest();
     const stat = data && data.stat_data || {};
@@ -1441,7 +1455,7 @@
     const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
     const hasApi = hasValidCustomAIConfig();
     const apiModel = hasApi ? getCustomAIConfig().model : '未设';
-    const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(name) + '</option>'; }).join('');
+    const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
     const pageNames = ['Ta的状态', '其他角色', '接下来', '这个聊天的字数'];
     const shortLabels = ['状态', '角色', '事件', '字数'];
@@ -1458,13 +1472,13 @@
     const quickCharSummary = ch
       ? '<div style="padding:6px 8px;margin-top:6px;border:1px solid #151d14;font-size:11.5px;line-height:1.4;background:rgba(21,29,20,0.06);">' +
           '<div style="font-weight:bold;margin-bottom:4px;display:flex;justify-content:space-between;border-bottom:1px solid rgba(21,29,20,0.4);padding-bottom:3px;">' +
-            '<span>' + lcdEscape(selected) + '</span>' +
+            '<span>' + lcdEscape(lcdDisplayName(selected)) + '</span>' +
             '<span>' + lcdEscape(stageInfo.name) + '</span>' +
           '</div>' +
           '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eVal + 100, 200) + '<span class="mp-rpg-stat-val">' + eVal.toFixed(1) + '</span></div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(0) + '</span></div>' +
+          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(1) + '</span></div>' +
           '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rVal, 5) + '<span class="mp-rpg-stat-val">' + rVal + ' 级</span></div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(0) + '</span></div>' +
+          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
         '</div>'
       : '';
 
