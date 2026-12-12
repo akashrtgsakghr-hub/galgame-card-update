@@ -13117,6 +13117,7 @@ ruled, .mp-ruled{display:none !important;}
 
   const SKIN_KEY = 'moon_phase_message_skin_v1';
   const SKIN_BOOK_THEME_KEY = 'moon_phase_message_skin_book_theme_v1';
+  const SKIN_TICKET_THEME_KEY = 'moon_phase_message_skin_ticket_theme_v1';
   const SKIN_MAX_MESSAGES = 30;
   const SKIN_HOLDER_CLASS = 'mp-msg-skin';
 
@@ -13808,7 +13809,7 @@ ruled, .mp-ruled{display:none !important;}
     z-index: 2;
   }
   .tkt-container.is-open .tkt-body {
-    max-height: 2000px;
+    max-height: 5000px;
     padding: 20px 24px 22px 24px;
     border-top: 1.5px dashed var(--t-border);
   }
@@ -14379,18 +14380,29 @@ ruled, .mp-ruled{display:none !important;}
   align-items: center;
   gap: 8px;
   text-align: left;
-  padding: 7px 11px;
-  background: var(--mpp-paper);
+  padding: 8px 12px;
+  background-color: var(--mpp-paper);
+  background-image: linear-gradient(180deg, rgba(252, 246, 232, .5), rgba(214, 198, 166, .22));
   color: var(--mpp-ink);
-  border: 1px solid var(--mpp-rule);
-  box-shadow: inset 0 0 0 3px var(--mpp-paper), inset 0 0 0 4px rgba(23, 19, 14, .35);
-  font: 900 12px/1.4 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
-  letter-spacing: .1em;
+  border: 2px solid var(--mpp-rule);
+  box-shadow: inset 0 0 0 2px var(--mpp-paper), inset 0 0 0 3px var(--mpp-hair), 0 3px 8px -4px var(--mpp-shadow);
+  font: 900 12px/1.35 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  letter-spacing: .08em;
   cursor: pointer;
   box-sizing: border-box;
   transition: background-color .16s ease-out;
 }
-.mp-skin-prophet .mpp-fold:hover { background: var(--mpp-paper-2); }
+.mp-skin-prophet .mpp-fold-sub {
+  font: 400 10px/1.2 "Songti SC", "Noto Serif SC", "SimSun", serif;
+  color: var(--mpp-ink-2);
+  letter-spacing: .04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mp-skin-prophet .mpp-fold:hover { background-color: var(--mpp-paper-2); }
 .mp-skin-prophet .mpp-fold:focus-visible {
   outline: 2px solid var(--mpp-seal);
   outline-offset: 2px;
@@ -14447,30 +14459,35 @@ ruled, .mp-ruled{display:none !important;}
   display: flow-root;
   box-sizing: border-box;
   width: 100%;
-  padding: clamp(9px, 1.5cqw, 14px) clamp(10px, 1.8cqw, 16px) 7px;
+  padding: clamp(10px, 1.8cqw, 16px) clamp(11px, 2cqw, 18px) 9px;
   background-color: var(--mpp-paper);
   background-image:
-    /* 四角压暗，模拟纸张边缘的旧色；顶部高光是暖白，不用 255 的白 */
-    radial-gradient(120% 90% at 50% 0%, rgba(252, 246, 232, .45), transparent 60%),
-    radial-gradient(90% 110% at 0% 100%, rgba(120, 100, 66, .13), transparent 62%),
-    radial-gradient(90% 110% at 100% 0%, rgba(120, 100, 66, .1), transparent 58%);
-  border: 1px solid #b3a486;
+    /* 旧新闻纸水平折痕 + 四角泛黄压暗 */
+    linear-gradient(180deg, transparent 49.4%, rgba(74, 58, 36, .11) 49.9%, rgba(252, 246, 232, .35) 50.4%, transparent 51%),
+    radial-gradient(125% 90% at 50% 0%, rgba(252, 246, 232, .45), transparent 62%),
+    radial-gradient(90% 110% at 0% 100%, rgba(132, 106, 66, .20), transparent 60%),
+    radial-gradient(90% 110% at 100% 0%, rgba(132, 106, 66, .16), transparent 58%),
+    radial-gradient(90% 110% at 100% 100%, rgba(112, 88, 52, .18), transparent 55%);
+  border: 2px solid var(--mpp-rule);
   box-shadow:
-    0 1px 0 rgba(250, 244, 230, .38) inset,
-    0 6px 16px -6px var(--mpp-shadow);
+    inset 0 0 0 3px var(--mpp-paper),
+    inset 0 0 0 4px var(--mpp-hair),
+    0 10px 24px -10px var(--mpp-shadow);
   animation: mpp-unfold var(--mp-dur-drag, 300ms) var(--mp-ease-drag, cubic-bezier(.16, 1, .3, 1)) both;
 }
 
-/* 印刷网点：极淡一层，让纸面不是纯色块 */
+/* 印刷网点与纤维纹：让纸面呈现真实铅字旧报质感 */
 .mp-skin-prophet .mpp-paper::before {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  opacity: .18;
-  background-image: radial-gradient(circle at center, rgba(60, 48, 30, .5) .5px, transparent .6px);
-  background-size: 3px 3px;
+  opacity: .22;
+  background-image:
+    radial-gradient(circle at center, rgba(60, 48, 30, .48) .5px, transparent .6px),
+    repeating-linear-gradient(90deg, rgba(96, 76, 46, .04) 0 1px, transparent 1px 5px);
+  background-size: 3px 3px, 100% 100%;
   mix-blend-mode: multiply;
 }
 .mp-skin-prophet .mpp-paper > * { position: relative; z-index: 1; }
@@ -14501,25 +14518,27 @@ ruled, .mp-ruled{display:none !important;}
   color: var(--mpp-ink);
 }
 
-/* ── 报头：DAILY ⚡ PROPHET 一行 ──────────────────────────── */
+/* ── 报头：DAILY ⚡ PROPHET 维多利亚铅字粗衬线大报头 ─────────── */
 .mp-skin-prophet .mpp-mast {
-  padding: 2px 0 2px;
-  border-bottom: 2px solid var(--mpp-rule);
+  padding: 4px 0 3px;
+  border-top: 3px double var(--mpp-rule);
+  border-bottom: 4px double var(--mpp-rule);
+  margin-top: 2px;
 }
 .mp-skin-prophet .mpp-mast-en {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .04em;
+  gap: .05em;
   font-family: Georgia, "Times New Roman", "Songti SC", serif;
-  font-weight: 600;
-  /* 字号按容器宽算：报头要撑满整行，中缝才不会空出一大块 */
-  font-size: clamp(21px, 10.2cqw, 92px);
-  line-height: .84;
-  letter-spacing: -.018em;
+  font-weight: 900;
+  font-size: clamp(22px, 9.6cqw, 86px);
+  line-height: .88;
+  letter-spacing: -.02em;
   text-transform: uppercase;
   color: var(--mpp-ink);
-  -webkit-text-stroke: .35px currentColor; /* 合成一层厚度，接近道具的粗衬线 */
+  text-shadow: 1px 1px 0 rgba(163, 130, 63, .28);
+  -webkit-text-stroke: .35px currentColor;
   overflow: hidden;
 }
 .mp-skin-prophet .mpp-mast-word { flex: 0 0 auto; }
@@ -14638,42 +14657,56 @@ ruled, .mp-ruled{display:none !important;}
   user-select: none;
 }
 
-/* 栏目标签：全版唯一的红色 */
+/* 栏目标签：头版黑底反白独家条（负面用印泥红底反白） */
 .mp-skin-prophet .mpp-kicker {
   display: inline-block;
-  font: 600 7.5px/1.5 "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  letter-spacing: 0.14em;
-  text-indent: .22em;
-  padding: 1px 5px;
+  font: 900 8.5px/1.45 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.16em;
+  text-indent: .18em;
+  padding: 2px 8px;
+  background: var(--mpp-ink);
   border: 1px solid var(--mpp-ink);
-  color: var(--mpp-ink);
+  color: var(--mpp-paper);
   text-transform: uppercase;
 }
 .mp-skin-prophet .mpp-kicker.is-seal {
-  color: var(--mpp-seal);
+  background: var(--mpp-seal);
+  color: var(--mpp-paper);
   border-color: var(--mpp-seal);
 }
+.mp-skin-prophet .mpp-exclusive-tag {
+  display: inline-block;
+  margin-left: 6px;
+  font: 600 8.5px/1.4 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.18em;
+  color: var(--mpp-seal);
+  text-transform: uppercase;
+}
 
-/* 头条：左对齐阶梯，大字压小字 */
+/* 头条：电影大报风格，可点击直达完整版大报 */
 .mp-skin-prophet .mpp-headline {
-  margin: 4px 0 0;
-  font-family: "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  margin: 5px 0 0;
+  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
   font-weight: 900;
-  line-height: .95;
-  letter-spacing: -.005em;
+  line-height: .98;
+  letter-spacing: .01em;
   color: var(--mpp-ink);
   text-wrap: balance;
+  cursor: pointer;
 }
+.mp-skin-prophet .mpp-headline:hover .mpp-hl-a { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .mp-skin-prophet .mpp-hl-a {
   display: block;
-  font-size: clamp(25px, 8.4cqw, 52px);
-  -webkit-text-stroke: .3px currentColor;
+  font-size: clamp(26px, 8.2cqw, 52px);
+  -webkit-text-stroke: .35px currentColor;
 }
 .mp-skin-prophet .mpp-hl-b {
   display: block;
-  font-size: clamp(19px, 6.4cqw, 38px);
-  -webkit-text-stroke: .25px currentColor;
-  margin-top: .06em;
+  font-size: clamp(18px, 5.4cqw, 34px);
+  letter-spacing: .04em;
+  padding: 2px 0 3px;
+  margin-top: .12em;
+  border-top: 1px solid var(--mpp-hair);
 }
 
 /* 引题 */
@@ -14697,29 +14730,85 @@ ruled, .mp-ruled{display:none !important;}
   border-bottom: 3px double var(--mpp-rule);
 }
 
-/* ── 正文两栏 ─────────────────────────────────────────────── */
+/* ── 非对称头版双区：左主报道与动态魔法相框 + 右侧资料与花边专栏 ── */
+.mp-skin-prophet .mpp-front-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 7px;
+  align-items: start;
+}
+.mp-skin-prophet .mpp-front-side {
+  border-left: 1px solid var(--mpp-rule);
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+/* ── 正文两栏 + 维多利亚反白方框首字下沉 ────────────────────── */
 .mp-skin-prophet .mpp-copy {
-  margin-top: 6px;
+  margin-top: 0;
   columns: 2;
   column-gap: 11px;
-  column-rule: 1px solid rgba(58, 50, 37, .26);
+  column-rule: 1px solid rgba(58, 50, 37, .28);
   font-size: 11px;
-  line-height: 1.62;
+  line-height: 1.65;
   text-align: justify;
   text-justify: inter-ideograph;
   hyphens: auto;
 }
 .mp-skin-prophet .mpp-copy p {
-  margin: 0 0 .5em;
+  margin: 0 0 .55em;
   break-inside: avoid-column;
   text-wrap: pretty;
 }
 .mp-skin-prophet .mpp-copy p:last-child { margin-bottom: 0; }
-/* 首段首字下沉（中文用「据」字起） */
 .mp-skin-prophet .mpp-copy p.is-lead::first-letter {
   float: left;
-  font: 900 1.85em/.82 "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  padding: .06em .1em 0 0;
+  font: 900 1.75em/.9 "Songti SC", "Noto Serif SC", serif;
+  padding: 2px 5px;
+  margin: 2px 5px 0 0;
+  background: var(--mpp-ink);
+  color: var(--mpp-paper);
+}
+.mp-skin-prophet .mpp-photo-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  z-index: 2;
+  padding: 1px 6px;
+  background: rgba(37, 31, 24, .78);
+  border: 1px solid rgba(245, 237, 219, .45);
+  color: #f5eddb;
+  font: 600 8px/1.4 "Noto Sans SC", Georgia, serif;
+  letter-spacing: .12em;
+}
+.mp-skin-prophet .mpp-photo-frame { cursor: pointer; }
+.mp-skin-prophet .mpp-full-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin-top: 7px;
+  padding: 6px 10px;
+  background: var(--mpp-ink);
+  color: var(--mpp-paper);
+  border: 1px solid var(--mpp-rule);
+  font: 600 10.5px/1.3 "Noto Sans SC", "Songti SC", serif;
+  letter-spacing: .12em;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: opacity .16s ease;
+}
+.mp-skin-prophet .mpp-full-bar:hover { opacity: .88; }
+.mp-skin-prophet .mpp-full-bar em {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: .08em;
+  opacity: .85;
 }
 
 /* 照片跨栏置顶：矮横幅，别把整张卡撑成一米高 */
@@ -14828,18 +14917,19 @@ ruled, .mp-ruled{display:none !important;}
   padding-bottom: 3px;
 }
 
-/* ── 底部小框：天气 + 开奖 ────────────────────────────────── */
+/* ── 底部小框：侧栏或底栏里的魔法气象 + 开奖 ────────────────── */
 .mp-skin-prophet .mpp-strip {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 7px;
-  margin-top: 6px;
-  padding-top: 5px;
-  border-top: 3px double var(--mpp-rule);
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .mp-skin-prophet .mpp-box {
   border: 1px solid var(--mpp-rule);
-  padding: 3px 5px 4px;
+  box-shadow: inset 0 0 0 2px var(--mpp-paper), inset 0 0 0 3px var(--mpp-hair);
+  padding: 5px 7px 6px;
   min-width: 0;
 }
 .mp-skin-prophet .mpp-box-head {
@@ -15014,13 +15104,15 @@ ruled, .mp-ruled{display:none !important;}
   margin-top: 3px;
 }
 
-/* ── 窄屏：拆掉两侧竖栏，正文收单栏 ─────────────────────── */
-@media (max-width: 560px) {
+/* ── 窄屏：拆掉两侧竖栏与双区，正文收单栏 ───────────────────── */
+@media (max-width: 600px) {
   .mp-skin-prophet .mpp-frame { grid-template-columns: minmax(0, 1fr); }
   .mp-skin-prophet .mpp-rail { display: none; }
   .mp-skin-prophet .mpp-core { padding: 5px 1px 6px; }
+  .mp-skin-prophet .mpp-front-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mp-skin-prophet .mpp-front-side { border-left: 0; border-top: 2px double var(--mpp-rule); padding-left: 0; padding-top: 7px; }
   .mp-skin-prophet .mpp-copy { columns: 1; font-size: 11.5px; }
-  .mp-skin-prophet .mpp-photo { height: clamp(84px, 26cqw, 116px); }
+  .mp-skin-prophet .mpp-photo { height: clamp(92px, 28cqw, 124px); }
   .mp-skin-prophet .mpp-strip { grid-template-columns: 1fr; }
   .mp-skin-prophet .mpp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 5px; }
   .mp-skin-prophet .mpp-stat:nth-child(3) { border-left: 0; padding-left: 0; }
@@ -15105,9 +15197,134 @@ ruled, .mp-ruled{display:none !important;}
   transition: color 180ms ease, background-color 180ms ease;
 }
 .mp-skin-prophet .mpp-theme:hover { color: var(--mpp-ink); background: var(--mpp-paper-2); }
-.mp-skin-prophet .mpp-theme:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--mpp-paper), 0 0 0 3px var(--mpp-seal);
+/* ── 完整版大报弹窗阅读器（点一下头版/按钮展开完整特刊） ───────── */
+#moon-prophet-full-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483654;
+  background: radial-gradient(circle at center, rgba(32, 26, 20, .82) 0%, rgba(16, 13, 10, .92) 100%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(10px, 2.2vw, 24px);
+  box-sizing: border-box;
+}
+#moon-prophet-full-mask .mpp-full-shell {
+  width: min(980px, 100%);
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+}
+#moon-prophet-full-mask .mpp-full-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--mpp-ink);
+  color: var(--mpp-paper);
+  border: 2px solid var(--mpp-rule);
+  border-bottom: 0;
+  font: 600 11px/1.3 "Noto Sans SC", "Songti SC", serif;
+  letter-spacing: .12em;
+}
+#moon-prophet-full-mask .mpp-full-actions { display: flex; gap: 6px; align-items: center; }
+#moon-prophet-full-mask .mpp-full-btn {
+  padding: 4px 10px;
+  border: 1px solid rgba(245, 237, 219, .45);
+  background: transparent;
+  color: var(--mpp-paper);
+  font: 600 10.5px/1.3 "Noto Sans SC", serif;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+#moon-prophet-full-mask .mpp-full-btn:hover { background: rgba(245, 237, 219, .14); }
+#moon-prophet-full-mask .mp-skin-prophet[data-theme="night"] .mpp-full-topbar {
+  background: #27211b;
+  color: #e9e1d3;
+  border-color: #4a3f33;
+}
+#moon-prophet-full-mask .mp-skin-prophet[data-theme="night"] .mpp-full-btn {
+  color: #e9e1d3;
+  border-color: rgba(233, 225, 211, .35);
+}
+#moon-prophet-full-mask .mp-skin-prophet[data-theme="night"] .mpp-full-btn:hover {
+  background: rgba(233, 225, 211, .14);
+}
+#moon-prophet-full-mask .mp-skin-prophet { margin: 0; }
+#moon-prophet-full-mask .mpp-theme { display: none; }
+#moon-prophet-full-mask .mpp-topline { padding-right: 0; }
+#moon-prophet-full-mask .mpp-headline,
+#moon-prophet-full-mask .mpp-photo-frame { cursor: default; }
+#moon-prophet-full-mask .mpp-headline:hover .mpp-hl-a { text-decoration: none; }
+#moon-prophet-full-mask .mpp-full-bar { display: none; }
+#moon-prophet-full-mask .mpp-photo { height: clamp(135px, 20cqw, 195px); }
+#moon-prophet-full-mask .mpp-full-roster {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 3px double var(--mpp-rule);
+}
+#moon-prophet-full-mask .mpp-full-roster-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 7px;
+  font: 900 11px/1.3 "Noto Sans SC", "Songti SC", serif;
+  letter-spacing: .14em;
+  color: var(--mpp-ink);
+}
+#moon-prophet-full-mask .mpp-full-roster-head small {
+  font: 400 9.5px/1.3 "Songti SC", serif;
+  color: var(--mpp-ink-3);
+}
+#moon-prophet-full-mask .mpp-full-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+#moon-prophet-full-mask .mpp-full-card {
+  border: 1px solid var(--mpp-rule);
+  padding: 8px 10px;
+  background: rgba(163, 130, 63, .06);
+}
+#moon-prophet-full-mask .mpp-full-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 4px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--mpp-hair);
+}
+#moon-prophet-full-mask .mpp-full-card-top b { font-size: 13px; color: var(--mpp-ink); }
+#moon-prophet-full-mask .mpp-full-card-top span { font-size: 10px; color: var(--mpp-seal); font-weight: 600; }
+#moon-prophet-full-mask .mpp-full-card-nums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 10.5px;
+  color: var(--mpp-ink-2);
+  margin-bottom: 5px;
+}
+#moon-prophet-full-mask .mpp-full-card-voice {
+  font-size: 11px;
+  line-height: 1.55;
+  font-style: italic;
+  color: var(--mpp-ink);
+  border-left: 2px solid var(--mpp-seal);
+  padding-left: 7px;
+  margin-top: 4px;
+}
+#moon-prophet-full-mask .mpp-full-card-meta {
+  font-size: 9.5px;
+  color: var(--mpp-ink-3);
+  margin-top: 4px;
 }
 `;
 
@@ -16262,7 +16479,7 @@ ruled, .mp-ruled{display:none !important;}
   margin-right: 1px;
 }
 .mp-skin-calista .cl-ch {
-  display: inline;
+  display: inline-block;
   opacity: 0;
   filter: blur(6px);
   animation: clCharIn 120ms ease forwards;
@@ -16270,6 +16487,20 @@ ruled, .mp-ruled{display:none !important;}
 }
 @keyframes clCharIn {
   to { opacity: 1; filter: blur(0); }
+}
+.mp-skin-calista .cl-pc.is-flipped .cl-ch {
+  opacity: 1;
+  filter: none;
+}
+.mp-skin-calista .cl-pc-mood {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--cl-hair-2);
+  border-radius: 99px;
+  font-size: 10px;
+  color: var(--cl-ink-2);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .mp-skin-calista .cl-meta {
@@ -16974,6 +17205,14 @@ ruled, .mp-ruled{display:none !important;}
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* 统一数值展示：最多保留 1 位小数并去多余尾零，避免 69.89999999999999 撑爆状态卡 */
+  function skinFmtNum(value) {
+    const n = Number(value);
+    if (!isFinite(n)) return 0;
+    const r = Math.round(n * 10) / 10;
+    return Object.is(r, -0) ? 0 : r;
+  }
+
   /* ── 多人卡：角色表归一 ──────────────────────────────────
      真存档里角色表有四种长相：
        ① 对象 { 名字: {...} }                 ← 标准
@@ -17126,7 +17365,7 @@ ruled, .mp-ruled{display:none !important;}
   }
 
   /* ── 晨昏票根：移植自原正则（仅换数据入口）─────────────── */
-function renderTicketSkin(p_root, p_statData, p_msgId) {
+function renderTicketSkin(p_root, p_statData, p_msgId, p_keepOpen) {
   if (!p_root) return;
   var doc = p_root.ownerDocument || document;
 /* ★ 纯净值提取函数 ★ */
@@ -17551,10 +17790,11 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '情感值': cleanNum(heroRaw['情感值']),
         '肉体值': cleanNum(heroRaw['肉体值']),
         '关系值': cleanNum(heroRaw['关系值']),
+        '嫉妒值': cleanNum(heroRaw['嫉妒值']),
         '情绪': clean(heroRaw['情绪'], '😐'),
         '心声': clean(heroRaw['心声'], '……'),
-        '在场': true,
-        '重要度': '主要'
+        '在场': heroRaw['在场'] !== false,
+        '重要度': clean(heroRaw['重要度'], '主要')
       },
       isHero: true
     });
@@ -17578,6 +17818,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '情感值': cleanNum(c['情感值']),
         '肉体值': cleanNum(c['肉体值']),
         '关系值': cleanNum(c['关系值']),
+        '嫉妒值': cleanNum(c['嫉妒值']),
         '情绪': clean(c['情绪'], '😐'),
         '心声': clean(c['心声'], '……'),
         '在场': c['在场'] === true,
@@ -17604,9 +17845,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       var name = entry.name;
       var isHero = entry.isHero;
       var present = Boolean(c['在场']);
-      var emo = cleanNum(c['情感值']);
-      var phy = cleanNum(c['肉体值']);
-      var rel = cleanNum(c['关系值']);
+      var emo = skinFmtNum(cleanNum(c['情感值']));
+      var phy = skinFmtNum(cleanNum(c['肉体值']));
+      var rel = skinFmtNum(cleanNum(c['关系值']));
+      var envy = skinFmtNum(cleanNum(c['嫉妒值']));
       var emoji = c['情绪'] || '😐';
       var thought = c['心声'] || '……';
       var outfit = c['服饰'] || '未知';
@@ -17625,11 +17867,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '<div class="tkt-entity-top">' +
           '<div class="tkt-entity-id">' +
             '<span style="font-family:\'Noto Serif SC\',\'Songti SC\',serif;font-size:9px;color:var(--t-dim);">' + itemCode + '</span>' +
-            '<span class="tkt-entity-name">' + name + '</span>' +
+            '<span class="tkt-entity-name">' + skinEsc(name) + '</span>' +
             '<span class="tkt-pill ' + (present ? 'active' : '') + '">' + (present ? 'ON SITE' : 'OFF SITE') + '</span>' +
-            '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">' + imp + '</span>' +
+            '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">' + skinEsc(imp) + '</span>' +
+            (envy > 0 ? '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">暗涌 ' + envy + '</span>' : '') +
           '</div>' +
-          '<div style="font-size:16px;filter:drop-shadow(0 1px 2px rgba(18, 20, 26, 0.1));">' + emoji + '</div>' +
+          '<div style="font-size:15px;filter:drop-shadow(0 1px 2px rgba(18, 20, 26, 0.1));">' + skinEsc(emoji) + '</div>' +
         '</div>' +
         '<div class="tkt-gauges">' +
           '<div class="tkt-gauge"><div class="tkt-gauge-lbl"><span>EMO / 情感</span><span class="gauge-code">' + emo + '</span></div><div class="tkt-gauge-track"><div class="tkt-gauge-bar" style="width:' + emoBar + '%;"></div></div></div>' +
@@ -17637,8 +17880,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
           '<div class="tkt-gauge"><div class="tkt-gauge-lbl"><span>REL / 关系</span><span class="gauge-code">' + rel + '</span></div><div class="tkt-gauge-track"><div class="tkt-gauge-bar" style="width:' + relBar + '%;"></div></div></div>' +
         '</div>' +
         '<div class="tkt-narrative">' +
-          '<div class="tkt-outfit">SPEC // ' + outfit + '</div>' +
-          '<div class="tkt-quote">“' + thought + '”</div>' +
+          '<div class="tkt-outfit">SPEC // ' + skinEsc(outfit) + '</div>' +
+          '<div class="tkt-quote">“' + skinEsc(thought) + '”</div>' +
         '</div>';
       rosterEl.appendChild(card);
     });
@@ -17666,12 +17909,28 @@ var worldData = (rawVars && rawVars['世界']) || {};
     handleToggle();
   });
 
+  /* 恢复持久化主题与展开态 */
+  try {
+    var savedTktTheme = getStorage() && getStorage().getItem(SKIN_TICKET_THEME_KEY);
+    if (savedTktTheme === 'dark' || savedTktTheme === 'light' || savedTktTheme === 'auto') {
+      root.setAttribute('data-theme', savedTktTheme);
+      var initIcon = root.querySelector('.tkt-theme-icon');
+      if (initIcon) initIcon.textContent = savedTktTheme === 'dark' ? '●' : (savedTktTheme === 'light' ? '○' : '◐');
+    }
+  } catch (e) {}
+  if (p_keepOpen) {
+    root.classList.add('is-open');
+    var initWord = root.querySelector('.tkt-hook-toggle-word');
+    if (initWord) initWord.textContent = 'FOLD';
+  }
+
   var modeBtn = root.querySelector('.tkt-hook-btn-mode');
   if (modeBtn) modeBtn.addEventListener('click', function (e) {
     e.stopPropagation();
     var cur = root.getAttribute('data-theme');
     var next = cur === 'dark' ? 'light' : (cur === 'light' ? 'auto' : 'dark');
     root.setAttribute('data-theme', next);
+    try { if (getStorage()) getStorage().setItem(SKIN_TICKET_THEME_KEY, next); } catch (err) {}
     var icon = root.querySelector('.tkt-theme-icon');
     if (icon) icon.textContent = next === 'dark' ? '●' : (next === 'light' ? '○' : '◐');
   });
@@ -17793,9 +18052,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     let t = '';
     try { t = getStorage().getItem(PROPHET_THEME_KEY) || ''; } catch (e) {}
     if (t === 'day' || t === 'night') return t;
-    try {
-      if (mainWin.matchMedia && mainWin.matchMedia('(prefers-color-scheme: dark)').matches) return 'night';
-    } catch (e) {}
+    /* 预言家日报默认用经典羊皮纸新闻纸（白昼），保留右上角「夜间」一键切灯下夜读 */
     return 'day';
   }
 
@@ -17825,8 +18082,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function prophetNum(value) {
-    const n = Number(value);
-    return isNaN(n) ? 0 : n;
+    return skinFmtNum(value);
   }
 
   function prophetText(value, fallback) {
@@ -17834,11 +18090,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return s || fallback || '';
   }
 
-  function prophetPickLead(chars) {
-    const present = chars.filter(function(n) { return chars && chars[n] && chars[n].在场 !== false; });
-    const pool = present.length ? present : chars;
+  function prophetPickLead(names, chars) {
+    const map = (chars && typeof chars === 'object') ? chars : {};
+    const present = names.filter(function(n) { return map[n] && map[n].在场 !== false; });
+    const pool = present.length ? present : names;
     for (let i = 0; i < pool.length; i++) {
-      const c = (chars || {})[pool[i]] || {};
+      const c = map[pool[i]] || {};
       if (String(c.重要度 || '') === '主要') return pool[i];
     }
     return pool[0] || '';
@@ -17965,52 +18222,59 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '<aside class="mpp-rail mpp-rail-l" aria-hidden="true">' + skinEsc(railL) + '</aside>' +
         '<div class="mpp-core">' +
           '<span class="mpp-stamp" aria-hidden="true">号外</span>' +
-          '<span class="' + kickerCls + '">' + skinEsc(stage.kicker) + '</span>' +
-          '<h2 class="mpp-headline">' +
+          '<div><span class="' + kickerCls + '">' + skinEsc(stage.kicker) + '</span><span class="mpp-exclusive-tag">★ EXCLUSIVE · 魔法界头版独家</span></div>' +
+          '<h2 class="mpp-headline" data-mpp-full="1" title="点击展开完整版预言家日报">' +
             '<span class="mpp-hl-a">' + skinEsc(leadName) + '</span>' +
             '<span class="mpp-hl-b">' + skinEsc(stage.head) + '</span>' +
           '</h2>' +
           '<div class="mpp-deck">' + skinEsc(deckText) + '</div>' +
-          '<div class="mpp-byline">本报驻霍格沃茨记者 · 综合报道</div>' +
-          '<div class="mpp-copy">' +
-            '<figure class="mpp-photo-frame">' +
-              '<div class="mpp-photo is-animated">' +
-                '<div class="mpp-silhouette"><i></i><b></b><em>' + skinEsc(seal || 'M') + '</em></div>' +
+          '<div class="mpp-byline">本报驻霍格沃茨特派记者 · 综合报道　｜　点击头条或下方按钮可展阅完整特刊</div>' +
+          '<div class="mpp-front-grid">' +
+            '<div class="mpp-front-main">' +
+              '<div class="mpp-copy">' +
+                '<figure class="mpp-photo-frame" data-mpp-full="1" title="点击查看完整版大报">' +
+                  '<div class="mpp-photo is-animated">' +
+                    '<span class="mpp-photo-badge">✦ 魔法动态影像</span>' +
+                    '<div class="mpp-silhouette"><i></i><b></b><em>' + skinEsc(seal || 'M') + '</em></div>' +
+                  '</div>' +
+                  '<figcaption class="mpp-caption">资料照片 · ' +
+                    (place ? '摄于' + skinEsc(place) : '摄于霍格沃茨') +
+                    '　｜　本期人物：' + skinEsc(leadName) + '</figcaption>' +
+                '</figure>' +
+                '<p class="is-lead">' + skinEsc(leadText) + '</p>' +
+                '<p>' + skinEsc(bodyText) + '</p>' +
+                '<p>' + skinEsc(stage.desk) + '</p>' +
               '</div>' +
-              '<figcaption class="mpp-caption">资料照片 · ' +
-                (place ? '摄于' + skinEsc(place) : '摄于霍格沃茨') +
-                '　｜　本期人物：' + skinEsc(leadName) + '</figcaption>' +
-            '</figure>' +
-            '<p class="is-lead">' + skinEsc(leadText) + '</p>' +
-            '<p>' + skinEsc(bodyText) + '</p>' +
-            '<p>' + skinEsc(stage.desk) + '</p>' +
-          '</div>' +
-          '<div class="mpp-strip">' +
-            '<div class="mpp-box">' +
-              '<div class="mpp-box-head"><span>魔法天气</span><b>' + skinEsc(weather || '未见记载') + '</b></div>' +
-              '<div class="mpp-box-body">' + skinEsc(prophetWeatherLine(weather)) +
-                (temp ? ' <strong>' + skinEsc(temp) + '</strong>' : '') + '</div>' +
             '</div>' +
-            '<div class="mpp-box">' +
-              '<div class="mpp-box-head"><span>金加隆开奖</span><b>第 ' + page + ' 期</b></div>' +
-              '<div class="mpp-box-body"><span class="mpp-lotto">' + lotto + '</span><br>中奖者请携魔杖至对角巷兑付</div>' +
+            '<div class="mpp-front-side">' +
+              '<div class="mpp-strip">' +
+                '<div class="mpp-box">' +
+                  '<div class="mpp-box-head"><span>魔法天气</span><b>' + skinEsc(weather || '未见记载') + '</b></div>' +
+                  '<div class="mpp-box-body">' + skinEsc(prophetWeatherLine(weather)) +
+                    (temp ? ' <strong>' + skinEsc(temp) + '</strong>' : '') + '</div>' +
+                '</div>' +
+                '<div class="mpp-box">' +
+                  '<div class="mpp-box-head"><span>金加隆开奖</span><b>第 ' + page + ' 期</b></div>' +
+                  '<div class="mpp-box-body"><span class="mpp-lotto">' + lotto + '</span><br>中奖者请携魔杖至对角巷兑付</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="mpp-quote" style="margin-top:0;">' +
+                '<div class="mpp-quote-title">未公开的心声</div>「' + skinEsc(voice) + '」' +
+                '<div class="mpp-sign">—— ' + skinEsc(sign) + '</div>' +
+              '</div>' +
             '</div>' +
           '</div>' +
         '</div>' +
         '<aside class="mpp-rail mpp-rail-r" aria-hidden="true">' + skinEsc(railR) + '</aside>' +
       '</div>' +
       '<div class="mpp-dossier">' +
-        '<div class="mpp-dossier-head">人物档案<span>本报资料室</span></div>' +
+        '<div class="mpp-dossier-head">人物档案<span>本报资料室 · 实时核准</span></div>' +
         '<div class="mpp-stats">' +
           '<div class="mpp-stat"><b>好感度</b><span class="mpp-stat-num">' + prophetNum(c && c.好感度) + '</span></div>' +
           '<div class="mpp-stat"><b>欲望</b><span class="mpp-stat-num">' + prophetNum(c && c.肉体值) + '</span></div>' +
           '<div class="mpp-stat"><b>当前阶段</b><span>' + skinEsc(stage.name) + '</span></div>' +
           '<div class="mpp-stat"><b>暗涌</b><span class="mpp-stat-num">' + prophetNum(c && c.嫉妒值) + '</span></div>' +
         '</div>' +
-      '</div>' +
-      '<div class="mpp-quote">' +
-        '<div class="mpp-quote-title">未公开的心声</div>「' + skinEsc(voice) + '」' +
-        '<div class="mpp-sign">—— ' + skinEsc(sign) + '</div>' +
       '</div>';
 
     if (others && others.length) {
@@ -18024,7 +18288,11 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '</div></div>';
     }
 
-    html += '<div class="mpp-foot">' +
+    html += '<button type="button" class="mpp-full-bar" data-mpp-full="1">' +
+        '<span>📰 点击展开完整版《预言家日报》大报</span>' +
+        '<em>全员档案 · 完整心声 · 特刊全文 ↗</em>' +
+      '</button>' +
+      '<div class="mpp-foot">' +
       '<span>未经许可，禁止复制本报内容</span>' +
       '<span>' + skinEsc(slot ? slot + '版' : '今日版') + ' · 猫头鹰邮递 · 每日发行</span>' +
       '</div></article>';
@@ -18062,13 +18330,20 @@ var worldData = (rawVars && rawVars['世界']) || {};
       scope.classList.remove('is-open');
       scope.innerHTML = '<div class="mpp-wrap">' + fold +
         '<div class="mpp-body" hidden><div class="mpp-body-clip"><article class="mpp-paper"><div class="mpp-empty">' +
-        '本报今日暂无人物档案<br><small>先点「开局适配」建档，头版才有内容可登</small>' +
+        '本报今日暂无人物档案<br><small>先点面板里的「一键建档案」，头版才有内容可登</small>' +
         '</div></article></div></div></div>';
       return false;
     }
 
-    const leadName = prophetPickLead(names);
+    const leadName = prophetPickLead(names, chars);
     const lead = chars[leadName] || {};
+    const leadHeadlinePreview = leadName + ' · ' + prophetStageOf(getRStageFromE(Number(lead.好感度) || 0).r).head;
+    const foldWithPreview = '<button type="button" class="mpp-fold" aria-expanded="' + (keepOpen ? 'true' : 'false') + '">' +
+      '<span class="mpp-fold-emblem" aria-hidden="true">' + PROPHET_EMBLEM + '</span>' +
+      '<span class="mpp-fold-title">预言家日报</span>' +
+      '<span class="mpp-fold-sub">' + skinEsc(leadHeadlinePreview) + '</span>' +
+      '<span class="mpp-fold-hint"><span class="mpp-fold-closed">展开今日头版</span><span class="mpp-fold-open">收起</span></span>' +
+      '</button>';
     /* 多人卡：所有人都在「本市简讯」里出现，不在场的也要给数值 ——
        以前直接丢掉不在场角色，5 个人的卡只看得到 2 个。 */
     const others = names.filter(function(n) {
@@ -18086,10 +18361,102 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const article = prophetArticleHtml(leadName, lead, world, others, msgId);
 
     scope.classList.toggle('is-open', !!keepOpen);
-    scope.innerHTML = '<div class="mpp-wrap">' + fold +
+    scope.innerHTML = '<div class="mpp-wrap">' + foldWithPreview +
       '<div class="mpp-body"' + (keepOpen ? '' : ' hidden') + '>' +
       '<div class="mpp-body-clip">' + article + '</div></div></div>';
     return true;
+  }
+
+  /* ── 预言家日报完整版大报弹窗（点击头版/按钮查看全版特刊与全员详录） ── */
+  function openProphetFullModal(statData, msgId) {
+    try {
+      const old = mainDoc.getElementById('moon-prophet-full-mask');
+      if (old) old.remove();
+      ensureSkinStyle('prophet');
+      const src = statData || getSkinStatData() || {};
+      const world = (src.世界 && typeof src.世界 === 'object') ? src.世界 : {};
+      const chars = (src.角色 && typeof src.角色 === 'object') ? src.角色 : {};
+      let names = Object.keys(chars).filter(function(k) {
+        return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && typeof chars[k] === 'object';
+      });
+      if (!names.length && (src.好感度 !== undefined || src.阶段值 !== undefined || src.肉体值 !== undefined)) {
+        const solo = src.姓名 || src.签名 || src.name || '核心角色';
+        chars[solo] = src;
+        names = [solo];
+      }
+      if (!names.length) return;
+
+      const leadName = prophetPickLead(names, chars);
+      const lead = chars[leadName] || {};
+      const others = names.filter(function(n) { return n !== leadName; }).map(function(n) {
+        const c = chars[n] || {};
+        return { name: n, present: c.在场 !== false, stage: prophetStageOf(c.阶段值).name, affection: prophetNum(c.好感度) };
+      });
+      const theme = getProphetTheme();
+      const fullCardsHtml = names.map(function(n) {
+        const c = chars[n] || {};
+        const stName = prophetStageOf(getRStageFromE(Number(c.好感度) || 0).r).name;
+        const presentTxt = c.在场 === false ? '未在场' : '在场';
+        const emo = prophetText(c.情绪, '未录');
+        const outfit = prophetText(c.服饰, '');
+        const voice = prophetText(c.心声, '……');
+        return '<div class="mpp-full-card">' +
+          '<div class="mpp-full-card-top"><b>' + skinEsc(n) + (n === leadName ? ' ★' : '') + '</b><span>' + skinEsc(stName) + ' · ' + presentTxt + '</span></div>' +
+          '<div class="mpp-full-card-nums">' +
+            '<span>好感 <b>' + prophetNum(c.好感度) + '</b></span>' +
+            '<span>欲望 <b>' + prophetNum(c.肉体值) + '</b></span>' +
+            '<span>暗涌 <b>' + prophetNum(c.嫉妒值) + '</b></span>' +
+            '<span>神情 ' + skinEsc(emo) + '</span>' +
+          '</div>' +
+          '<div class="mpp-full-card-voice">「' + skinEsc(voice) + '」</div>' +
+          (outfit && outfit !== '未记录' ? '<div class="mpp-full-card-meta">装束记录：' + skinEsc(outfit) + '</div>' : '') +
+        '</div>';
+      }).join('');
+
+      let article = prophetArticleHtml(leadName, lead, world, others, msgId);
+      article = article.replace('点击头条或下方按钮可展阅完整特刊', '特刊完整版 · 已收录本市全员档案与完整心声');
+      const rosterBlock = '<div class="mpp-full-roster">' +
+        '<div class="mpp-full-roster-head"><span>本市人物完整档案（特刊全录）</span><small>共收录 ' + names.length + ' 位角色 · 按本报资料室实录</small></div>' +
+        '<div class="mpp-full-cards">' + fullCardsHtml + '</div></div>';
+      article = article.replace('<div class="mpp-foot">', rosterBlock + '<div class="mpp-foot">');
+
+      const mask = mainDoc.createElement('div');
+      mask.id = 'moon-prophet-full-mask';
+      mask.innerHTML =
+        '<div class="mpp-full-shell mp-skin-prophet" data-theme="' + theme + '">' +
+          '<div class="mpp-full-topbar">' +
+            '<span>📰 预言家日报 · 完整特刊阅读模式</span>' +
+            '<div class="mpp-full-actions">' +
+              '<button type="button" class="mpp-full-btn" data-mpp-full-theme="1">' + (theme === 'night' ? '切羊皮纸白昼' : '切灯下夜间') + '</button>' +
+              '<button type="button" class="mpp-full-btn" data-mpp-full-close="1">✕ 合上报纸</button>' +
+            '</div>' +
+          '</div>' +
+          article +
+        '</div>';
+
+      const closeFull = function() {
+        try { mask.remove(); } catch (e) {}
+        try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
+      };
+      const onEsc = function(ev) {
+        if (ev && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFull(); }
+      };
+      mask.addEventListener('click', function(ev) {
+        if (ev.target === mask || (ev.target && ev.target.closest && ev.target.closest('[data-mpp-full-close]'))) {
+          closeFull();
+          return;
+        }
+        if (ev.target && ev.target.closest && ev.target.closest('[data-mpp-full-theme], [data-mpp-theme]')) {
+          const next = setProphetTheme(getProphetTheme() === 'night' ? 'day' : 'night');
+          closeFull();
+          openProphetFullModal(statData, msgId);
+          try { refreshMessageSkins({ force: true }); } catch (e2) {}
+          return;
+        }
+      });
+      mainDoc.addEventListener('keydown', onEsc, true);
+      (mainDoc.body || mainDoc.documentElement).appendChild(mask);
+    } catch (e) {}
   }
 
   /* ── 朱丝栏邸报：手写皮肤（暗调抄本，护眼四层）────────── */
@@ -18257,8 +18624,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function dibaoNum(value) {
-    const n = Number(value);
-    return isNaN(n) ? 0 : n;
+    return skinFmtNum(value);
   }
 
   function dibaoText(value, fallback) {
@@ -18428,7 +18794,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       scope.classList.remove('is-open');
       scope.innerHTML = '<div class="db-wrap">' + fold +
         '<div class="db-body" hidden><div class="db-body-clip"><article class="db-leaf"><div class="db-empty">' +
-        '本卷尚无人物可录<br><small>先点「开局适配」建档，邸报才有内容可登</small>' +
+        '本卷尚无人物可录<br><small>先点面板里的「一键建档案」，邸报才有内容可登</small>' +
         '</div></article></div></div></div>';
       return false;
     }
@@ -18658,6 +19024,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '<b class="cl-pc-name">' + skinEsc(leadName) + '</b>' +
         (coverEn && String(coverEn).trim().toLowerCase() !== String(leadName).trim().toLowerCase()
           ? '<span class="cl-pc-enname">' + skinEsc(coverEn) + '</span>' : '') +
+        (clPlain(lead.情绪, '') && clPlain(lead.情绪, '') !== '—'
+          ? '<span class="cl-pc-mood">' + skinEsc(clPlain(lead.情绪, '')) + '</span>' : '') +
       '</div>' +
       '<div class="cl-pc-hero">' +
         '<span class="cl-pc-big">' + skinEsc(affection) + '<small>/100</small></span>' +
@@ -18757,21 +19125,22 @@ var worldData = (rawVars && rawVars['世界']) || {};
     });
   }
 
-  function renderBookSkinCard(nameKey, c, theme) {
+  function renderBookSkinCard(nameKey, c, theme, isFlipped) {
     const charData = c || {};
     const transName = String(charData.英文名 || '').trim() || 'NAME CARD';
     const signName = String(charData.签名 || '').trim() || nameKey;
     const lang = String(charData.语言 || '').trim() || '日语';
     const couplets = getBookCouplets(lang, charData);
 
-    const E = Number(charData.好感度 != null ? charData.好感度 : charData.情感值) || 0;
-    const P = Number(charData.肉体值) || 0;
+    const E = skinFmtNum(charData.好感度 != null ? charData.好感度 : charData.情感值);
+    const P = skinFmtNum(charData.肉体值);
     const R = Math.round(Number(charData.阶段值 != null ? charData.阶段值 : charData.关系值 / 20) || 0);
-    const I = Number(charData.嫉妒值) || 0;
+    const I = skinFmtNum(charData.嫉妒值);
     const stageName = SKIN_BOOK_STAGES[String(R)] || '平行交集';
-    const emoji = String(charData.情绪 || '').trim() || '—';
+    const emoji = String(charData.情绪 || '').trim() || '';
     const voice = String(charData.心声 || '').trim() || '……';
     const sealChar = signName.replace(/[^\u4e00-\u9fa5\u3040-\u30ff]/g, '').slice(0, 1) || '印';
+    const flipped = !!isFlipped;
 
     const themeLabel = (theme === 'day')
       ? '<span class="season-dot"></span> 白昼'
@@ -18784,7 +19153,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '</div>';
     }).join('');
 
-    return '<div class="card-stage" data-flip="1">' +
+    return '<div class="card-stage' + (flipped ? ' is-flipped' : '') + '" data-flip="1" data-book-char="' + skinEsc(nameKey) + '" role="button" tabindex="0" aria-expanded="' + (flipped ? 'true' : 'false') + '" aria-label="' + skinEsc(signName) + ' · 藏书票轻点翻面">' +
       '<div class="card-flipper">' +
         '<div class="card-washi washi-front">' +
           '<div class="washi-inner-box">' +
@@ -18804,14 +19173,14 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '<div class="card-washi washi-back">' +
           '<div class="washi-inner-box">' +
             '<div class="back-header">' +
-              '<span class="back-header-title">CHRONICLE INDEX</span>' +
-              '<span class="back-header-stage">【' + skinEsc(stageName) + '】</span>' +
+              '<span class="back-header-title">CHRONICLE INDEX' + (charData.在场 === false ? ' · 未在场' : '') + '</span>' +
+              '<span class="back-header-stage">' + (emoji && emoji !== '—' ? skinEsc(emoji) + ' ' : '') + '【' + skinEsc(stageName) + '】</span>' +
             '</div>' +
             '<div class="back-metrics-grid">' +
-              '<div class="metric-item"><span class="metric-tag">AFFECTION</span><span class="metric-number">' + E + '</span><span class="metric-cn">情感</span></div>' +
-              '<div class="metric-item"><span class="metric-tag">LUST</span><span class="metric-number">' + P + '</span><span class="metric-cn">欲望</span></div>' +
-              '<div class="metric-item"><span class="metric-tag">PHASE</span><span class="metric-number">' + (R > 0 ? '+' + R : R) + '</span><span class="metric-cn">阶段</span></div>' +
-              '<div class="metric-item"><span class="metric-tag">INVIDIA</span><span class="metric-number">' + I + '</span><span class="metric-cn">暗涌</span></div>' +
+              '<div class="metric-item"><span class="metric-tag">AFFECTION</span><span class="metric-number" style="font-variant-numeric:tabular-nums;">' + E + '</span><span class="metric-cn">情感</span></div>' +
+              '<div class="metric-item"><span class="metric-tag">LUST</span><span class="metric-number" style="font-variant-numeric:tabular-nums;">' + P + '</span><span class="metric-cn">欲望</span></div>' +
+              '<div class="metric-item"><span class="metric-tag">PHASE</span><span class="metric-number" style="font-variant-numeric:tabular-nums;">' + (R > 0 ? '+' + R : R) + '</span><span class="metric-cn">阶段</span></div>' +
+              '<div class="metric-item"><span class="metric-tag">INVIDIA</span><span class="metric-number" style="font-variant-numeric:tabular-nums;">' + I + '</span><span class="metric-cn">暗涌</span></div>' +
             '</div>' +
             '<div class="back-voice-wrap">' +
               '<span class="back-voice-rule" aria-hidden="true"></span>' +
@@ -18824,7 +19193,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     '</div>';
   }
 
-  function renderBookSkin(scope, statData) {
+  function renderBookSkin(scope, statData, flippedMap) {
     if (!scope) return false;
     const deck = scope.querySelector('.namecard-deck');
     if (!deck) return false;
@@ -18841,7 +19210,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
 
     if (!chars) {
-      deck.innerHTML = '<div class="card-stage"><div class="card-washi"><div class="washi-inner-box empty-card">NO CARDS PRESENT<br><span style="font-size:9px;opacity:0.6;">（还没有角色档案，先点「开局适配」）</span></div></div></div>';
+      deck.innerHTML = '<div class="card-stage"><div class="card-washi"><div class="washi-inner-box empty-card">NO CARDS PRESENT<br><span style="font-size:9px;opacity:0.6;">（还没有角色档案，先点面板里的「一键建档案」）</span></div></div></div>';
       return false;
     }
 
@@ -18855,7 +19224,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    deck.innerHTML = keys.map(function(k) { return renderBookSkinCard(k, chars[k], theme); }).join('');
+    const fMap = (flippedMap && typeof flippedMap === 'object') ? flippedMap : {};
+    deck.innerHTML = keys.map(function(k) { return renderBookSkinCard(k, chars[k], theme, !!fMap[k]); }).join('');
     return true;
   }
 
@@ -18881,7 +19251,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return parts.join('|');
   }
 
-  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen) {
+  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap) {
     if (!mesEl || !mesEl.querySelector) return;
     if (mesEl.getAttribute('is_user') === 'true') return;
     const textEl = mesEl.querySelector('.mes_text');
@@ -18918,7 +19288,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     try {
       if (skin === 'ticket') {
         const rootEl = holder.querySelector('.tkt-container');
-        if (rootEl) renderTicketSkin(rootEl, adaptStatForSkin(statData), msgId);
+        if (rootEl) renderTicketSkin(rootEl, adaptStatForSkin(statData), msgId, !!keepOpen);
       } else if (skin === 'prophet') {
         renderProphetSkin(holder.querySelector('.mp-skin-prophet'), statData, msgId, !!keepOpen);
       } else if (skin === 'dibao') {
@@ -18926,7 +19296,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       } else if (skin === 'calista') {
         renderCalistaSkin(holder.querySelector('.mp-skin-calista'), statData, msgId, !!keepOpen);
       } else {
-        renderBookSkin(holder.querySelector('.mp-skin-book'), statData);
+        renderBookSkin(holder.querySelector('.mp-skin-book'), statData, bookFlippedMap);
       }
     } catch (e) {
       try { holder.parentNode.removeChild(holder); } catch (e2) {}
@@ -18973,13 +19343,22 @@ var worldData = (rawVars && rawVars['世界']) || {};
       const mesEl = targets[i];
       const existing = mesEl.querySelector('.' + SKIN_HOLDER_CLASS);
       let keepOpen = false;
+      let bookFlippedMap = null;
       if (existing) {
         if (!opts.force && existing.getAttribute('data-mp-sig') === sig) continue;
-        /* 数据变了要重画，但玩家已经展开的报纸／邸报不该自己合上 */
-        keepOpen = !!existing.querySelector('.mpp-fold[aria-expanded="true"], .db-fold[aria-expanded="true"], .cl-pc.is-flipped, .cl-fold[aria-expanded="true"]');
+        /* 数据变了要重画，但玩家已经展开或翻面的 5 套状态卡都不该自己合上 */
+        keepOpen = !!existing.querySelector('.tkt-container.is-open, .mpp-fold[aria-expanded="true"], .db-fold[aria-expanded="true"], .cl-pc.is-flipped, .cl-fold[aria-expanded="true"]');
+        const flippedCards = existing.querySelectorAll('.card-stage.is-flipped');
+        if (flippedCards && flippedCards.length) {
+          bookFlippedMap = {};
+          for (let fi = 0; fi < flippedCards.length; fi++) {
+            const bk = flippedCards[fi].getAttribute('data-book-char');
+            if (bk) bookFlippedMap[bk] = true;
+          }
+        }
         if (existing.parentNode) existing.parentNode.removeChild(existing);
       }
-      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen);
+      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap);
     }
   }
 
@@ -19019,20 +19398,29 @@ var worldData = (rawVars && rawVars['世界']) || {};
     if (ensureSkinDelegation.done) return;
     ensureSkinDelegation.done = true;
     try {
-      /* 键盘也能翻面：明信片是 role=button，Tab 到它按 Enter / 空格应该翻过去 */
+      /* 键盘也能翻面：明信片与藏书票都是 role=button，Tab 到它按 Enter / 空格翻过去 */
       mainDoc.addEventListener('keydown', function(e) {
         if (!e || (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar')) return;
         const t = e.target;
         if (!t || !t.closest) return;
         if (t.closest('button, a, input, textarea, select')) return;
         const card = t.closest('[data-cl-flip]');
-        if (!card) return;
-        e.preventDefault();
-        const next = !card.classList.contains('is-flipped');
-        card.classList.toggle('is-flipped', next);
-        card.setAttribute('aria-expanded', String(next));
-        const holder = card.closest('.mp-skin-calista');
-        if (holder) holder.classList.toggle('is-open', next);
+        if (card) {
+          e.preventDefault();
+          const next = !card.classList.contains('is-flipped');
+          card.classList.toggle('is-flipped', next);
+          card.setAttribute('aria-expanded', String(next));
+          const holder = card.closest('.mp-skin-calista');
+          if (holder) holder.classList.toggle('is-open', next);
+          return;
+        }
+        const stage = t.closest('[data-flip]');
+        if (stage) {
+          e.preventDefault();
+          const next = !stage.classList.contains('is-flipped');
+          stage.classList.toggle('is-flipped', next);
+          stage.setAttribute('aria-expanded', String(next));
+        }
       }, true);
       mainDoc.addEventListener('click', function(e) {
         const target = e.target;
@@ -19058,9 +19446,16 @@ var worldData = (rawVars && rawVars['世界']) || {};
           return;
         }
 
-        /* 预言家日报：展开 / 收起 */
+        /* 预言家日报：展开 / 收起 / 切纸色 / 点击查看完整版大报 */
         const prophetHolder = target.closest('.' + SKIN_HOLDER_CLASS + '-prophet');
         if (prophetHolder) {
+          const pFullBtn = target.closest('[data-mpp-full]');
+          if (pFullBtn) {
+            let fmid = 0;
+            try { fmid = Number((prophetHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e4) {}
+            openProphetFullModal(getSkinStatData(), fmid);
+            return;
+          }
           const pThemeBtn = target.closest('[data-mpp-theme]');
           if (pThemeBtn) {
             const pScope = prophetHolder.querySelector('.mp-skin-prophet');
@@ -19131,13 +19526,22 @@ var worldData = (rawVars && rawVars['世界']) || {};
           const scope = holder.querySelector('.mp-skin-book');
           const next = setBookTheme(getBookTheme() === 'day' ? 'night' : 'day');
           if (scope) {
+            const fMap = {};
+            const flippedNow = scope.querySelectorAll('.card-stage.is-flipped');
+            for (let fi = 0; fi < flippedNow.length; fi++) {
+              const bk = flippedNow[fi].getAttribute('data-book-char');
+              if (bk) fMap[bk] = true;
+            }
             scope.setAttribute('data-theme', next);
-            renderBookSkin(scope, getSkinStatData());
+            renderBookSkin(scope, getSkinStatData(), fMap);
           }
           return;
         }
         const stage = target.closest('[data-flip]');
-        if (stage) stage.classList.toggle('is-flipped');
+        if (stage) {
+          const flipped = stage.classList.toggle('is-flipped');
+          stage.setAttribute('aria-expanded', String(flipped));
+        }
       }, true);
     } catch (e) {}
   }
