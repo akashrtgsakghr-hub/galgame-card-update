@@ -9,10 +9,10 @@
           × 互动类型(日常 1.0 / 重要 1.5 / 重大 2.0)
           × 难度(1.2 / 1.0 / 0.8 / 0.6)
           × 心情(好 1.1 / 平 1.0 / 差 0.9)      ← 只 ±10%，不单独定价
-     单轮封顶 1.5；数值本身封顶 100（灵魂伴侣线）/ 下限 -100（死敌）。
+     单轮加减不设硬封顶（按基础表自然算最高约 1.32）；总数值本身封顶 100（灵魂伴侣线）/ 下限 -100（死敌）。
 
    冷却（两个计数器分开）：
-     正向 3 连 → 3 回合不给涨；负向 3 连 → 1 回合不给扣（仅 safetyLock 开）
+     正向 3 连 → 2 回合不给涨；负向 3 连 → 1 回合不给扣（仅 safetyLock 开，关闭时允许连环扣）
      冷却只拦同方向，不拦反方向 —— 「锁了加分」不等于「锁了解释」。
 
    防重复：
@@ -65,11 +65,9 @@ function judgeValue(tag, mode) {
   const moodMul = (cfg.moodMul && cfg.moodMul[tag.mood] !== undefined) ? cfg.moodMul[tag.mood] : 1;
   const diffMul = (cfg.diffMul && cfg.diffMul[mode] !== undefined) ? cfg.diffMul[mode] : 1;
   let v = base * typeMul * moodMul * diffMul;
-  /* 兜底值必须跟现役量纲一致：以前写的是 1.5 / 12，属于 v5.21.1 的老口径。
-     配置一旦缺字段（老存档覆盖、外部改了参数表），一条「普通」会突然按 1.5 结算，
-     是 0.2 的 7.5 倍 —— 玩家看到的就是「同一句话昨天加 0.2、今天加 1.5」。 */
-  const cap = Number(cfg.capPerReply) || 1.5;
-  if (Math.abs(v) > cap) v = cap;
+  /* 单轮默认不设硬封顶（capPerReply <= 0 表示不截断）；若显式配置正数上限仍尊重它。 */
+  const cap = Number(cfg.capPerReply);
+  if (isFinite(cap) && cap > 0 && Math.abs(v) > cap) v = cap;
   return roundCent(sign * v);
 }
 
@@ -202,7 +200,7 @@ function applyJudge(ch, tag, evTag, mode, opts) {
       j.负连扣 = 0;
       if (j.正连加 >= (Number(cfg.posStreak) || 3)) {
         j.正连加 = 0;
-        j.正冷却 = Number(cfg.posCooldown) || 3;
+        j.正冷却 = Number(cfg.posCooldown) || 2;
       }
     }
   } else if (dir === '负') {
