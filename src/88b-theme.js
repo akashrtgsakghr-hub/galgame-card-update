@@ -19,18 +19,8 @@
   + '  --mp-pixel:"MP Fusion Pixel","Zpix","Fusion Pixel 10px Monospaced SC","Courier New",monospace;'
   + '}'
 
-  /* ① 面板：底色与强调色归族 */
-  + '#moon-phase-mask{background:radial-gradient(circle at center,rgba(18,10,20,.86) 0%,rgba(6,3,7,.94) 100%)!important;}'
-  + '#moon-phase-panel{background:linear-gradient(170deg,#141021 0%,#0a0509 100%)!important;'
-  + '  border:1px solid var(--mp-line)!important;color:var(--mp-fg)!important;'
-  + '  box-shadow:0 24px 70px rgba(26,22,32,.72),var(--mp-press)!important;}'
-  + '#moon-phase-panel .mp-card{background:linear-gradient(180deg,rgba(244,114,208,.055),rgba(255,255,255,.015))!important;'
-  + '  border:1px solid var(--mp-line)!important;box-shadow:var(--mp-press)!important;}'
-  + '#moon-phase-panel .mp-menu-card{background:rgba(255,255,255,.028)!important;border:1px solid var(--mp-line)!important;'
-  + '  transition:border-color .18s ease,transform .18s ease,background .18s ease!important;}'
-  + '#moon-phase-panel .mp-menu-card:hover{border-color:var(--mp-line-2)!important;transform:translateY(-1px)!important;'
-  + '  background:rgba(244,114,208,.07)!important;}'
-  + '#moon-phase-panel .mp-badge{background:rgba(244,114,208,.10)!important;border-color:rgba(244,114,208,.30)!important;color:var(--mp-accent-2)!important;}'
+  /* ① 面板：由 #moon-pocket-ui 统一掌管雾樱护眼掌机配色与边框 */
+  + '#moon-phase-panel{color:var(--mp-fg)!important;}'
 
   /* ② 标题像素字 + 数值等宽 */
   + '#moon-phase-panel h1,#moon-phase-panel h2,#moon-phase-panel h3,'
@@ -53,7 +43,7 @@
         五套状态卡的四维行统一成「标签左 / 数值右 / 基线对齐」的阅读节奏；
         标签给固定列宽并允许省略号，数值右对齐 + 等宽，跨皮肤读起来是同一张表。
         面板：卡片间距统一、分区标题和折叠头对齐同一基线、内容宽度放宽到 520px。 */
-  + '#moon-phase-panel{max-width:520px!important;}'
+  + ''
   + '#moon-phase-panel .mp-card{margin-bottom:12px!important;}'
   + '#moon-phase-panel .mp-card:last-child{margin-bottom:0!important;}'
   + '#moon-phase-panel :is(.mp-set-title,.mp-fold-title,.mp-menu-label){margin:14px 0 8px!important;}'

@@ -165,6 +165,7 @@
     panel.dataset.displayMode = displayMode;
     panel.classList.toggle('mp-display-arcade', isArcadeMode);
     panel.classList.toggle('mp-display-pocket', isPocketMode);
+    panel.classList.toggle('mp-lcd-pink', getSettings().lcdPalette === 'pink');
     const antisl = getAntiSL();
     const anchorLocked = !!loadAnchor();
     const extraSetting = getExtraModelMode();
@@ -301,7 +302,11 @@
         pocketRow('借原作台词', fanficOn ? '会参考原作里Ta说过的话，更像本人' : '只按角色卡演，不引用原作',
           '<button class="mp-fanfic-btn' + (fanficOn ? ' on' : '') + '" id="moon-phase-fanfic">' + (fanficOn ? '开' : '关') + '</button>'),
         false) +
-      pocketFold('look', '外观与阅读', '状态卡长什么样、用哪一套纸与光',
+      pocketFold('look', '外观与阅读', '掌机屏色、楼内状态卡与自制主题',
+        pocketRow('掌机屏幕配色', getSettings().lcdPalette === 'pink'
+          ? '护眼暗樱屏：深莓紫底配柔和樱粉点阵，可随时切回经典绿屏'
+          : '经典复古绿屏（默认）：Game Boy 护眼豆绿点阵屏，怀旧耐看',
+          '<button type="button" class="mp-safelock-btn ' + (getSettings().lcdPalette === 'pink' ? 'off' : 'on') + '" id="moon-phase-lcd-palette">' + (getSettings().lcdPalette === 'pink' ? '暗樱屏' : '复古绿屏') + '</button>') +
         '<div class="mp-set-block"><div class="mp-set-title">楼内状态卡</div>' +
         '<div class="mp-set-desc" id="moon-phase-skin-desc">' + lcdEscape(getSkinHint()) + '</div>' +
         renderSkinPickerHtml() +
@@ -352,7 +357,7 @@
       /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
       '<div class="mp-os-shell">' +
       '<nav class="mp-os-nav" aria-label="主导航">' +
-      '<div class="mp-os-nav-section">MODULES</div>' +
+      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
       osNavHtml +
       '<div class="mp-os-nav-foot">' +
       '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
@@ -365,13 +370,51 @@
       '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
       /* tabindex 只给当前页签 0：三个都是 0 的话要 Tab 三下才过得去，
          标准 tablist 是「Tab 一次进来，方向键在里面走」。 */
-      '<button type="button" role="tab" tabindex="' + (!isArcadeMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode) + '" class="' + (!isArcadeMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
+      '<button type="button" role="tab" tabindex="' + (!isArcadeMode && !isPocketMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode && !isPocketMode) + '" class="' + (!isArcadeMode && !isPocketMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
       '<button type="button" role="tab" tabindex="' + (isArcadeMode ? '0' : '-1') + '" aria-selected="' + isArcadeMode + '" class="' + (isArcadeMode ? 'active' : '') + '" data-display-mode="arcade">街机小游戏<small>02</small></button>' +
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机<small>03</small></button>' : '') +
       '</div>' +
-      /* 引导条跟着「系统面板」这一页走；街机 / 卡带机页不显示，那两页不是给它用的 */
       guideHtml +
-      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn))) + '</div>' +
+      /* 主菜单直接内嵌进复古绿屏第 01 页，像真实掌机 RPG 菜单一样由下方十字键 + A/B 键操控 */
+      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn,
+        '<section class="mp-menu-home" id="moon-menu-home">' +
+        '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
+        '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>'
+      ))) + '</div>' +
+      /* 实体掌机按键紧贴在绿色屏幕正下方（上屏 + 下键，真掌机操控直觉） */
+      (!activeMenuKey && !isArcadeMode && !isPocketMode ? (
+      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
+        '<div class="mp-dpad-wrap">' +
+          '<div class="mp-dpad">' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="光标上移">▲</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
+            '<div class="mp-dpad-center"></div>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="光标下移">▼</button>' +
+          '</div>' +
+          '<span class="mp-ctrl-hint">▲▼选单 · ◀▶翻屏</span>' +
+        '</div>' +
+        '<div class="mp-pill-keys">' +
+          '<div class="mp-pill-row">' +
+            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手说明书">说明书</button>' +
+            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
+          '</div>' +
+          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
+        '</div>' +
+        '<div class="mp-action-block">' +
+          '<div class="mp-action-cluster">' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
+          '</div>' +
+          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+        '</div>' +
+      '</div>') : '') +
       (isPocketMode && typeof renderPocketTools === 'function' ? renderPocketTools() : '') +
       (isArcadeMode
         ? '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>'
@@ -379,39 +422,6 @@
       '<div class="mp-system-content">' +
       (bioStatus.count > 0 ? '<div class="mp-card"><div class="mp-card-title">已有 ' + bioStatus.count + ' 份角色小抄生效<small>BIO</small></div><div class="mp-set-desc">' + bioStatus.charNames.join('、') + '</div></div>' : '') +
       (enabledUserBio ? '<div class="mp-card"><div class="mp-card-title">玩家档案已生效<small>YOU</small></div><div class="mp-set-desc">' + String(enabledUserBio.userName || '(未命名)').replace(/</g, '&lt;') + '</div></div>' : '') +
-      '<section class="mp-menu-home" id="moon-menu-home" style="' + (activeMenuKey ? 'display:none' : 'display:block') + '">' +
-      '<div class="mp-menu-label">主菜单 · 点哪进哪</div><div class="mp-menu-grid">' +
-      '<button class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建立人物档案、调整难度，或接续已有进度</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>管理角色关系、玩家身份、结局与回忆</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>查看与编辑世界事件、日期和未来节点</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>把副本世界书勾上，进本、撑时间、结算、冷却</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="archive"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>副本战绩与后日谈，存在脚本里，换聊天也还在</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏读剧情，像玩 Galgame 一样点着往下走</small></span><i>›</i></button>' +
-      '</div><div class="mp-menu-controls"><span>不知道点哪，回最上面看那条粉色提示</span></div>' +
-      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
-        '<div class="mp-dpad" aria-hidden="true">' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-up" tabindex="-1" aria-label="上">▲</button>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
-          '<div class="mp-dpad-center"></div>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-down" tabindex="-1" aria-label="下">▼</button>' +
-        '</div>' +
-        '<div class="mp-pill-keys">' +
-          '<div class="mp-pill-row">' +
-            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手引导">说明书</button>' +
-            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
-          '</div>' +
-          '<div class="mp-pill-labels"><span>看怎么玩</span><span>' + (hasApi ? '已连' : '没填也能玩') + '</span></div>' +
-        '</div>' +
-        '<div class="mp-action-block">' +
-          '<div class="mp-action-cluster">' +
-            '<button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上一步">B</button>' +
-            '<button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认 / 开始">A</button>' +
-          '</div>' +
-          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
-        '</div>' +
-      '</div>' +
-      '</section>' +
       /* 掌机按键条：保留实体手感，但压成一行、放到内容之后 —— 它本来就是装饰性的，
          以前挡在菜单前面，手机上要先滑过半屏才看到能点的东西。 */
       '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
@@ -574,6 +584,128 @@
     });
     bindClick('#moon-phase-close', closePanel);
     bindClick('#moon-phase-tutorial', function() { openTutorialDialog(panel); });
+    bindClick('#moon-phase-lcd-palette', function() {
+      const st = getSettings();
+      st.lcdPalette = (st.lcdPalette === 'pink') ? 'green' : 'pink';
+      saveSettings(st);
+      toast(st.lcdPalette === 'pink' ? '已切换为「护眼暗樱屏」' : '已切换为「经典复古绿屏」', 'info');
+      refreshPanel();
+    });
+    /* ── 绿屏 RPG 菜单光标 & 直觉化掌机按键联动 ── */
+    const lcdMenuItems = Array.prototype.slice.call(panel.querySelectorAll('#moon-menu-home .mp-menu-card'));
+    const syncLcdCursor = function(idx) {
+      if (!lcdMenuItems.length) return;
+      const n = lcdMenuItems.length;
+      const next = ((Number(idx) || 0) % n + n) % n;
+      panel.dataset.lcdCursor = String(next);
+      lcdMenuItems.forEach(function(item, i) {
+        item.classList.toggle('is-cursor', i === next);
+      });
+      const descEl = panel.querySelector('#moon-lcd-cursor-desc');
+      if (descEl) descEl.textContent = lcdMenuItems[next].getAttribute('data-desc') || '';
+    };
+    if (lcdMenuItems.length) {
+      syncLcdCursor(Number(panel.dataset.lcdCursor || 0));
+      lcdMenuItems.forEach(function(item, i) {
+        item.addEventListener('mouseenter', function() { syncLcdCursor(i); });
+        item.addEventListener('focus', function() { syncLcdCursor(i); });
+      });
+    }
+    const flashKey = function(sel) {
+      const b = panel.querySelector(sel);
+      if (!b) return;
+      b.classList.add('is-pressed');
+      setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
+    };
+    bindClick('.mp-dpad-up', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) - 1);
+        return;
+      }
+      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: -110, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 110; }
+    });
+    bindClick('.mp-dpad-down', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) + 1);
+        return;
+      }
+      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: 110, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 110; }
+    });
+    bindClick('#moon-btn-a', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        const cur = Number(panel.dataset.lcdCursor || 0);
+        if (lcdMenuItems[cur]) lcdMenuItems[cur].click();
+        return;
+      }
+      if (!panel.dataset.activeMenuKey && pg === 1) {
+        const sel = panel.querySelector('.mp-lcd-character-select');
+        if (sel && sel.options.length > 1) {
+          sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+          sel.dispatchEvent(new Event('change'));
+          return;
+        }
+      }
+      if (!panel.dataset.activeMenuKey && pg === 3) {
+        const rf = panel.querySelector('#moon-token-refresh');
+        if (rf) { rf.click(); return; }
+      }
+      const cta = panel.querySelector('.mp-guide-cta');
+      if (cta && cta.offsetParent !== null) cta.click();
+    });
+    bindClick('#moon-btn-b', function() {
+      if (panel.dataset.activeMenuKey) {
+        panel.dataset.activeMenuKey = '';
+        panel.dataset.lcdPage = '0';
+        renderPanel(panel);
+        return;
+      }
+      if (Number(panel.dataset.lcdPage || 0) > 0) {
+        setLcdPage(panel, 0);
+        return;
+      }
+      closePanel();
+    });
+    if (panel.getAttribute('aria-hidden') !== 'true') {
+      if (mainWin.__moonPhasePadKeyHandler) {
+        try { mainDoc.removeEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true); } catch (e) {}
+      }
+      mainWin.__moonPhasePadKeyHandler = function(ev) {
+        if (ev.defaultPrevented) return;
+        const mask = mainDoc.getElementById('moon-phase-mask');
+        if (!mask || !mask.classList.contains('open')) return;
+        const livePanel = mask.querySelector('#moon-phase-panel');
+        if (!livePanel) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (livePanel.dataset.displayMode !== 'system') return;
+        const flashLive = function(sel) {
+          const b = livePanel.querySelector(sel);
+          if (!b) return;
+          b.classList.add('is-pressed');
+          setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
+        };
+        if (ev.key === 'ArrowUp') { ev.preventDefault(); flashLive('.mp-dpad-up'); const b = livePanel.querySelector('.mp-dpad-up'); if (b) b.click(); }
+        else if (ev.key === 'ArrowDown') { ev.preventDefault(); flashLive('.mp-dpad-down'); const b = livePanel.querySelector('.mp-dpad-down'); if (b) b.click(); }
+        else if (ev.key === 'ArrowLeft' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-left'); const b = livePanel.querySelector('.mp-dpad-left'); if (b) b.click(); }
+        else if (ev.key === 'ArrowRight' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-right'); const b = livePanel.querySelector('.mp-dpad-right'); if (b) b.click(); }
+        else if (ev.key === 'Enter' && !livePanel.dataset.activeMenuKey && (!ev.target || ev.target === mainDoc.body || !ev.target.closest('button'))) { ev.preventDefault(); flashLive('#moon-btn-a'); const b = livePanel.querySelector('#moon-btn-a'); if (b) b.click(); }
+        else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          flashLive('#moon-btn-b');
+          if (livePanel.dataset.activeMenuKey) { livePanel.dataset.activeMenuKey = ''; livePanel.dataset.lcdPage = '0'; renderPanel(livePanel); }
+          else if (Number(livePanel.dataset.lcdPage || 0) > 0) { setLcdPage(livePanel, 0); }
+          else { closePanel(); }
+        }
+      };
+      mainDoc.addEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true);
+    }
     const tutBtn2 = panel.querySelector('#moon-phase-tutorial-btn');
     if (tutBtn2) tutBtn2.addEventListener('click', function() { openTutorialDialog(panel); });
     const quickStartBtn = panel.querySelector('#moon-quick-start');
@@ -640,23 +772,27 @@
     panel.querySelectorAll('[data-menu-open]').forEach(function(btn) {
       btn.addEventListener('click', function() {
         const key = btn.getAttribute('data-menu-open');
+        if (!panel.dataset.activeMenuKey) {
+          const cIdx = btn.getAttribute('data-cursor-idx');
+          if (cIdx != null) panel.dataset.lcdCursor = cIdx;
+          panel.dataset.activeMenuKey = key;
+          renderPanel(panel);
+          try { const act = panel.querySelector('.mp-subpage-tab.active'); if (act) act.focus({ preventScroll: true }); } catch (e) {}
+          return;
+        }
         panel.dataset.activeMenuKey = key;
-        menuHome.style.display = 'none';
-        menuPage.style.display = 'block';
+        if (menuHome) menuHome.style.display = 'none';
+        if (menuPage) menuPage.style.display = 'block';
         const title = panel.querySelector('#moon-menu-page-title');
         if (title) title.textContent = menuTitles[key] || '功能';
         panel.querySelectorAll('.mp-subpage-tab').forEach(function(t) {
           const on = t.getAttribute('data-menu-open') === key;
           t.classList.toggle('active', on);
-          /* 这一行是给键盘用的：主菜单卡点进来之后，子页签组才「进入」，
-             tabindex 不同步的话，整组永远停在 -1，Tab 进不去。 */
           t.setAttribute('tabindex', on ? '0' : '-1');
         });
         panel.querySelectorAll('.mp-menu-subpage').forEach(function(page) {
           page.style.display = page.getAttribute('data-menu-page') === key ? 'block' : 'none';
         });
-        /* 主菜单那块整块藏起来了，焦点原本停在上面的那张卡上——不挪走就等于
-           焦点掉到 body，键盘用户会以为「点了没反应」。挪到这一页的第一个子页签。 */
         try {
           const act = panel.querySelector('.mp-subpage-tab.active');
           if (act) act.focus({ preventScroll: true });
@@ -685,9 +821,8 @@
     bindClick('#moon-menu-back', function() {
       const backKey = panel.dataset.activeMenuKey || '';
       panel.dataset.activeMenuKey = '';
-      menuPage.style.display = 'none';
-      menuHome.style.display = 'block';
-      /* 返回后焦点回原来那张卡，同样是为了不让焦点掉到 body */
+      panel.dataset.lcdPage = '0';
+      renderPanel(panel);
       try {
         const homeCard = panel.querySelector('.mp-menu-card[data-menu-open="' + backKey + '"]') || panel.querySelector('.mp-menu-card');
         if (homeCard) homeCard.focus({ preventScroll: true });
@@ -1359,24 +1494,24 @@ const stateKey = getChatStateKey();
       const fmTxt = fm
         ? ('初见 1d20=' + fm.骰 + (fm.档 ? '（' + fm.档 + '）' : '') + ' → E' + (fm.投入 >= 0 ? '+' : '') + fm.投入 + '　' + String(fm.来源 || ''))
         : (fmDone ? '初见已结算（旧存档，无骰点记录）' : '初见未结算 · 下一轮入场自动掷');
-      return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:8px;">' +
+      return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">' +
-        '<b style="font-size:12px;color:#f8fafc;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
-        '<span style="font-size:10px;color:#94a3b8;white-space:nowrap;">E' + (Number(ch.好感度) || 0) + ' P' + (Number(ch.肉体值) || 0) + ' R' + (Number(ch.阶段值) || 0) + ' I' + (Number(ch.嫉妒值) || 0) + '</span></div>' +
-        '<div style="font-size:10px;line-height:1.5;margin-bottom:6px;color:' + (fmDone ? '#94a3b8' : '#fbbf24') + ';">' + escapeFeatureHtml(fmTxt) + '</div>' +
+        '<b style="font:600 12.5px/1.3 var(--k-font-pixel,monospace);color:#efe6ec;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
+        '<span style="font:600 10px/1.2 var(--k-font-pixel,monospace);color:#ebd0df;white-space:nowrap;">E' + (Number(ch.好感度) || 0) + ' · P' + (Number(ch.肉体值) || 0) + ' · R' + (Number(ch.阶段值) || 0) + ' · I' + (Number(ch.嫉妒值) || 0) + '</span></div>' +
+        '<div style="font-size:10px;line-height:1.5;margin-bottom:6px;color:' + (fmDone ? '#cbb7c4' : '#ebd29d') + ';">' + escapeFeatureHtml(fmTxt) + '</div>' +
         '<div style="display:flex;gap:6px;align-items:center;">' +
-        '<select class="moon-roster-imp" data-idx="' + i + '" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#22262f;color:#e2e8f0;font-size:11.5px;font-family:inherit;">' + impOptions(imp) + '</select>' +
-        '<button type="button" class="moon-roster-presence" data-idx="' + i + '" data-on="' + (present ? '1' : '0') + '" style="padding:6px 10px;border-radius:6px;border:1px solid ' + (present ? 'rgba(110,231,183,0.5)' : 'rgba(148,163,184,0.3)') + ';background:' + (present ? '#052e20' : '#111827') + ';color:' + (present ? '#6ee7b7' : '#94a3b8') + ';font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">' + (present ? '在场' : '不在场') + '</button>' +
-        '<button type="button" class="moon-roster-firstmeet" data-idx="' + i + '" data-on="0" title="给这个人补掷一次初见骰（自己加进档案的角色用这个）" style="padding:6px 10px;border-radius:6px;border:1px solid rgba(168,85,247,0.45);background:#2a1040;color:#e9d5ff;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">补掷</button></div>' +
-        '<input class="moon-roster-voice" data-idx="' + i + '" value="' + escapeFeatureHtml(ch.心声 || '') + '" placeholder="Ta心里在想什么（可以自己改）" style="width:100%;box-sizing:border-box;margin-top:6px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.2);background:#22262f;color:#cbd5e1;font-size:11px;font-family:inherit;">' +
+        '<select class="moon-roster-imp" data-idx="' + i + '" style="flex:1;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11.5px;font-family:inherit;">' + impOptions(imp) + '</select>' +
+        '<button type="button" class="moon-roster-presence" data-idx="' + i + '" data-on="' + (present ? '1' : '0') + '" style="padding:6px 10px;border-radius:2px;border:2px solid ' + (present ? '#d483b2' : '#4d3749') + ';background:' + (present ? '#3a2436' : '#1b1520') + ';color:' + (present ? '#ebd0df' : '#998292') + ';font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">' + (present ? '● 在场' : '○ 不在场') + '</button>' +
+        '<button type="button" class="moon-roster-firstmeet" data-idx="' + i + '" data-on="0" title="给这个人补掷一次初见骰（自己加进档案的角色用这个）" style="padding:6px 10px;border-radius:2px;border:2px solid #7f6b99;background:#262033;color:#ddd2eb;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">补掷</button></div>' +
+        '<input class="moon-roster-voice" data-idx="' + i + '" value="' + escapeFeatureHtml(ch.心声 || '') + '" placeholder="Ta心里在想什么（可以自己改）" style="width:100%;box-sizing:border-box;margin-top:6px;padding:6px 8px;border-radius:2px;border:2px solid #43303f;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;">' +
         '</div>';
     }).join('');
-    const html = '<div style="padding:9px 11px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:9px;font-size:10.8px;line-height:1.7;color:#bae6fd;margin-bottom:10px;">' +
-      '<b>「主要」= 你真正想攻略的人</b>（AI 会把感情戏都写给Ta）<br>「次要」= 会出现、能聊几句的配角　「NPC」= 只露个脸的路人<br>改完点下面的「保存」就生效，<b>不用重开存档</b>。<br>时间卡住、内心话不动，这一页也能顺手改掉。' +
+    const html = '<div style="padding:9px 11px;background:#211a26;border:2px solid #4d3749;border-left-width:4px;border-radius:2px;font-size:10.8px;line-height:1.7;color:#cbb7c4;margin-bottom:10px;">' +
+      '<b style="color:#ebd0df;">「主要」= 你真正想攻略的人</b>（AI 会把感情戏都写给Ta）<br>「次要」= 会出现、能聊几句的配角　「NPC」= 只露个脸的路人<br>改完点下面的「保存」就生效，<b>不用重开存档</b>。<br>时间卡住、内心话不动，这一页也能顺手改掉。' +
       '</div>' +
       '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
-      '<div style="flex:1.6;"><div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">世界时间</div><input id="moon-roster-world-time" value="' + escapeFeatureHtml(world.时间 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#171a22;color:#e2e8f0;font-size:11px;font-family:inherit;"></div>' +
-      '<div style="flex:1;"><div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">地点</div><input id="moon-roster-world-place" value="' + escapeFeatureHtml(world.地点 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#171a22;color:#e2e8f0;font-size:11px;font-family:inherit;"></div></div>' +
+      '<div style="flex:1.6;"><div style="font-size:10px;color:#ebd0df;margin-bottom:3px;">世界时间</div><input id="moon-roster-world-time" value="' + escapeFeatureHtml(world.时间 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;"></div>' +
+      '<div style="flex:1;"><div style="font-size:10px;color:#ebd0df;margin-bottom:3px;">地点</div><input id="moon-roster-world-place" value="' + escapeFeatureHtml(world.地点 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;"></div></div>' +
       '<div style="max-height:46dvh;overflow-y:auto;padding-right:3px;">' + rows + '</div>';
     showModalDialog('角色定位 · 顺便修时间和内心话', html, function() {
       const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;

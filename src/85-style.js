@@ -38,7 +38,7 @@
       '@keyframes moon-fade{from{opacity:0;transform:scale(0.96) translateY(4px);}to{opacity:1;transform:scale(1) translateY(0);}}' +
       '@keyframes moon-progress-slide{0%{left:-40%;}100%{left:105%;}}' +
       '@keyframes moon-spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}' +
-      '@font-face{font-family:"MP Fusion Pixel";src:url("https://fontpixel.com/downloads/fusion-pixel-monospaced-zh-Hans-12px-square.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;}' +
+      '@font-face{font-family:"MP Fusion Pixel";src:url("https://cdn.jsdelivr.net/gh/TakWolf/fusion-pixel-font@2024.11.04/build/woff2/fusion-pixel-12px-monospaced-zh_hans.woff2") format("woff2"),url("https://fontpixel.com/downloads/fusion-pixel-monospaced-zh-Hans-12px-square.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;}' +
       '#moon-phase-panel{background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0,rgba(255,255,255,.012) 1px,transparent 1px,transparent 4px),linear-gradient(180deg,var(--k-sur-0, #160b18) 0%,#09060d 100%) !important;border:2px solid var(--k-accent, #f472d0) !important;border-radius:4px !important;padding:16px !important;font-family:"Courier New",monospace !important;box-shadow:0 0 0 3px var(--k-sur-1, #2a1029),0 0 28px rgba(var(--k-accent-rgb, 244,114,208),.26) !important;image-rendering:pixelated;}' +
       '#moon-phase-panel .mp-head{border-bottom:2px dashed rgba(var(--k-accent-rgb, 244,114,208),.45) !important;}' +
       '#moon-phase-panel .mp-display-mode-switch{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin:10px 0;padding:4px;background:var(--k-sur-0, #0b080d);border:1px solid var(--k-frame, #59304d);box-shadow:inset 0 0 0 1px rgba(var(--k-accent-rgb, 244,114,208),.04);}' +
@@ -714,10 +714,11 @@
   display: block;
   width: 14px;
   height: 2px;
-  background: var(--k-accent, #f472d0);
+  background: var(--k-accent, #d482b3);
   border-radius: 1px;
 }
 `;
+    try { injectPocketUI(); } catch (e) {}
   }
 
   /* ══════════════════════════════════════════════════════════════════

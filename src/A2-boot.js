@@ -127,25 +127,25 @@
     const mask = mainDoc.createElement('div');
     mask.id = 'moon-firstboot-mask';
     mask.className = 'mp-pixel-modal';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(15,23,42,0.96) 0%,rgba(2,6,12,0.98) 100%);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '' +
-      '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:20px;padding:26px;width:100%;max-width:480px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 25px 70px rgba(18, 20, 26, 0.85),0 0 40px rgba(99,102,241,0.25);box-sizing:border-box;">' +
-      '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
-      '<div style="font-size:10.5px;color:#94a3b8;text-align:center;margin-bottom:20px;">首次启动 · 系统初始化检测</div>' +
+      '<div style="background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;padding:24px;width:100%;max-width:480px;font-family:\'MP Fusion Pixel\',\'PingFang SC\',\'Microsoft YaHei\',monospace;box-shadow:6px 6px 0 #0a070c;box-sizing:border-box;">' +
+      '<div style="font-size:15px;font-weight:600;color:#ebd0df;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
+      '<div style="font-size:10.5px;color:#cbb7c4;text-align:center;margin-bottom:20px;">首次启动 · 掌机系统开机自检</div>' +
       '<div style="text-align:center;margin-bottom:20px;">' +
-      '<div style="display:inline-block;width:64px;height:64px;border-radius:50%;border:3px solid rgba(148,163,184,0.2);border-top-color:#7dd3fc;border-right-color:#c084fc;animation:moon-spin 1.2s linear infinite;"></div>' +
+      '<div style="display:inline-block;width:54px;height:54px;border-radius:50%;border:3px solid rgba(212,131,178,0.22);border-top-color:#d483b2;border-right-color:#ebd0df;animation:moon-spin 1.1s steps(12,end) infinite;"></div>' +
       '</div>' +
-      '<div style="font-size:11px;color:#cbd5e1;line-height:1.8;margin-bottom:16px;padding:12px 14px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:10px;">' +
-      '<div style="color:#7dd3fc;font-weight:600;margin-bottom:6px;">📢 首次导入公告</div>' +
+      '<div style="font-size:11px;color:#efe6ec;line-height:1.8;margin-bottom:16px;padding:12px 14px;background:#1b1520;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;">' +
+      '<div style="color:#ebd0df;font-weight:600;margin-bottom:6px;">📢 首次导入公告</div>' +
       '欢迎使用本系统。检测到这是首次导入，系统将自动执行以下初始化检测：<br>' +
       '① 系统自检 · ② 公式测试 · ③ 环境冲突扫描<br>' +
       '每一步完成后会弹出结果窗口，请依次查看并关闭，全部完成后系统会自动刷新一次。' +
       '</div>' +
-      '<div id="moon-firstboot-status" style="font-size:11px;color:#94a3b8;margin-bottom:8px;">⏳ 准备中...</div>' +
-      '<div style="height:6px;border-radius:3px;background:rgba(148,163,184,0.15);overflow:hidden;margin-bottom:16px;">' +
-      '<div id="moon-firstboot-bar" style="height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#7dd3fc,#c084fc);transition:width 0.4s ease;"></div>' +
+      '<div id="moon-firstboot-status" style="font-size:11px;color:#cbb7c4;margin-bottom:8px;">⏳ 准备中...</div>' +
+      '<div style="height:10px;border:1px solid #69495e;background:#120e14;padding:1px;overflow:hidden;margin-bottom:16px;">' +
+      '<div id="moon-firstboot-bar" style="height:100%;width:0%;background:repeating-linear-gradient(90deg,#d483b2 0 8px,transparent 8px 10px);transition:width 0.35s steps(8,end);"></div>' +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;">' +
+      '<div style="display:flex;justify-content:space-between;font-size:10px;color:#998292;">' +
       '<span id="moon-firstboot-step1">○ 自检</span>' +
       '<span id="moon-firstboot-step2">○ 测试</span>' +
       '<span id="moon-firstboot-step3">○ 冲突扫描</span>' +

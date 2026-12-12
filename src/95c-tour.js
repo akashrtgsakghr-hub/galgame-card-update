@@ -255,13 +255,14 @@
     }
 
     /* 卡片放在目标上方或下方，看哪边空得下；两边都放不下就贴屏幕底部 */
-    const cardH = st.card.offsetHeight || 190;
+    const cardH = Math.max(180, st.card.offsetHeight || 190);
     const gap = 12;
-    const safeTop = Math.max(8, panelRect.top + 8);
-    const safeBottom = Math.min(vh - 8, panelRect.bottom - 8);
+    const safeTop = Math.max(12, panelRect.top + 8);
+    const safeBottom = Math.min(vh - 12, panelRect.bottom - 8);
     let top = hasBox ? r.bottom + gap : safeTop + 8;
     if (top + cardH > safeBottom) top = hasBox ? r.top - cardH - gap : safeTop + 8;
-    if (top < safeTop) top = Math.max(8, safeBottom - cardH);
+    if (top < safeTop) top = Math.max(12, safeBottom - cardH);
+    top = Math.max(12, Math.min(top, vh - cardH - 12));
     st.card.style.top = Math.round(top) + 'px';
     st.card.style.bottom = 'auto';
 

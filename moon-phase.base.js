@@ -35,80 +35,20 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.6';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.6 欲望 / 嫉妒改成每回合退一个小数：长会话不再焊死在 70+】\n" +
-    "- **按回合回落，不再等游戏日**：以前是「每跨一个游戏日退 2 点」，可玩家一晚上能聊几十轮、时钟常常跨不过一天，于是回落整局都不发生，欲望照样一路涨到 70+ 焊在那里。现在每回合退 0.1 点。\n" +
-    "- **体感与旧版一致**：一个游戏日按 20 回合折算，一天合计还是 2 点 —— 只是摊平到每一轮，不再攒到跨天才一次性掉。留白久了会自然凉下来，连着撩也不会再没完没了。\n" +
-    "- **数值开始带小数**：欲望 / 嫉妒显示到小数点后一位（69.9），加减也保两位，不会再被 0.5 取整抹平，「69.9 再 +3」不会记成 73。\n" +
-    "- **怎么调**：`_invidia.欲望每回合回落`（默认 0.1）、`_invidia.嫉妒每回合回落`（默认 0，即不自动退，和旧版一致）。老字段 `欲望衰减基数` / `每日衰减基数` 仍然认，会按 20 折算成每回合；任一项填 0 就是关掉这一维的回落。\n" +
-    "- **同一轮不会重复扣**：回落按「回合签名」记账，重 roll、重放同一层楼都只扣一次；这一轮真写了 [肉体] / [嫉妒] 就不扣（只记账）。\n" +
+  const MOON_FORMULA_VERSION = '5.21.7';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.7 护眼黑粉像素掌机界面升级：经典绿屏回归，菜单装进屏幕里，十字键和 A/B 键更好按了】\n" +
     "\n" +
-    "📢【v5.21.5 开局建档改走主 API：一条回复同时写正文和档案，陌生人不再被判成熟人】\n" +
-    "- **建档不再另开一次模型调用**：检测到没有档案时，脚本往当前 prompt 注一段建档指令，让正在写正文的那个 API 顺手把初始档案写出来（一行 [建档|角色名|好感度|肉体值|情绪|心声|依据]）。脚本收走这几行、建/填档，再把它们从正文里删掉 —— 玩家看到的还是正常叙事。\n" +
-    "- **只认已发生的事实**：角色卡里的后期感情、终态关系只是潜在方向，不得当作开局起点；互不相识就是 0~5（陌生人），人设写明有相处才 10~30，明确的长期关系才 60 以上且依据要引用原文。\n" +
-    "- **陌生人不会再被顶上 30**：以前建档只写 0 值骨架再掷初见骰，大成功一次 +30 直接把两个陌生人送进「熟人」。现在初始数值只认主 AI 写的那条建档行，初见骰不再参与开局。\n" +
-    "- **占位名不再建档**：AI 把模板里的「角色名称」抄进后台变量时，不会再建出一个叫「角色名称」的人；老存档里的这类键会改回卡名，数值一起搬过去。\n" +
-    "- **主 AI 连着 3 轮不写档案**：回落到 0 值骨架 + 初见骰，且开局首建封顶 8 分，最多是「陌生人偏有好感」，不会一跳进熟人。\n" +
-    "- **欲望现在会退**：v5.21.6 起改成每回合退 0.1（见上一条），不再等游戏日。\n" +
-    "- **离场不计欲望**：角色 `在场=false` 时，这一轮的 [肉体|…] 一律不结算。好感与嫉妒不受影响 —— 不在场也能被提起、也能吃醋。\n" +
-    "- **检修页新增「重置维度 / 清残留」**：改 E/P/I 顺手清掉会继续加分的运行时字段；一键把这一局所有消息里的旧标签、`角色.X.好感度=` 后台行真的删掉（含各条 swipe）。\n" +
-    "- **「在场」的各种写法都认了**：除了 `false`，`\"false\"` / `否` / `不在场` / `离场` / `0` 也算离场。以前只认布尔 false，别的插件或手改存档写成字符串，离场闸、时间跳跃、心声提醒就一起失效。\n" +
-    "- **多人卡只写了一半档案也不会丢人**：一次要给四五个角色建档，模型漏写一两个很常见；现在按剩余名单继续挂起，直到补齐或触发兜底。\n" +
-    "- **状态栏能显示每个角色了**：五个皮肤（票根 / 藏书票 / 邸报 / 灵动岛 / 报纸）以前只有票根认数组和别名字段，另外四个直接读原表 —— 同一份存档「票根能看、别的空」。现在数据入口统一归一：数组按条目里的名字认领、数字键回落成真名、情感值 / 好感值 / 身体值 / 关系值都映射到对应维度。\n" +
-    "- **不在场的角色也列出来**：以前 `在场=false` 直接被丢掉，五个人的卡只看得到两个。现在全员都在，标「（未在场）」，配角位从 4 个放到 8 个。\n" +
-    "- **一条判定只归一个角色**：角色名互为包含时（「长谷川」和「长谷川茗」），一条 [判定|长谷川茗|…] 会被两人各认领一次，一个人涨另一个也跟着涨。现在先做一对一分配：精确相等优先，其次最长匹配，一条只用一次；没写名字的只给主目标。\n" +
-    "- **标签不再外露**：以前「本轮没有有效角色」时结算函数直接返回空，剥标签那一步跟着被跳过，气泡里就留着一行灰字。现在剥标签不看结算成不成功，DOM 兜底也从最后 6 条扩到 12 条。\n" +
-    "- 维度标签（[肉体] / [嫉妒]）同样按条分配，不再串到同名前缀的角色身上。\n" +
+    "这一版只升级界面外观和掌机操作手感，好感算法、存档、世界书和楼内状态卡都保持原样，老存档直接接着玩，不用重开。\n" +
     "\n" +
-    "📢【v5.21.3 修五道破门门、同楼层重复结算，好感总上限回到 100】\n" +
-    "- **破门节点恢复**：18/38/58/78/98 五道门以前只有 18 能进。阶段值改成每轮由好感度直接推之后，查表却还拿它当索引，每个节点都落在下一档里，等于后面四道全废。现在进度单独记，解锁只推一格。\n" +
-    "- **同一楼层不再算两遍**：脚本算完会把 [判定|…] 从正文删掉，可时钟指纹只抠了 Sylveina 一种标签 —— 删掉后再触发一次同楼层就被当新楼层，时间再走、回合再 +1、好感再结算一次。现在六类标签统一归一化。\n" +
-    "- **好感总上限 100**：取消的是每周额度，不是总上限。满 100 后正向判定直接 +0，且不会白白消耗「3 加 3 冷」的连加计数；下限 -100。老存档里遗留的 137 会在下次同步时收回。\n" +
-    "- **两位小数不再被抹平**：跨天跳越、踩雷冷战、表白失败、初见建档四处还在用旧的半位取整，10.35 加 1.5 会变成 12.0。现在全部保两位。\n" +
-    "- **聊天气泡里的标签清干净**：[判定] [肉体] [嫉妒] [事件] 以前要等下一轮才消失，现在当轮就剥；心声只清已入档角色，新人不会被吞。\n" +
-    "- **结算留痕分色**：冷却中（蓝）、已满/触底（黄）、AI 漏写标签（黄）不再混成同一句，不用再去改自己的写法。\n" +
-    "- **初见播报改对**：以前写成「1d20=N + 优势 <合计>」，优势 2、骰点 11 会被播成 +13。现在优势 / 劣势 / 合计分开写。\n" +
-    "- **注入不跑两遍**：同一轮里 generation_started 和 prompt_ready 各跑一次完整注入链，现在后者只在前者没触发时兜底。\n" +
-    "- 顺手扫掉旧口径：自检「算分规则」还写着已退役的 Sylveina 标签、注入里的「周上限」、难度选择器的「每周最多 +X」。\n" +
-    "\n" +
-    "📢【v5.21.2 好感度重定口径：一条回复只加 0.1~0.5，取消周额度改用冷却】\n" +
-    "- **单条量级砍到十分之一**：以前一条回复能加 6~12 分，十轮就封顶，像在刷表格。现在按判定结果给 0.1 / 0.2 / 0.35 / 0.5，聊一场戏就是一点点往前挪。\n" +
-    "- **总体上限保持 100**：取消每周加分额度，改由「3 加 3 冷」控制节奏；好感度总上限仍封顶在 100（灵魂伴侣），负档最低 -100（死敌），18/38/58/78/98 破门机制照常生效。\n" +
-    "- **周额度整体废除**：以前每周有 10/7/5/3 的加分上限，聊到额度就静默不动，玩家只能猜是不是脚本坏了。现在只受「3 加 3 冷」约束，冷却由脚本强制。\n" +
-    "- **旧标签彻底退役**：[Sylveina|L|+|3.5] 和 [转折|角色|+18|理由] 不再结算。它们让 AI 自己报数字，和你定的「值由脚本算」直接冲突；写进正文也会被剥掉，玩家看不到。\n" +
-    "- **重大转折改用判定表达**：记忆恢复、生死关头、关系挑明这类翻页时刻，判「重大 + 极大」就够了，不需要另开标签。\n" +
-    "- 阶段档位不变：陌生人 / 熟人 / 朋友 / 亲友 / 知己 / 灵魂伴侣，负档 疏远 / 嫌隙 / 交恶 / 结仇 / 死敌。\n" +
-    "\n" +
-    "📢【v5.21.1 换新界面：五个模块，一屏看全，桌面也变宽了】\n" +
-    "- **一级导航只有五项**：首页 / 关系 / 编年与书 / 回忆娱乐 / 设置诊断。以前是八张平铺的卡，点之前得先想「这事归哪类」。\n" +
-    "- **桌面左栏常驻**：左边固定五个模块，中间是内容，翻页不用回顶层；面板也从 460 撑到 880。\n" +
-    "- **手机底部五个 tab**：单手拇指够得着；顶上的十字键和 A/B 收掉了，底部不再有两套控制区叠着。\n" +
-    "- **设置回了自己的模块**：以前「玩法与手感 / 外观与阅读 / AI 怎么演 / 开了就回不了头」挂在首页底部，现在跟着「设置诊断」走；进了模块也不再顶着那块掌机屏，内容直接从顶部开始。\n" +
-    "- **掌机屏限宽居中**：屏幕那块保持原比例，不跟着面板一起拉长（否则进度条会横贯整屏、数值飘到最右）。\n" +
-    "- 这一版**只换外壳和版式**：七个二级页、三十多个按钮、数值、存档、世界书全部原样，894 项回归全绿。\n" +
-    "\n" +
-    "📢【v5.21.0 世界书工坊：自己的设定书可以直接在月相里写、改、导】\n" +
-    "- **两类世界书分开管**：酒馆里那些只动「启用开关」，正文一个字都不碰；导进月相的存在脚本里，能改能删能导出。\n" +
-    "- **导入 / 新建**：酒馆导出的 JSON 直接吃进来。顶层字段、条目里不认识的字段全部原样保留，导出时一并写回，不会悄悄丢东西。\n" +
-    "- **条目编辑器**：标题、关键词、次要关键词、正文、常驻、启用、顺序都能改；正文用整屏大输入框，手机上也不会挤成一条缝。\n" +
-    "- **接管与还原**：打开「接管」才去动酒馆的开关，并记下接管前的样子；关掉就还回去。你自己在酒馆里改过的书，月相一律不覆盖。\n" +
-    "- **自有书真的会进 prompt**：常驻条目每轮都发，其余要等关键词在最近 4 条消息里出现才发，整本上限 6000 字。\n" +
-    "\n" +
-    "📢【v5.20.1 修三个「自动建档才犯」的毛病：心声不更新 / 阶段卡在 0 / 同一个角色两份档】\n" +
-    "- **心声不更新**：档案按卡名建（「长谷川 茗」），AI 写的是剧情里的名字（「长谷川」）时，`[心声|…]` 整条被当成查无此人丢回正文 —— 好感度照涨，心声永远「……」。现在名字按全半角 / 空格 / 括号归一化后再认。\n" +
-    "- **阶段一直是 0**：破门期以前会冻结阶段值，自动建档从 E=0 起步，过了 18 就冻住，能看到「好感 45 / 阶段 0 陌生人」。现在阶段每轮由好感度直接推，破门只保留「表白 / 承诺这类跨档结果要等解锁」这一层意思。\n" +
-    "- **一个角色两个档**：同一个角色的名字变体以前会被当成新角色补建一份 0 值档案，好感记在一份上、心声和情绪记在另一份上。现在先按归一化名字找已有档案再决定要不要新建。\n" +
-    "\n" +
-    "📢【v5.20.0 好感改成一轮一判：AI 只说发生了什么，值由脚本算】\n" +
-    "- **判定和数值分家**：以前脚本按「事件预算 ÷ 回合」摊分，等于替你预测还没发生的互动。现在 AI 只判这一轮发生了什么（日常/重要/重大、心情、方向、程度、依据），数值由脚本按「程度 × 类型 × 难度」算。\n" +
-    "- **不打分了也能写「无」**：没有足够依据就判无变化，不会被逼着给分；Ta 心情差 ≠ 好感下降，Ta 拒绝你 ≠ 该扣分。\n" +
-    "- **3 加 3 冷**：连续三轮有效增长后锁三轮，锁的回合弹「+0（冷却中，还剩 N 回合）」。负向另有独立的 3 扣 1 冷，只在安全锁开启时生效。\n" +
-    "- **阶段边界改成整数**：0–16 陌生人 / 17–33 熟人 / 34–50 朋友 / 51–67 亲友 / 68–84 知己 / 85–100 灵魂伴侣。\n" +
-    "- **阶段只说明关系基础，不是行为指令**：只保留一条硬约束 —— 不许在没有正文依据时演出超出当前阶段的关系基础。\n" +
-    "- **事件进度由脚本记**：日常 5 轮、重要/重大 10 轮，每轮告诉你第几轮；事件走完不额外送分。\n" +
-    "- **新增挑战难度**：有效回复只加 0.01~0.05，选项下面写清了预计时长。\n" +
-    "- **不再重复结算**：同一楼层同一内容只算一次；swipe / 删楼会把上一轮的分退回去再按新版算。\n" +
-    "- **存档兼容**：老存档不重置好感，阶段按新边界自动对齐，旧事件记录继续有效。";
+    "- **换成护眼雾面黑粉机身，久看不累眼**：把偏亮刺眼的荧光粉和重光晕收掉了，改成哑光炭黑紫机身配柔和烟熏樱粉边框和按键，晚上关灯玩也不晃眼。\n" +
+    "- **默认回到经典复古绿屏，想换暗樱屏进设置就能切**：一打开就是熟悉的护眼豆绿点阵屏，屏幕上不再塞多余的小按钮；想换深色护眼暗樱屏，去「设置诊断 → 外观与阅读 → 掌机屏幕配色」里点一下就能切换并记住。\n" +
+    "- **主菜单直接放进绿屏里，按键紧贴屏幕下面**：打开面板就是「上屏 + 下键」的真掌机排版——绿屏里直接看时间、数值条和 6 项主菜单（带 ▶ 小箭头光标和底部一句话说明），屏幕正下方紧跟着十字键、说明书 / AI 钥匙和圆圆的 B / A 键，电脑小屏和手机竖屏打开都能一屏看全。\n" +
+    "- **按键逻辑改成真掌机直觉，也能继续直接点**：\n" +
+    "  - 十字键 ▲ / ▼（或键盘上下键）：在主页上下移动菜单小箭头，在其他页用来上下翻看内容。\n" +
+    "  - 十字键 ◀ / ▶（或键盘左右键）：左右切换屏幕里的「主页 / 角色 / 事件 / 字数」四页。\n" +
+    "  - A 键（或回车键）：在主页直接进入当前选中的菜单；在角色页按一下快速切换下一位角色；在字数页按一下刷新统计。\n" +
+    "  - B 键（或 Esc 键）：在子页面里按一下退回绿屏主页，在主页再按一下才关闭面板，不再一按就把整个面板关掉。\n" +
+    "- **顺手修了几处真机里的小毛病**：修好了建档弹窗里小方框被拉成长条、新手引导提示条偶尔掉到屏幕底边点不到、笔记本矮屏要上下滚动才能看全按键的问题；设置里的开关和弹窗边框也整理得更好点、更顺眼。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -188,7 +128,9 @@
        true  → 存进脚本本体（全局 localStorage），换聊天、换角色卡、换玩家设定都还能看到；
        false → 只留当前对话（chatMetadata），跟对话一起消失。
        默认开 —— 玩家要的就是「打开脚本还能看到」。 */
-    archiveToScript: true
+    archiveToScript: true,
+    /* 掌机屏幕配色：green = 默认经典护眼复古绿屏，pink = 护眼暗樱点阵屏（可在设置→外观与阅读切换） */
+    lcdPalette: 'green'
   };
   // 每轮默认推进分钟数（玩家没有明说时间时使用）
   const DEFAULT_TURN_MINUTES = 10;
@@ -7656,7 +7598,7 @@ function openUpdateConfigDialog(panel) {
       '@keyframes moon-fade{from{opacity:0;transform:scale(0.96) translateY(4px);}to{opacity:1;transform:scale(1) translateY(0);}}' +
       '@keyframes moon-progress-slide{0%{left:-40%;}100%{left:105%;}}' +
       '@keyframes moon-spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}' +
-      '@font-face{font-family:"MP Fusion Pixel";src:url("https://fontpixel.com/downloads/fusion-pixel-monospaced-zh-Hans-12px-square.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;}' +
+      '@font-face{font-family:"MP Fusion Pixel";src:url("https://cdn.jsdelivr.net/gh/TakWolf/fusion-pixel-font@2024.11.04/build/woff2/fusion-pixel-12px-monospaced-zh_hans.woff2") format("woff2"),url("https://fontpixel.com/downloads/fusion-pixel-monospaced-zh-Hans-12px-square.woff2") format("woff2");font-style:normal;font-weight:400;font-display:swap;}' +
       '#moon-phase-panel{background:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0,rgba(255,255,255,.012) 1px,transparent 1px,transparent 4px),linear-gradient(180deg,var(--k-sur-0, #160b18) 0%,#09060d 100%) !important;border:2px solid var(--k-accent, #f472d0) !important;border-radius:4px !important;padding:16px !important;font-family:"Courier New",monospace !important;box-shadow:0 0 0 3px var(--k-sur-1, #2a1029),0 0 28px rgba(var(--k-accent-rgb, 244,114,208),.26) !important;image-rendering:pixelated;}' +
       '#moon-phase-panel .mp-head{border-bottom:2px dashed rgba(var(--k-accent-rgb, 244,114,208),.45) !important;}' +
       '#moon-phase-panel .mp-display-mode-switch{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin:10px 0;padding:4px;background:var(--k-sur-0, #0b080d);border:1px solid var(--k-frame, #59304d);box-shadow:inset 0 0 0 1px rgba(var(--k-accent-rgb, 244,114,208),.04);}' +
@@ -8332,10 +8274,11 @@ function openUpdateConfigDialog(panel) {
   display: block;
   width: 14px;
   height: 2px;
-  background: var(--k-accent, #f472d0);
+  background: var(--k-accent, #d482b3);
   border-radius: 1px;
 }
 `;
+    try { injectPocketUI(); } catch (e) {}
   }
 
   /* ══════════════════════════════════════════════════════════════════
@@ -8618,98 +8561,264 @@ ruled, .mp-ruled{display:none !important;}
 
   function injectPocketUI() {
     let el = mainDoc.getElementById('moon-pocket-ui');
+    const head = mainDoc.head || mainDoc.documentElement;
     if (!el) {
       el = mainDoc.createElement('style');
       el.id = 'moon-pocket-ui';
-      mainDoc.head.appendChild(el);
     }
-    if (el.getAttribute('data-ready') === '1') return;
-    el.setAttribute('data-ready', '1');
+    /* 始终位于 #moon-phase-retro-style / #moon-theme-unify 之后，自定义主题包之前 */
+    const themePackEl = mainDoc.getElementById('moon-theme-pack-style');
+    if (themePackEl && themePackEl.parentNode === head) {
+      if (el.nextSibling !== themePackEl) head.insertBefore(el, themePackEl);
+    } else if (head.lastChild !== el) {
+      head.appendChild(el);
+    }
+    if (el.getAttribute('data-ready') === '4') return;
+    el.setAttribute('data-ready', '4');
     el.textContent = `
-#moon-phase-panel, #moon-modal-mask, .mp-tour-layer {
-  --k-ink-0: var(--k-sur-0, #0a0509);
-  --k-ink-1: var(--k-sur-0, #110a15);
-  --k-ink-2: #171021;
-  --k-ink-3: #1f182a;
-  --k-line: rgba(var(--k-accent-rgb), .15);
-  --k-line-2: rgba(var(--k-accent-rgb), .34);
-  --k-fg: var(--k-fg-2, #f2e7ef);
-  --k-fg-2: var(--k-fg-2, #c6adc0);
-  --k-fg-3: #9c8698;
-  --k-accent: var(--k-accent-2, #f472d0);
-  --k-accent-2: var(--k-accent-2, #ffb3e8);
-  /* 强调色 / 阴影色的 rgb 分量：面板里有 36 处 rgba(强调色, α) 的半透明用法，
-     写成 rgba(var(--k-accent-rgb), α) 之后换主题才连光晕一起换。 */
-  --k-accent-rgb: 244, 114, 208;
-  --k-shadow-rgb: 6, 3, 7;
-  --k-shadow: rgba(var(--k-shadow-rgb), .70);
-  --k-lcd: #7f8b72;
-  --k-lcd-ink: #1c251d;
-  --k-lcd-line: rgba(28, 37, 29, .38);
-  --k-font-pixel: "MP Fusion Pixel", "Zpix", "Fusion Pixel 10px Monospaced SC", "Courier New", monospace;
+/* ══════════════════════════════════════════════════════════════════════════
+ * 85b-ui.js —— 「雾樱炭黑 · 护眼像素掌机 OS」
+ *
+ * 设计定调：
+ *   · 护眼优先：低饱和雾面烟熏樱粉 + 暖炭紫黑机身，零刺眼荧光大光晕，久看不累眼。
+ *   · 真掌机结构：上方复古护眼绿屏（内置状态速览 + RPG 光标主菜单），下方紧贴实体十字键、
+ *     斜向胶键与哑光蔷薇粉 A/B 圆键，像手持 Game Boy 一样直觉操作。
+ *   · 双模屏色集成于「设置诊断 → 外观与阅读」（默认经典复古绿屏，可选护眼暗樱屏）。
+ * ══════════════════════════════════════════════════════════════════════════ */
+#moon-phase-panel, #moon-modal-mask, .mp-tour-layer, #moon-firstboot-mask {
+  /* 护眼暖炭紫黑四层底色（明度温和递增，无纯黑死黑） */
+  --k-ink-0: var(--k-sur-0, #120e14);
+  --k-ink-1: var(--k-sur-1, #19141d);
+  --k-ink-2: #221b27;
+  --k-ink-3: #2c2332;
+  /* 雾面低饱和烟熏樱粉（柔和耐看，不刺眼） */
+  --k-accent: #d483b2;
+  --k-accent-2: #ebd0df;
+  --k-accent-deep: #984e79;
+  --k-accent-rgb: 212, 131, 178;
+  --k-border: #69495e;
+  --k-border-soft: #43303f;
+  --k-line: rgba(212, 131, 178, .22);
+  --k-line-2: rgba(212, 131, 178, .52);
+  --k-fg: #efe6ec;
+  --k-fg-2: #cbb7c4;
+  --k-fg-3: #998292;
+  --k-shadow-rgb: 10, 7, 12;
+  --k-shadow: #0a070c;
+  /* 默认：经典护眼复古绿屏（温润豆绿底 + 深墨绿点阵字） */
+  --k-lcd: #879678;
+  --k-lcd-2: #7a896c;
+  --k-lcd-ink: #1b251c;
+  --k-lcd-hi: #141c15;
+  --k-lcd-muted: rgba(27, 37, 28, .72);
+  --k-lcd-line: rgba(27, 37, 28, .36);
+  --k-lcd-inv-bg: #1c261d;
+  --k-lcd-inv-fg: #99a888;
+  --k-font-pixel: "MP Fusion Pixel", "Zpix", "Fusion Pixel 10px Monospaced SC", "BoutiqueBitmap9x9", "Consolas", "Courier New", monospace;
   --k-font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   --k-ease: cubic-bezier(.16, 1, .3, 1);
+  --k-step: steps(2, end);
 }
 
-/* ── 机身 ─────────────────────────────────────────────────────────────── */
-#moon-phase-panel {
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .014) 0 1px, transparent 1px 3px),
-    radial-gradient(120% 70% at 50% -12%, rgba(var(--k-accent-rgb), .10), transparent 62%),
-    linear-gradient(180deg, var(--k-ink-2) 0%, var(--k-ink-0) 100%) !important;
-  border: 1px solid rgba(var(--k-accent-rgb), .28) !important;
-  border-radius: 16px 16px 30px 16px !important;
-  padding: 14px !important;
-  max-width: 478px !important;
+/* 可选：护眼暗樱屏（在 设置 → 外观与阅读 中切换） */
+#moon-phase-panel.mp-lcd-pink {
+  --k-lcd: #17101b;
+  --k-lcd-2: #211727;
+  --k-lcd-ink: #d98db9;
+  --k-lcd-hi: #f2dfe9;
+  --k-lcd-muted: rgba(224, 188, 209, .72);
+  --k-lcd-line: rgba(212, 131, 178, .30);
+  --k-lcd-inv-bg: #c97aa8;
+  --k-lcd-inv-fg: #190e18;
+}
+
+@keyframes mp-cursor-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: .35; }
+}
+
+/* ── 遮罩层（柔和暗夜，无高对比眩光） ────────────────────────────────────── */
+#moon-phase-mask {
+  z-index: 2147483644 !important;
+  background: radial-gradient(circle at 50% 30%, rgba(28, 20, 32, .80) 0%, rgba(10, 7, 12, .92) 78%) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+.mp-tour-layer {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483655 !important;
+  pointer-events: none !important;
+}
+.mp-tour-spot {
+  position: fixed !important;
+  border: 2px solid var(--k-accent, #d483b2) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 0 0 9999px rgba(10, 7, 12, .74) !important;
+  transition: left 220ms ease, top 220ms ease, width 220ms ease, height 220ms ease;
+  pointer-events: none !important;
+}
+.mp-tour-spot.no-anim { transition: none !important; }
+.mp-tour-live {
+  position: absolute !important;
+  width: 1px !important; height: 1px !important;
+  margin: -1px !important; padding: 0 !important; border: 0 !important;
+  overflow: hidden !important; clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+.mp-tour-card {
+  position: fixed !important;
+  left: 12px;
+  top: auto;
+  bottom: 12px;
+  width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box !important;
+  max-height: min(58dvh, 440px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 13px 14px 12px;
+  font-family: var(--k-font-body, "PingFang SC", "Microsoft YaHei", sans-serif);
+  border: 2px solid #7d536f !important;
+  border-radius: 4px !important;
+  background: linear-gradient(180deg, #251c2b, #151019) !important;
+  color: #efe6ec !important;
+  box-shadow: 4px 4px 0 #09060b !important;
+  pointer-events: auto !important;
+}
+.mp-tour-step {
+  display: flex; align-items: center; gap: 6px;
+  font: 600 9.5px/1 var(--k-font-pixel, monospace);
+  letter-spacing: 1px; color: #ebd0df; margin-bottom: 6px;
+}
+.mp-tour-dots { display: flex; gap: 4px; margin-left: auto; }
+.mp-tour-dots i { width: 6px; height: 6px; border-radius: 0; background: #43303f; }
+.mp-tour-dots i.on { background: #d483b2; }
+.mp-tour-title { font: 600 13px/1.4 var(--k-font-body, sans-serif); color: #fdf4f9; margin-bottom: 5px; }
+.mp-tour-text { font: 11.5px/1.65 var(--k-font-body, sans-serif); color: #cbb7c4; }
+.mp-tour-text b { color: #ebd0df; font-weight: 600; }
+.mp-tour-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.mp-tour-skip {
+  border: 0 !important; background: transparent !important; color: #998292 !important;
+  font: 10.5px/1.4 var(--k-font-body, sans-serif); text-decoration: underline;
+  text-underline-offset: 2px; cursor: pointer; padding: 4px 2px; margin-right: auto;
+}
+.mp-tour-skip:hover { color: #ebd0df !important; }
+.mp-tour-nav {
+  min-height: 32px; padding: 5px 11px;
+  border: 2px solid #593e52 !important; border-radius: 2px !important;
+  background: #241c29 !important; color: #efe6ec !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel, monospace);
+  box-shadow: 2px 2px 0 #09060b; cursor: pointer;
+}
+.mp-tour-nav.primary {
+  border-color: #d483b2 !important;
+  background: #984e79 !important;
+  color: #fdf2f8 !important;
+}
+
+/* 防止 SillyTavern 全局表单 CSS 拉伸月相弹窗与面板内的复选框/单选框 */
+#moon-modal-mask input[type="checkbox"],
+#moon-modal-mask input[type="radio"],
+#moon-phase-panel input[type="checkbox"],
+#moon-phase-panel input[type="radio"] {
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+  flex: 0 0 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  accent-color: #d483b2 !important;
+  vertical-align: middle !important;
+}
+
+/* ── 掌机雾面黑粉实体机身壳 ─────────────────────────────────────────────── */
+#moon-phase-mask #moon-phase-panel {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  background-color: var(--k-ink-1) !important;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .016) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, var(--k-ink-2) 0%, var(--k-ink-1) 48%, var(--k-ink-0) 100%) !important;
+  border: 3px solid var(--k-border) !important;
+  outline: 3px solid #0b080d !important;
+  border-radius: 8px 8px 32px 8px !important;
+  max-width: 492px !important;
   color: var(--k-fg) !important;
   font-family: var(--k-font-body) !important;
   font-size: 12px !important;
   line-height: 1.6 !important;
+  /* 干净的实体塑料倒角 + 利落硬阴影，去掉刺眼的霓虹光晕 */
   box-shadow:
-    inset 0 1px 0 rgba(var(--k-accent-rgb, 255,190,235), .10),
-    inset 0 -2px 0 rgba(var(--k-shadow-rgb), .72),
-    0 16px 40px var(--k-shadow),
-    0 0 0 1px rgba(var(--k-accent-rgb), .10) !important;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--k-accent-rgb), .28) transparent;
-  /* 面板滚到头之后别再带着整个聊天页一起滚（手机上最常见的手指误操作） */
-  overscroll-behavior: contain;
+    inset 2px 2px 0 rgba(235, 208, 223, .12),
+    inset -3px -3px 0 rgba(8, 5, 10, .82),
+    7px 7px 0 rgba(8, 5, 10, .78) !important;
+  overscroll-behavior: contain !important;
+  -webkit-overflow-scrolling: touch;
 }
-#moon-phase-panel::-webkit-scrollbar { width: 6px; }
-#moon-phase-panel::-webkit-scrollbar-thumb { background: rgba(var(--k-accent-rgb), .26); border-radius: 3px; }
 #moon-phase-panel :is(button, input, select, textarea) { font-family: inherit; }
-#moon-phase-panel :is(button, .mp-menu-card, .mp-fold-head, .mp-lcd-quick-tab):focus-visible {
-  outline: none !important;
-  box-shadow: 0 0 0 1px var(--k-accent), 0 0 0 4px rgba(var(--k-accent-rgb), .18) !important;
+#moon-phase-panel :is(button, .mp-menu-card, .mp-fold-head, .mp-lcd-quick-tab, .mp-os-nav-btn, .mp-os-btab):focus-visible {
+  outline: 2px solid var(--k-accent-2) !important;
+  outline-offset: 1px !important;
 }
 
-/* ── 头部：品牌两行，长标题收成一行，不再把标题挤成三行 ────────────────── */
-#moon-phase-panel .mp-head {
+/* ── 顶部掌机上盖铭牌 ───────────────────────────────────────────────────── */
+#moon-phase-mask .mp-os-hud.mp-head {
+  position: relative !important;
+  flex: 0 0 auto;
   display: flex !important;
   align-items: center !important;
-  gap: 8px !important;
-  margin: 0 0 10px !important;
-  padding: 0 0 9px !important;
-  border-bottom: 1px solid var(--k-line) !important;
+  gap: 9px !important;
+  margin: 0 !important;
+  padding: 9px 14px 10px !important;
+  background: linear-gradient(180deg, #271e2c 0%, #1a141f 100%) !important;
+  border-bottom: 3px solid var(--k-border-soft) !important;
+  box-shadow: inset 0 1px 0 rgba(235, 208, 223, .10) !important;
+}
+#moon-phase-panel .mp-head::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -3px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 0%, rgba(var(--k-accent-rgb), .52) 50%, transparent 100%);
+  pointer-events: none;
 }
 #moon-phase-panel .mp-update-hitbox {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
   gap: 9px !important;
-  min-height: 40px;
-  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  min-height: 36px;
+  flex: 1 1 0% !important;
   max-width: none !important;
   padding: 0 !important;
   border: 0 !important;
+  background: transparent !important;
+  cursor: pointer;
 }
 #moon-phase-panel .mp-head .mp-title-orb {
-  flex: 0 0 auto !important;
-  font-size: 19px !important;
-  line-height: 1.1 !important;
-  filter: drop-shadow(0 0 6px rgba(var(--k-accent-rgb), .55)) !important;
+  flex: 0 0 32px !important;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: #2b2030;
+  border: 2px solid var(--k-border);
+  border-radius: 2px;
+  box-shadow: 2px 2px 0 var(--k-shadow);
+  font-size: 17px !important;
+  line-height: 1 !important;
+  filter: none !important;
 }
-#moon-phase-panel .mp-brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+#moon-phase-panel .mp-brand { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
 #moon-phase-panel .mp-head .mp-title {
   display: block !important;
   flex: 0 0 auto !important;
@@ -8717,7 +8826,7 @@ ruled, .mp-ruled{display:none !important;}
   font: 600 13px/1.25 var(--k-font-pixel) !important;
   letter-spacing: .6px !important;
   color: var(--k-accent-2) !important;
-  text-shadow: none !important;
+  text-shadow: 2px 2px 0 #110c14 !important;
   text-transform: none !important;
   white-space: nowrap !important;
   overflow: hidden !important;
@@ -8726,7 +8835,7 @@ ruled, .mp-ruled{display:none !important;}
 }
 #moon-phase-panel .mp-head .mp-brand-sub {
   flex: 0 0 auto !important;
-  font: 9.5px/1.4 var(--k-font-body);
+  font: 9.5px/1.35 var(--k-font-body);
   color: var(--k-fg-3);
   white-space: nowrap;
   overflow: hidden;
@@ -8734,1180 +8843,120 @@ ruled, .mp-ruled{display:none !important;}
   max-width: 100%;
 }
 #moon-phase-panel .mp-head .mp-badge {
-  align-self: flex-start;
-  margin-top: 1px;
-  padding: 1px 6px !important;
+  align-self: center;
+  padding: 3px 7px !important;
   border-radius: 2px !important;
-  border: 1px solid var(--k-line-2) !important;
-  background: rgba(var(--k-accent-rgb), .10) !important;
+  border: 2px solid var(--k-border) !important;
+  background: #251c29 !important;
   color: var(--k-accent-2) !important;
-  font: 600 9px/1.5 var(--k-font-pixel) !important;
-  box-shadow: none !important;
+  font: 600 9.5px/1.25 var(--k-font-pixel) !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+  white-space: nowrap;
 }
 #moon-phase-panel .mp-head .mp-close {
-  width: 40px !important;
-  height: 40px !important;
-  flex: 0 0 40px;
+  width: 36px !important;
+  height: 36px !important;
+  flex: 0 0 36px;
   display: grid;
   place-items: center;
   padding: 0 !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px !important;
-  background: var(--k-ink-3) !important;
+  border: 2px solid var(--k-border) !important;
+  border-radius: 2px !important;
+  background: #271e2b !important;
   color: var(--k-fg-2) !important;
-  font-size: 14px !important;
-  line-height: 1 !important;
+  font: 600 13px/1 var(--k-font-pixel) !important;
   box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-head .mp-close:hover { background: var(--k-sur-3, #3a1230) !important; color: var(--k-accent-2) !important; border-color: var(--k-line-2) !important; }
-
-/* ── 引导条：每次打开只说一件「现在该做什么」 ──────────────────────────── */
-#moon-phase-panel .mp-guide {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 10px 11px;
-  border: 1px solid var(--k-line-2);
-  border-left: 3px solid var(--k-accent);
-  border-radius: 3px;
-  background: linear-gradient(100deg, rgba(var(--k-accent-rgb), .13), rgba(var(--k-accent-rgb), .02));
-}
-#moon-phase-panel .mp-guide.is-ok { border-left-color: #7fd8a8; border-color: rgba(127, 216, 168, .28); background: linear-gradient(100deg, rgba(127, 216, 168, .10), rgba(127, 216, 168, .02)); }
-#moon-phase-panel .mp-guide-main { min-width: 0; }
-#moon-phase-panel .mp-guide-eyebrow {
-  font: 600 9px/1 var(--k-font-pixel);
-  letter-spacing: 1.3px;
-  color: var(--k-accent-2);
-  display: block;
-  margin-bottom: 4px;
-}
-#moon-phase-panel .mp-guide.is-ok .mp-guide-eyebrow { color: #9de8bd; }
-#moon-phase-panel .mp-guide-title { font: 600 12px/1.45 var(--k-font-body); color: var(--k-fg); }
-#moon-phase-panel .mp-guide-desc { font: 10.5px/1.6 var(--k-font-body); color: var(--k-fg-2); margin-top: 2px; }
-#moon-phase-panel .mp-guide-link { white-space: normal; text-align: left; min-height: 30px; padding: 7px 0 2px; }
-#moon-phase-panel .mp-guide-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
-#moon-phase-panel .mp-guide-cta {
-  min-height: 42px;
-  padding: 8px 10px;
-  border: 1px solid var(--k-accent) !important;
-  border-radius: 3px;
-  background: rgba(var(--k-accent-rgb), .16);
-  color: var(--k-accent-2);
-  font: 400 11px/1.25 var(--k-font-pixel);
-  white-space: nowrap;
   cursor: pointer;
-  box-shadow: 2px 2px 0 var(--k-shadow);
 }
-#moon-phase-panel .mp-guide-cta:hover { background: rgba(var(--k-accent-rgb), .26); }
-#moon-phase-panel .mp-guide-link {
-  border: 0;
-  background: transparent;
-  color: var(--k-fg-3);
-  font: 10px/1.4 var(--k-font-body);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-  padding: 2px;
-  text-align: center;
-}
-#moon-phase-panel .mp-guide-link:hover { color: var(--k-accent-2); }
-
-/* ── 模式切换：从两个巨型 tab 收成一条细开关，别抢内容的位置 ───────────── */
-#moon-phase-panel .mp-display-mode-switch {
-  display: flex !important;
-  gap: 4px !important;
-  margin: 0 0 10px !important;
-  padding: 3px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px;
-  background: var(--k-ink-0) !important;
-  box-shadow: none !important;
-}
-#moon-phase-panel .mp-display-mode-switch button {
-  flex: 1;
-  min-height: 40px !important;
-  padding: 8px 8px !important;
-  border: 1px solid transparent !important;
-  border-radius: 2px;
-  background: transparent !important;
-  color: var(--k-fg-3) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .4px;
-  cursor: pointer;
-  box-shadow: none !important;
-}
-#moon-phase-panel .mp-display-mode-switch button.active {
-  border-color: var(--k-line-2) !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-accent-2) !important;
-  box-shadow: inset 0 0 0 1px rgba(var(--k-accent-rgb, 255,190,235), .07) !important;
-}
-/* 页签右上角的小页号：01 / 02 / 03，一眼看出这是翻页而不是开关 */
-#moon-phase-panel .mp-display-mode-switch button small {
-  display: block;
-  margin-top: 2px;
-  font: 500 8.5px/1 var(--k-font-mono, monospace);
-  letter-spacing: 1px;
-  opacity: .5;
-}
-#moon-phase-panel .mp-display-mode-switch button.active small { opacity: .85; }
-/* 街机 / 卡带机这两页不挂引导条：那两页不归酒馆侧管，别把「全屏看剧情」混进去 */
-#moon-phase-panel.mp-display-arcade .mp-guide,
-#moon-phase-panel.mp-display-pocket .mp-guide { display: none !important; }
-
-/* 「可结算」角标：结局提示只在聊天里响一次，玩家一滑就没了，面板上留个长期痕迹。
-   挂在主菜单「人物图鉴与存档」和「回忆与结局」两个位置，点进去就是那个按钮。 */
-#moon-phase-panel .mp-ready-dot {
-  display: inline-block;
-  align-self: flex-start;
-  margin-left: 6px;
-  padding: 1px 5px;
-  border: 1px solid rgba(244, 114, 208, .55);
-  border-radius: 2px;
-  background: rgba(244, 114, 208, .16);
-  color: #ffd3ef;
-  font: 600 8.5px/1.4 var(--k-font-pixel, monospace);
-  font-style: normal;
-  letter-spacing: .4px;
-  vertical-align: 1px;
-  white-space: nowrap;
-  animation: mp-ready-pulse 2.6s ease-in-out infinite;
-}
-@keyframes mp-ready-pulse { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { #moon-phase-panel .mp-ready-dot { animation: none; opacity: 1; } }
-/* 已经够格的那颗按钮：比旁边的「回忆画廊」再亮一档，但不用渐变，保持像素风 */
-#moon-phase-panel .mp-ending-ready {
-  border-color: rgba(244, 114, 208, .75) !important;
-  background: rgba(53, 20, 46, .92) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 190, 232, .16) !important;
-}
-#moon-phase-panel .mp-ending-ready span { color: #ffe4f5 !important; }
-
-/* ── 卡片 ─────────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-card {
-  background: var(--k-ink-1) !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px !important;
-  padding: 11px 12px !important;
-  margin-bottom: 9px !important;
-  box-shadow: inset 0 1px 0 rgba(var(--k-accent-rgb, 255,190,235), .04) !important;
-}
-#moon-phase-panel .mp-card-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 600 11px/1.4 var(--k-font-body);
-  color: var(--k-fg);
-  margin-bottom: 7px;
-}
-#moon-phase-panel .mp-card-title small { font: 9px/1 var(--k-font-pixel); color: var(--k-fg-3); letter-spacing: .8px; margin-left: auto; }
-
-/* ── 液晶屏：外框不再是黑边，屏内线全部换成低对比墨绿发丝线 ─────────────── */
-#moon-phase-panel .mp-lcd-card {
-  background: linear-gradient(180deg, var(--k-ink-3) 0%, var(--k-ink-1) 100%) !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 6px !important;
-  padding: 8px !important;
-  margin-bottom: 10px !important;
-  box-shadow: inset 0 0 0 1px rgba(var(--k-shadow-rgb), .45), 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-console-bezel {
-  padding: 1px 4px 7px !important;
-  margin-bottom: 7px !important;
-  border-bottom: 1px solid var(--k-line) !important;
-  color: var(--k-fg-3) !important;
-  font: 600 10px/1.3 var(--k-font-pixel) !important;
-  letter-spacing: .3px;
-}
-#moon-phase-panel .mp-power-led { color: var(--k-accent-2) !important; font-size: 8px !important; }
-#moon-phase-panel .mp-power-led i { width: 6px !important; height: 6px !important; background: var(--k-accent) !important; box-shadow: 0 0 6px rgba(var(--k-accent-rgb), .8) !important; }
-#moon-phase-panel .mp-lcd-screen {
-  padding: 11px !important;
-  background: var(--k-lcd) !important;
-  border: 1px solid var(--k-lcd-line) !important;
-  border-radius: 3px !important;
-  color: var(--k-lcd-ink) !important;
-  font: 13px/1.6 var(--k-font-pixel) !important;
-  box-shadow: inset 0 0 0 2px rgba(28, 37, 29, .08), inset 0 8px 18px rgba(28, 37, 29, .13) !important;
-}
-#moon-phase-panel .mp-lcd-screen :is(div, span, b, nav, section, header, small, strong) { border-color: var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-screen :is(button, select) {
-  border: 1px solid var(--k-lcd-line) !important;
-  background: #75816a !important;
-  color: var(--k-lcd-ink) !important;
-  border-radius: 0;
-  font-family: var(--k-font-pixel) !important;
-  box-shadow: none !important;
-}
-#moon-phase-panel .mp-lcd-screen :is(button, select):active { transform: translate(1px, 1px); }
-#moon-phase-panel .mp-lcd-screen-head { padding-bottom: 6px !important; font-size: 11.5px !important; letter-spacing: .4px; }
-#moon-phase-panel .mp-lcd-screen-head b { padding: 1px 5px !important; font-size: 9px !important; border: 1px solid var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-quick-tabs { gap: 4px !important; margin: 8px 0 8px !important; padding-bottom: 8px !important; border-bottom: 1px solid var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-quick-tab {
-  min-height: 34px;
-  padding: 4px 2px !important;
-  border: 1px solid var(--k-lcd-line) !important;
-  background: rgba(28, 37, 29, .07) !important;
-  color: var(--k-lcd-ink) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .2px;
-  box-shadow: none !important;
-}
-/* 选中态不再整块反白：一格浅墨 + 一条压重的下边线，跟其它三格同一个面孔 */
-#moon-phase-panel .mp-lcd-quick-tab.active {
-  background: rgba(28, 37, 29, .18) !important;
-  color: var(--k-lcd-ink) !important;
-  box-shadow: inset 0 -2px 0 var(--k-lcd-ink) !important;
-}
-#moon-phase-panel .mp-lcd-world-time { padding: 8px 0 7px !important; font-size: 12.5px !important; font-weight: 600 !important; border-bottom: 1px solid var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-screen-foot { font-size: 10.5px !important; padding-top: 8px !important; border-top: 1px solid var(--k-lcd-line) !important; color: rgba(28, 37, 29, .72) !important; }
-#moon-phase-panel .mp-lcd-page-nav { gap: 8px !important; margin-top: 4px !important; padding-top: 8px !important; border-top: 1px solid var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-pages, #moon-phase-panel .mp-lcd-page { min-height: 132px !important; }
-#moon-phase-panel .mp-lcd-selection { min-height: 0 !important; }
-#moon-phase-panel .mp-lcd-page-nav button { min-height: 40px !important; min-width: 44px !important; color: var(--k-lcd-ink) !important; display: grid !important; place-items: center !important; }
-#moon-phase-panel .mp-lcd-page-nav button svg { display: block; }
-#moon-phase-panel .mp-lcd-difficulty { gap: 7px !important; padding: 8px 0 7px !important; border-bottom: 1px solid var(--k-lcd-line) !important; }
-#moon-phase-panel .mp-lcd-empty { padding: 14px 6px !important; font-size: 12.5px !important; line-height: 1.65 !important; }
-
-/* 屏内「一句话状态」：替代原来那串「锚定:开 AI:主模 卡组:单人…」的缩写墙 */
-#moon-phase-panel .mp-lcd-plain {
-  padding: 7px 0 3px;
-  border-bottom: 1px solid var(--k-lcd-line);
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-#moon-phase-panel .mp-lcd-plain b { font-weight: 600; }
-#moon-phase-panel .mp-lcd-tip { padding: 7px 0 0; font-size: 11px; line-height: 1.6; color: rgba(28, 37, 29, .74); }
-
-/* ── 主菜单 ───────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-menu-label,
-#moon-phase-panel .mp-sub-label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 8px !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: 1.4px !important;
-  color: var(--k-fg-3) !important;
-  text-shadow: none !important;
-}
-#moon-phase-panel .mp-menu-label::after,
-#moon-phase-panel .mp-sub-label::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, var(--k-line), transparent);
-}
-#moon-phase-panel .mp-menu-grid { display: grid !important; grid-template-columns: 1fr !important; gap: 8px !important; }
-#moon-phase-panel .mp-menu-card {
-  min-height: 56px !important;
-  gap: 12px !important;
-  padding: 10px 12px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 8px !important;
-  background: linear-gradient(180deg, var(--k-ink-3) 0%, var(--k-ink-1) 100%) !important;
-  color: var(--k-fg) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  transition: transform 120ms var(--k-ease), border-color 120ms linear, background 120ms linear;
-}
-#moon-phase-panel .mp-menu-card:hover,
-#moon-phase-panel .mp-menu-card:focus-visible {
-  border-color: var(--k-line-2) !important;
-  background: linear-gradient(180deg, var(--k-sur-3, #2a2033) 0%, #171021 100%) !important;
-  transform: translate(-1px, -1px);
-}
-/* hover 是浮起 1px，按下就沉 1px 并把那块硬阴影收掉 —— 像素机身的物理感
-   全靠这 1px，不换颜色也不加圆角，风格不动。 */
-#moon-phase-panel .mp-menu-card:active {
-  transform: translate(1px, 1px);
-  box-shadow: none !important;
+#moon-phase-panel .mp-head .mp-close:hover {
+  background: var(--k-accent-deep) !important;
+  color: #fff6fa !important;
   border-color: var(--k-accent) !important;
 }
-/* 页签 / 难度钮 / 掌机键位同理，只给位移，不动底色 */
-#moon-phase-panel :is(.mp-subpage-tab, .mp-display-mode-switch button, .mp-mode-btn, .mp-round-btn, .mp-dpad-btn):active {
-  transform: translate(1px, 1px);
-}
-#moon-phase-panel .mp-menu-card[data-primary="1"] {
-  border-color: var(--k-line-2) !important;
-  background: linear-gradient(180deg, var(--k-sur-2, #2c1327) 0%, var(--k-sur-0, #150d1b) 100%) !important;
-}
-/* 图标格子：跟卡片同一块表面 + 一根发丝线，不再往里灌一层粉色。
-   图标用次级文字色，不抢主标题；六个图标同尺寸、同描边。 */
-#moon-phase-panel .mp-menu-icon {
-  width: 32px !important;
-  height: 32px !important;
-  flex: 0 0 32px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 4px;
-  background: var(--k-ink-1) !important;
-  color: var(--k-fg-2) !important;
-  font-size: 15px !important;
-  text-shadow: none !important;
-}
-#moon-phase-panel .mp-menu-card:hover .mp-menu-icon,
-#moon-phase-panel .mp-menu-card:focus-visible .mp-menu-icon { color: var(--k-fg) !important; border-color: var(--k-line-2) !important; }
-#moon-phase-panel .mp-lico { display: block; }
-#moon-phase-panel .mp-menu-card b {
-  font: 600 12px/1.4 var(--k-font-body) !important;
-  color: var(--k-fg) !important;
-  letter-spacing: 0;
-}
-#moon-phase-panel .mp-menu-card small {
-  font: 10px/1.45 var(--k-font-body) !important;
-  color: var(--k-fg-3) !important;
-  white-space: normal !important;
-  overflow-wrap: anywhere;
-}
-#moon-phase-panel .mp-menu-card i { font: 15px/1 var(--k-font-pixel) !important; color: var(--k-fg-3) !important; }
-#moon-phase-panel .mp-menu-card:hover i { color: var(--k-accent) !important; }
+#moon-phase-panel .mp-head .mp-close:active { transform: translate(2px, 2px); box-shadow: none !important; }
 
-/* 主菜单底部提示：改成一句人话，不再堆 kbd 键帽 */
-#moon-phase-panel .mp-menu-controls {
-  display: flex !important;
-  flex-wrap: wrap;
-  gap: 6px 12px !important;
-  margin-top: 12px !important;
-  padding-top: 12px !important;
-  border-top: 1px solid var(--k-line) !important;
-  color: var(--k-fg-3) !important;
-  font: 9.5px/1.5 var(--k-font-body) !important;
-  letter-spacing: 0 !important;
-}
-#moon-phase-panel .mp-menu-controls kbd {
-  padding: 1px 4px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font: 600 8.5px/1.4 var(--k-font-pixel) !important;
-  box-shadow: none !important;
-}
-
-/* ── 折叠块 ───────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-fold {
-  border: 1px solid var(--k-line);
-  border-radius: 3px;
-  background: var(--k-ink-1);
-  margin-bottom: 8px;
-  overflow: hidden;
-}
-#moon-phase-panel .mp-fold[data-open="1"] { border-color: var(--k-line-2); }
-#moon-phase-panel .mp-fold-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 46px;
-  padding: 9px 11px;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-head { border-bottom-color: var(--k-line); background: rgba(var(--k-accent-rgb), .04); }
-#moon-phase-panel .mp-fold-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-#moon-phase-panel .mp-fold-title { font: 600 11.5px/1.4 var(--k-font-body); color: var(--k-fg); }
-#moon-phase-panel .mp-fold-desc { font: 10px/1.5 var(--k-font-body); color: var(--k-fg-3); }
-#moon-phase-panel .mp-fold-chev { color: var(--k-accent); font-size: 10px; transition: transform 220ms var(--k-ease); }
-#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-chev { transform: rotate(180deg); }
-#moon-phase-panel .mp-fold-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 260ms var(--k-ease);
-}
-#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-body { grid-template-rows: 1fr; }
-#moon-phase-panel .mp-fold-clip { min-height: 0; overflow: hidden; }
-#moon-phase-panel .mp-fold-inner { padding: 9px 11px 11px; }
-
-/* ── 设置行 ───────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-set-row {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 10px !important;
-  padding: 9px 0 !important;
-  margin: 0 !important;
-  border-top: 1px dashed var(--k-line) !important;
-}
-#moon-phase-panel .mp-set-row:first-child { border-top: 0 !important; padding-top: 2px !important; }
-#moon-phase-panel .mp-set-info { flex: 1 1 auto; min-width: 0; }
-#moon-phase-panel .mp-set-title { font: 600 11.5px/1.4 var(--k-font-body); color: var(--k-fg); display: flex; align-items: center; gap: 5px; }
-#moon-phase-panel .mp-set-desc { font: 10px/1.55 var(--k-font-body); color: var(--k-fg-3); margin-top: 2px; }
-#moon-phase-panel .mp-set-ctl { flex: 0 0 auto; }
-/* 设置区里成排的小按钮（换肤、剧本模式、天数…）统一抬到可点高度 */
-#moon-phase-panel .mp-set-ctl button,
-#moon-phase-panel .mp-set-block button {
-  min-height: 40px !important;
-  min-width: 44px;
-  padding: 7px 11px !important;
-}
-
-/* 开关按钮统一：高度够手指点（≥40px），开启态只用一根粉线 + 粉字，不铺大红大绿 */
-#moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn) {
-  min-height: 40px;
-  min-width: 46px;
-  padding: 7px 12px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .3px;
-  box-shadow: 1px 1px 0 var(--k-shadow) !important;
-  cursor: pointer;
-  white-space: nowrap;
-}
-#moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn):hover {
-  border-color: var(--k-line-2) !important;
-  color: var(--k-accent-2) !important;
-}
-#moon-phase-panel :is(.mp-antisl.on, .mp-extra-btn.on, .mp-cardmode-btn.on, .mp-fanfic-btn.on, .mp-pacing-btn.Adi, .mp-pacing-btn.And, .mp-pacing-btn.All) {
-  border-color: var(--k-line-2) !important;
-  background: rgba(var(--k-accent-rgb), .14) !important;
-  color: var(--k-accent-2) !important;
-}
-#moon-phase-panel .mp-safelock-btn.on { border-color: rgba(127, 216, 168, .42) !important; background: rgba(127, 216, 168, .10) !important; color: #a8ebc4 !important; }
-#moon-phase-panel .mp-safelock-btn.off { border-color: var(--k-line) !important; background: var(--k-ink-3) !important; color: var(--k-fg-3) !important; }
-#moon-phase-panel .mp-antisl.on { border-color: rgba(255, 138, 178, .42) !important; background: rgba(255, 138, 178, .10) !important; color: var(--k-accent-2, #ffb0c8) !important; }
-
-/* ── 按钮网格 ─────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-grid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 7px !important; margin: 0 !important; }
-#moon-phase-panel .mp-btn {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-start !important;
-  justify-content: center !important;
-  gap: 3px !important;
-  min-height: 56px !important;
-  padding: 9px 10px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px !important;
-  background: linear-gradient(180deg, var(--k-ink-3), var(--k-ink-1)) !important;
-  color: var(--k-fg) !important;
-  font: 600 11.5px/1.4 var(--k-font-body) !important;
-  text-align: left !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  cursor: pointer;
-  transition: transform 110ms var(--k-ease), border-color 110ms linear;
-}
-#moon-phase-panel .mp-btn:hover { border-color: var(--k-line-2) !important; transform: translate(-1px, -1px); }
-#moon-phase-panel .mp-btn:active { transform: translate(1px, 1px); box-shadow: none !important; }
-#moon-phase-panel .mp-btn span { display: block; width: 100%; }
-#moon-phase-panel .mp-btn small {
-  display: block !important;
-  font: 9.5px/1.45 var(--k-font-body) !important;
-  color: var(--k-fg-3) !important;
-  font-weight: 400 !important;
-  white-space: normal;
-}
-#moon-phase-panel .mp-btn-highlight { border-color: var(--k-line-2) !important; background: linear-gradient(180deg, var(--k-sur-2, #2b1226), var(--k-sur-0, #160d1a)) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-btn-highlight small { color: var(--k-fg-2, #d7a8c8) !important; }
-#moon-phase-panel .mp-btn-user { border-color: rgba(127, 216, 200, .3) !important; background: linear-gradient(180deg, #0f2421, #0c1517) !important; color: #9fe3d5 !important; }
-#moon-phase-panel .mp-btn-user small { color: #86b9ae !important; }
-
-/* 子页切换条 */
-#moon-phase-panel .mp-subpage-switch { gap: 4px !important; margin-bottom: 9px !important; }
-#moon-phase-panel .mp-subpage-tab {
-  min-height: 40px;
-  padding: 6px 2px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px;
-  background: var(--k-ink-1) !important;
-  color: var(--k-fg-3) !important;
-  font: 600 9.5px/1.2 var(--k-font-pixel) !important;
-  box-shadow: none !important;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-subpage-tab.active { border-color: var(--k-line-2) !important; background: rgba(var(--k-accent-rgb), .12) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-menu-page-head {
-  gap: 9px !important;
-  padding: 7px 8px !important;
-  margin-bottom: 9px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px;
-  background: var(--k-ink-1) !important;
-  box-shadow: none !important;
-}
-#moon-phase-panel .mp-menu-back {
-  min-height: 36px;
-  padding: 6px 9px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font: 600 10px/1.2 var(--k-font-pixel) !important;
-  box-shadow: 1px 1px 0 var(--k-shadow) !important;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-menu-page-head small { font: 8.5px/1.3 var(--k-font-pixel) !important; color: var(--k-fg-3) !important; letter-spacing: .8px !important; }
-#moon-phase-panel .mp-menu-page-head b { font: 600 12px/1.3 var(--k-font-body) !important; color: var(--k-fg) !important; }
-#moon-phase-panel .mp-page-led { width: 6px; height: 6px; background: var(--k-accent); box-shadow: 0 0 6px rgba(var(--k-accent-rgb), .7); }
-
-/* ── 难度四档 ─────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-mode-select-card { padding: 10px 11px !important; }
-#moon-phase-panel .mp-mode-btn { display: block; width: 100%; cursor: pointer; }
-#moon-phase-panel .mp-mode-btn {
-  min-height: 56px !important;
-  padding: 7px 2px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font-family: var(--k-font-body) !important;
-  box-shadow: none !important;
-  white-space: normal !important;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-mode-btn.active {
-  border-color: var(--k-line-2) !important;
-  background: rgba(var(--k-accent-rgb), .12) !important;
-  color: var(--k-accent-2) !important;
-  box-shadow: inset 0 0 0 1px rgba(var(--k-accent-rgb, 255,190,235), .08) !important;
-}
-#moon-phase-panel .mp-mode-btn div:first-child { font-size: 17px !important; }
-#moon-phase-panel .mp-mode-btn div:last-child { font-size: 9.5px !important; opacity: .8; line-height: 1.3; }
-#moon-phase-panel .mp-mode-description { font-size: 10.5px !important; line-height: 1.6 !important; color: var(--k-fg-3) !important; }
-#moon-phase-panel .mp-mode-description b { color: var(--k-fg) !important; font-size: 11px !important; }
-/* 挑战难度：单独占一整行，时长警告用琥珀色 —— 这档不是「再难一点」，
-   是另一套算法（一条 0.01~0.05），选之前必须看见要多久。 */
-#moon-phase-panel .mp-mode-btn[data-mode="challenge"] { grid-column: 1 / -1; }
-#moon-phase-panel .mp-mode-eta { margin-top: 6px; padding: 5px 8px; border-left: 2px solid #f59e0b; background: rgba(245, 158, 11, .1); color: #fcd34d !important; font-size: 10px; line-height: 1.65; }
-#moon-phase-panel .mp-mode-eta b { color: #fde68a !important; }
-#moon-phase-panel .mp-eta-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-size: 9.5px; color: var(--k-fg-3) !important; }
-#moon-phase-panel .mp-eta-table th { text-align: left; font-weight: 600; color: var(--k-fg-2, #c9d4e0) !important; padding: 2px 4px; border-bottom: 1px solid rgba(245, 158, 11, .3); }
-#moon-phase-panel .mp-eta-table td { padding: 2px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); font-variant-numeric: tabular-nums; }
-#moon-phase-panel .mp-eta-note { margin-top: 5px; font-size: 9px; line-height: 1.6; color: var(--k-fg-3) !important; opacity: .85; }
-
-/* ── 掌机按键条：保留实体感，压到一行，放在内容之后 ──────────────────── */
-#moon-phase-panel .mp-console-cluster {
-  display: grid !important;
-  grid-template-columns: auto 1fr auto !important;
-  align-items: center !important;
-  gap: 10px !important;
-  margin: 10px 0 4px !important;
-  padding: 9px 11px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px;
-  background: var(--k-ink-1) !important;
-  box-shadow: inset 0 0 0 1px rgba(var(--k-accent-rgb, 255,190,235), .03) !important;
-}
-#moon-phase-panel .mp-dpad { position: relative !important; width: 72px !important; height: 72px !important; flex: 0 0 72px; }
-#moon-phase-panel .mp-dpad-btn { background: var(--k-ink-3) !important; border: 1px solid var(--k-line) !important; color: var(--k-fg-2) !important; font-size: 8px !important; box-shadow: none !important; }
-#moon-phase-panel .mp-dpad-btn:hover { background: var(--k-sur-3, #2c2036) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-dpad-center { top: 26px; left: 26px; width: 20px; height: 20px; border-radius: 2px; background: var(--k-ink-2) !important; }
-#moon-phase-panel .mp-dpad-center::after { top: 6px; left: 6px; width: 7px; height: 7px; background: var(--k-frame, #3a2c46); }
-#moon-phase-panel .mp-dpad-up { top: 0; left: 26px; width: 20px; height: 26px; }
-#moon-phase-panel .mp-dpad-down { bottom: 0; left: 26px; width: 20px; height: 26px; }
-#moon-phase-panel .mp-dpad-left { left: 0; top: 26px; width: 26px; height: 20px; }
-#moon-phase-panel .mp-dpad-right { right: 0; top: 26px; width: 26px; height: 20px; }
-#moon-phase-panel .mp-pill-keys { display: flex !important; flex-direction: column; align-items: center; gap: 4px; }
-#moon-phase-panel .mp-pill-row { display: flex; gap: 12px; }
-#moon-phase-panel .mp-select-key,
-#moon-phase-panel .mp-start-key {
-  min-width: 60px;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 8px;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font: 600 9px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .5px;
-  white-space: nowrap;
-  transform: rotate(-7deg) !important;
-  box-shadow: 1px 1px 0 var(--k-shadow) !important;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-select-key:hover,
-#moon-phase-panel .mp-start-key:hover { border-color: var(--k-line-2) !important; color: var(--k-accent-2) !important; }
-/* 没填钥匙不是错误，只是「没设」：用虚线和低对比表示，不用黄色警报 */
-#moon-phase-panel .mp-start-key.unconfigured { border-style: dashed !important; border-color: rgba(var(--k-accent-rgb), .30) !important; color: var(--k-fg-3) !important; }
-#moon-phase-panel .mp-pill-labels { display: flex; color: var(--k-fg-3); font: 10px/1.4 var(--k-font-body); }
-#moon-phase-panel .mp-pill-labels { gap: 12px !important; }
-#moon-phase-panel .mp-pill-labels span { min-width: 58px; text-align: center; }
-#moon-phase-panel .mp-action-block { display: flex; align-items: center; gap: 8px; }
-#moon-phase-panel .mp-action-cluster { display: flex; gap: 8px; }
-#moon-phase-panel .mp-round-btn {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px;
-  border-radius: 50% !important;
-  border: 1px solid var(--k-line) !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg-2) !important;
-  font: 600 11px/1 var(--k-font-pixel) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  cursor: pointer;
-}
-#moon-phase-panel .mp-btn-a { border-color: var(--k-line-2) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-round-btn:hover { background: var(--k-sur-3, #2c2036) !important; }
-#moon-phase-panel .mp-speaker-grill { display: flex; flex-direction: column; gap: 2px; opacity: .4; }
-#moon-phase-panel .mp-speaker-grill i { display: block; width: 12px; height: 2px; background: var(--k-fg-3); }
-
-/* ── 状态栏 ───────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-status {
-  margin-top: 9px !important;
-  padding: 9px 11px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 3px !important;
-  background: var(--k-ink-0) !important;
-  color: var(--k-fg-2) !important;
-  font: 10px/1.65 var(--k-font-pixel) !important;
-  max-height: 200px;
-}
-#moon-phase-panel .mp-status :is(b, strong) { color: var(--k-fg) !important; font-weight: 600 !important; }
-#moon-phase-panel .mp-log-subhead { color: var(--k-accent-2) !important; font: 600 10px/1.4 var(--k-font-pixel) !important; margin: 9px 0 4px !important; }
-
-/* ── 输入域：三层底 + 发丝线；聚焦禁描边，改双环 ──────────────────────── */
-#moon-phase-panel :is(input, textarea, select),
-#moon-modal-mask :is(input, textarea, select) {
-  min-height: 36px;
-  padding: 7px 9px;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg) !important;
-  font: 11.5px/1.5 var(--k-font-body) !important;
-  font-variant-numeric: tabular-nums;
-  box-sizing: border-box;
-}
-#moon-phase-panel :is(input, textarea, select):focus,
-#moon-modal-mask :is(input, textarea, select):focus {
-  outline: none !important;
-  border-color: rgba(var(--k-accent-rgb), .5) !important;
-  box-shadow:
-    0 0 0 1px rgba(var(--k-accent-rgb), .42),
-    0 0 0 5px rgba(var(--k-shadow-rgb), .62),
-    inset 0 2px 6px rgba(var(--k-shadow-rgb), .5) !important;
-}
-
-/* ── 弹窗：与面板同一套皮，去掉蓝灰渐变和黄色标题 ────────────────────── */
-#moon-modal-mask.mp-pixel-modal {
-  background: radial-gradient(circle at 50% 30%, rgba(30, 14, 28, .88) 0%, rgba(8, 4, 10, .94) 100%) !important;
-}
-#moon-modal-mask.mp-pixel-modal > div {
-  position: relative;
-  padding: 16px !important;
-  border: 1px solid rgba(var(--k-accent-rgb), .22) !important;
-  border-radius: 4px !important;
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px),
-    linear-gradient(180deg, var(--k-ink-3), var(--k-ink-0)) !important;
-  color: var(--k-fg) !important;
-  font-family: var(--k-font-body) !important;
-  box-shadow: inset 0 1px 0 rgba(var(--k-accent-rgb, 255,190,235), .10), 0 22px 56px rgba(var(--k-shadow-rgb), .82) !important;
-  max-width: 470px !important;
-}
-#moon-modal-mask.mp-pixel-modal > div > div:first-child {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 12px !important;
-  padding: 0 0 10px !important;
-  border-bottom: 1px solid var(--k-line) !important;
-  color: var(--k-accent-2) !important;
-  font: 600 12.5px/1.4 var(--k-font-pixel) !important;
-  letter-spacing: .5px !important;
-  text-align: left !important;
-  text-shadow: none !important;
-}
-#moon-modal-mask.mp-pixel-modal > div > div:nth-child(2) {
-  color: var(--k-fg-2) !important;
-  font: 11.5px/1.7 var(--k-font-body) !important;
-  margin-bottom: 12px !important;
-}
-#moon-modal-mask.mp-pixel-modal button {
-  min-height: 40px;
-  padding: 8px 12px !important;
-  border: 1px solid var(--k-line) !important;
-  border-radius: 2px !important;
-  background: var(--k-ink-3) !important;
-  color: var(--k-fg) !important;
-  font: 600 11px/1.3 var(--k-font-body) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  cursor: pointer;
-}
-#moon-modal-mask.mp-pixel-modal button:hover { border-color: var(--k-line-2) !important; color: var(--k-accent-2) !important; }
-#moon-modal-mask.mp-pixel-modal #moon-modal-confirm,
-#moon-modal-mask.mp-pixel-modal #moon-step-next {
-  border-color: var(--k-accent) !important;
-  background: rgba(var(--k-accent-rgb), .16) !important;
-  color: var(--k-accent-2) !important;
-}
-
-/* ── 引导条/说明书里的小按钮 ──────────────────────────────────────────── */
-#moon-phase-panel .mp-link-btn {
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 1px solid var(--k-line);
-  border-radius: 2px;
-  background: transparent;
-  color: var(--k-fg-2);
-  font: 10px/1.4 var(--k-font-body);
-  cursor: pointer;
-}
-#moon-phase-panel .mp-link-btn:hover { border-color: var(--k-line-2); color: var(--k-accent-2); }
-
-/* ── 聚光灯新手引导 ───────────────────────────────────────────────────── */
-.mp-tour-layer {
-  position: fixed;
-  inset: 0;
-  /* 面板遮罩是 2147483650，引导必须压在它上面 */
-  z-index: 2147483655;
-  pointer-events: none;
-}
-.mp-tour-spot {
-  position: fixed;
-  border-radius: 4px;
-  box-shadow:
-    0 0 0 2px var(--k-accent),
-    0 0 0 9999px rgba(var(--k-shadow-rgb), .78);
-  /* 一步到下步之间让光框滑过去，而不是瞬间跳到另一处、让人有一瞬间没找到焦点 */
-  transition:
-    left 220ms var(--k-ease),
-    top 220ms var(--k-ease),
-    width 220ms var(--k-ease),
-    height 220ms var(--k-ease),
-    box-shadow 160ms var(--k-ease);
-  pointer-events: none;
-}
-/* 首次定位不准带动画（否则会从左上角滑进来） */
-.mp-tour-spot.no-anim { transition: none !important; }
-/* 读屏播报区：视觉上不存在，但不能用 display:none / visibility:hidden —— 那样读屏也读不到 */
-.mp-tour-live {
-  position: absolute;
-  width: 1px; height: 1px;
-  margin: -1px; padding: 0; border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.mp-tour-card {
-  position: fixed;
-  left: 12px;
-  top: auto;
-  bottom: 12px;
-  width: min(340px, calc(100vw - 24px));
-  box-sizing: border-box;
-  max-height: 58vh;
-  /* dvh：手机地址栏收起时用 vh 会算高，卡片下半截被放出屏幕 */
-  max-height: min(58dvh, 440px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 13px 13px 12px;
-  font-family: var(--k-font-body);
-  border: 1px solid var(--k-line-2);
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--k-sur-2, #221328), var(--k-sur-0, #120b17));
-  box-shadow: 0 14px 34px rgba(var(--k-shadow-rgb), .8), inset 0 1px 0 rgba(var(--k-accent-rgb, 255,190,235), .10);
-  pointer-events: auto;
-  transform: translateY(0);
-  transition: opacity 180ms var(--k-ease), transform 180ms var(--k-ease);
-}
-/* 进场的「从下面顶上来」：写进 @starting-style 就是纯 CSS，
-   老浏览器不认识这条规则会整块忽略，卡片照常直接出现，不会白屏。 */
-@starting-style {
-  .mp-tour-card { opacity: 0; transform: translateY(6px); }
-}
-.mp-tour-step {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 600 8.5px/1 var(--k-font-pixel);
-  letter-spacing: 1.2px;
-  color: var(--k-accent-2);
-  margin-bottom: 6px;
-}
-.mp-tour-dots { display: flex; gap: 3px; margin-left: auto; }
-.mp-tour-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(var(--k-accent-rgb), .22); }
-.mp-tour-dots i.on { background: var(--k-accent); }
-.mp-tour-title { font: 600 13px/1.4 var(--k-font-body); color: var(--k-fg); margin-bottom: 5px; }
-.mp-tour-text { font: 11px/1.7 var(--k-font-body); color: var(--k-fg-2); }
-.mp-tour-text b { color: var(--k-accent-2); font-weight: 600; }
-.mp-tour-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.mp-tour-skip {
-  border: 0; background: transparent; color: var(--k-fg-3);
-  font: 10px/1.4 var(--k-font-body); text-decoration: underline; text-underline-offset: 2px;
-  cursor: pointer; padding: 4px 2px;
-}
-.mp-tour-nav {
-  min-height: 36px; padding: 6px 12px;
-  border: 1px solid var(--k-line); border-radius: 2px;
-  background: var(--k-ink-3); color: var(--k-fg-2);
-  font: 600 10.5px/1.2 var(--k-font-pixel);
-  box-shadow: 1px 1px 0 var(--k-shadow); cursor: pointer;
-}
-.mp-tour-nav.primary { border-color: var(--k-accent); background: rgba(var(--k-accent-rgb), .16); color: var(--k-accent-2); }
-.mp-tour-nav[disabled] { opacity: .4; cursor: default; }
-.mp-tour-nav:active { transform: translate(1px, 1px); box-shadow: none; }
-/* 系统开了「减少动态效果」就把滑动关掉：光框直接落位，卡片直接出现 */
-@media (prefers-reduced-motion: reduce) {
-  .mp-tour-spot, .mp-tour-card { transition: none !important; }
-}
-
-/* ── 答疑 ─────────────────────────────────────────────────────────────── */
-#moon-faq-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-#moon-modal-mask .mp-faq-tip {
-  padding: 8px 10px; margin-bottom: 10px;
-  border-left: 2px solid var(--k-accent);
-  background: rgba(var(--k-accent-rgb), .07);
-  color: var(--k-fg-2); font: 10.5px/1.6 var(--k-font-body);
-}
-#moon-modal-mask .mp-faq-search {
-  width: 100%; box-sizing: border-box; margin-bottom: 10px;
-  min-height: 40px; padding: 8px 11px;
-  border: 1px solid var(--k-line); border-radius: 2px;
-  background: var(--k-ink-0); color: var(--k-fg);
-  font: 11.5px/1.4 var(--k-font-body);
-  outline: none;
-}
-#moon-modal-mask .mp-faq-search::placeholder { color: var(--k-fg-3); }
-#moon-modal-mask .mp-faq-search:focus {
-  border-color: rgba(var(--k-accent-rgb), .55) !important;
-  box-shadow: 0 0 0 1px rgba(var(--k-accent-rgb), .22), 0 0 0 4px rgba(var(--k-accent-rgb), .07);
-}
-#moon-modal-mask .mp-faq-item[data-open="1"] { border-color: rgba(var(--k-accent-rgb), .34); }
-#moon-modal-mask .mp-faq-foot {
-  margin-top: 12px; padding-top: 12px;
-  border-top: 1px dashed var(--k-line);
-  color: var(--k-fg-3); font: 10px/1.6 var(--k-font-body);
-}
-#moon-modal-mask .mp-faq-foot b { color: var(--k-fg-2); font-weight: 600; }
-#moon-modal-mask .mp-faq-chip {
-  min-height: 40px; padding: 8px 12px;
-  border: 1px solid var(--k-line); border-radius: 8px;
-  background: var(--k-ink-3); color: var(--k-fg-2);
-  font: 10.5px/1.3 var(--k-font-body); cursor: pointer;
-}
-#moon-modal-mask .mp-faq-chip.active { border-color: var(--k-accent); background: rgba(var(--k-accent-rgb), .14); color: var(--k-accent-2); }
-#moon-modal-mask .mp-faq-item { border: 1px solid var(--k-line); border-radius: 8px; margin-bottom: 8px; overflow: hidden; background: var(--k-ink-1); }
-#moon-modal-mask .mp-faq-q {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
-  padding: 10px 12px; border: 0; background: transparent;
-  color: var(--k-fg); font: 600 11.5px/1.45 var(--k-font-body) !important; text-align: left;
-  cursor: pointer; box-shadow: none !important;
-}
-#moon-modal-mask .mp-faq-q i { margin-left: auto; color: var(--k-accent); font-style: normal; font-size: 10px; transition: transform 200ms var(--k-ease); }
-#moon-modal-mask .mp-faq-item[data-open="1"] .mp-faq-q i { transform: rotate(180deg); }
-#moon-modal-mask .mp-faq-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 240ms var(--k-ease); }
-#moon-modal-mask .mp-faq-item[data-open="1"] .mp-faq-body { grid-template-rows: 1fr; }
-#moon-modal-mask .mp-faq-clip { min-height: 0; overflow: hidden; }
-#moon-modal-mask .mp-faq-a {
-  padding: 2px 11px 11px; color: var(--k-fg-2);
-  font: 11px/1.75 var(--k-font-body);
-  border-top: 1px dashed var(--k-line);
-  margin: 0 0 0; padding-top: 8px;
-}
-#moon-modal-mask .mp-faq-a b { color: var(--k-accent-2); font-weight: 600; }
-#moon-modal-mask .mp-faq-empty { padding: 18px 0; text-align: center; color: var(--k-fg-3); font-size: 11px; }
-
-/* ── 设置组里的整块区域（难度、选择器） ────────────────────────────────── */
-#moon-phase-panel .mp-set-block { padding: 9px 0; border-top: 1px dashed var(--k-line); }
-#moon-phase-panel .mp-set-block:first-child { border-top: 0; padding-top: 2px; }
-#moon-phase-panel .mp-set-block .mp-set-title { margin-bottom: 3px; }
-#moon-phase-panel .mp-mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 8px 0 7px; }
-#moon-phase-panel .mp-set-block > div[style*="display:flex"] { justify-content: flex-start !important; }
-#moon-phase-panel .mp-set-block button[data-skin-pick],
-#moon-phase-panel .mp-set-block button[data-core-rule],
-#moon-phase-panel .mp-set-block button[data-glossary] {
-  min-height: 32px;
-  padding: 5px 9px !important;
-  border-radius: 2px !important;
-  font-family: var(--k-font-body) !important;
-  box-shadow: 1px 1px 0 var(--k-shadow) !important;
-}
-
-/* 命运状态条 */
-#moon-phase-panel .mp-fate {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 2px;
-  padding: 7px 10px;
-  border: 1px solid var(--k-line);
-  border-radius: 3px;
-  background: var(--k-ink-0);
-  color: var(--k-fg-3);
-  font: 10px/1.5 var(--k-font-body);
-}
-#moon-phase-panel .mp-fate.active { border-color: rgba(255, 138, 178, .34); color: var(--k-accent-2, #ffb0c8); background: rgba(255, 138, 178, .08); }
-#moon-phase-panel .mp-fate-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
-
-/* 屏内属性行：标签只要放得下「好感」两个字，别占 110px */
-#moon-phase-panel .mp-rpg-stat-label { flex: 0 0 46px !important; font-weight: 600 !important; }
-#moon-phase-panel .mp-rpg-stat-row { margin: 3px 0 !important; font-size: 11.5px !important; }
-#moon-phase-panel .mp-rpg-stat-bar { height: 6px !important; border: 1px solid rgba(28, 37, 29, .42) !important; background: rgba(28, 37, 29, .10) !important; margin: 0 7px !important; }
-#moon-phase-panel .mp-rpg-stat-fill { background: rgba(28, 37, 29, .68) !important; }
-#moon-phase-panel .mp-rpg-stat-val { font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
-
-@media (max-width: 520px) {
-  /* 手机上两列会把说明压成三行还被截断，一列读起来才顺 */
-  #moon-phase-panel .mp-grid { grid-template-columns: 1fr !important; }
-}
-
-@media (max-width: 400px) {
-  #moon-phase-panel .mp-guide { grid-template-columns: 1fr; }
-  #moon-phase-panel .mp-guide-actions { flex-direction: row; }
-  #moon-phase-panel .mp-guide-cta { flex: 1; }
-  #moon-phase-panel .mp-grid { grid-template-columns: 1fr; }
-  #moon-phase-panel .mp-mode-btn { min-height: 58px !important; }
-}
-
-/* 玩家身份芯片：把「玩家自定义昵称」与「角色生成的专属称呼」分成两条独立信息。 */
-#moon-phase-panel .mp-lcd-identity-chip {
-  display:flex; align-items:baseline; justify-content:space-between; gap:10px;
-  margin-top:6px; padding:6px 9px; min-width:0;
-  border:1px solid rgba(244,114,208,.16); border-left:2px solid rgba(244,114,208,.62);
-  background:linear-gradient(90deg,rgba(244,114,208,.075),rgba(20,12,24,.42));
-  color:var(--k-fg-2); font-size:10.5px; line-height:1.5;
-}
-#moon-phase-panel .mp-lcd-identity-chip b { color:var(--k-fg); font-weight:600; text-align:right; overflow-wrap:anywhere; }
-#moon-phase-panel .mp-lcd-character-name { border-left-color:rgba(233,203,164,.72); background:linear-gradient(90deg,rgba(233,203,164,.07),rgba(20,12,24,.42)); }
-#moon-phase-panel .mp-lcd-character-name b { color:#f0d8bd; }
-
-@media (prefers-reduced-motion: reduce) {
-  #moon-phase-panel .mp-fold-body,
-  #moon-modal-mask .mp-faq-body,
-  .mp-tour-spot,
-  #moon-phase-panel .mp-menu-card,
-  #moon-phase-panel .mp-btn { transition: none !important; }
-}
-
-/* ══ 滚动稳定：手机上下滑的时候，显示屏不能「漂」 ══════════════════════
-   症状：面板在滚，LCD 屏里的点阵背景 / 内阴影重绘比文字慢半拍，
-   看起来像屏自己在上下游动；有时整块面板还会跟着地址栏一起跳。
-
-   三件事一起做，少一件都还会抖：
-   ① 滚动链截断 —— 面板滚到底时不要把滚动传给页面（body 一滚，
-      移动端地址栏收缩，dvh 变化，整块面板高度跟着变，那才叫真的漂）；
-   ② 面板高度改用 svh —— svh 是「地址栏可见时」的高度，滚动过程中恒定；
-   ③ LCD 屏独立绘制 —— contain:paint + isolation 让屏变成自己的绘制区，
-      滚外层时它整块平移，不会逐行重绘；点阵挪到 ::before，不再和文字抢绘制。
-   注：不要给屏加 transform/will-change 做「层提升」——实测会让它在 iOS 上
-   脱离父层单独定位，反而更漂。 */
-#moon-phase-panel {
-  overscroll-behavior: contain !important;
-  -webkit-overflow-scrolling: touch;
-}
-@supports (max-height: 92svh) {
-  #moon-phase-panel { max-height: 92svh !important; }
-}
-#moon-phase-panel .mp-lcd-screen {
-  contain: paint !important;
-  isolation: isolate !important;
-}
-/* 这里刻意不加 -webkit-mask-image 修圆角：它会把屏变成离屏合成层，
-   在部分安卓 WebView 上反而拖慢滚动 —— 用户报的是「漂」，不是「圆角溢出」。 */
-#moon-phase-panel .mp-lcd-screen::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: radial-gradient(rgba(28, 37, 29, .055) 1px, transparent 1px);
-  background-size: 3px 3px;
-  border-radius: inherit;
-}
-/* 屏里的内容统一压在点阵之上；滚动时它们是一个整体 */
-#moon-phase-panel .mp-lcd-screen > * { position: relative; z-index: 1; }
-
-/* 操控手感：去 300ms 延迟与点击高亮，滑到一半误触也不会先闪一下白块 */
-#moon-phase-panel .mp-dpad-btn,
-#moon-phase-panel .mp-round-btn,
-#moon-phase-panel .mp-select-key,
-#moon-phase-panel .mp-start-key,
-#moon-phase-panel .mp-lcd-quick-tab,
-#moon-phase-panel .mp-subpage-tab {
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   v5.22 · 宽屏工作台
-
-   只改版式与质感，不碰任何 DOM 结构、class 名与 data-* 契约 —— 上面那一层
-   的渲染结果、事件绑定、测试断言全部原样有效。
-
-   为什么不做成 1140px 三栏：现有内容主体是「设置表单流」，不是三栏工作区。
-   单列正文的可读宽度上限在 640~720px，撑到 1140 只会让每行拉得太长、留白过多。
-   880px 是「主菜单能两列排开」与「表单不被拉断」的交点。
-
-   断点取 680px：两张卡片各需约 300px + 间隙 + 内边距 ≈ 660，低于它双列会挤。
-
-  为什么选择器要写成两级 id（#moon-phase-mask #moon-phase-panel）：
-  注入顺序上我们并不是最后一个 —— 88b-theme 会在这之后再写一条
-  #moon-phase-panel{max-width:520px!important}，85-style 的护眼层还有一条 480px。
-  同为单 id + !important 时后写者胜，880 会被压回 480。抬到两级 id 之后
-  无论后面再叠几条单 id 规则都盖不掉，也不必去改那两个文件各自的职责。
-  （注意：本段是模板字符串，注释里不要出现反引号，否则会提前闭合。）
-   ══════════════════════════════════════════════════════════════════════════ */
-@media (min-width: 680px) {
-  #moon-phase-mask { padding: 22px !important; }
-
-  #moon-phase-mask #moon-phase-panel {
-    max-width: min(880px, 94vw) !important;
-    max-height: 88dvh !important;
-    padding: 16px 20px 18px !important;
-  }
-
-  /* 主菜单：8 张卡从「竖排长条」变「2×4 磁贴」，一屏看全，不必滚 */
-  #moon-phase-mask .mp-menu-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
-  }
-  #moon-phase-mask .mp-menu-card {
-    min-height: 66px !important;
-    padding: 12px 14px !important;
-  }
-  #moon-phase-mask .mp-menu-card small { line-height: 1.5 !important; }
-
-  /* 子页：给表单留出舒适宽度，不再在 460px 里反复折行 */
-  #moon-phase-mask .mp-menu-subpage { padding-top: 2px; }
-  #moon-phase-mask .mp-fold-inner { padding: 12px 14px 14px !important; }
-
-  /* 页签条：宽屏时按等分铺开，像一条真正的 tab bar */
-  #moon-phase-mask .mp-subpage-switch {
-    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)) !important;
-  }
-  #moon-phase-mask .mp-subpage-tab { min-height: 38px !important; }
-
-  /* 掌机 LCD 屏：这块原本是按 460px 设计的一整块屏，放到 880 宽的面板里
-     会被拉成横贯全屏 —— 进度条长得离谱、数值飘到最右端、中间全空。
-     限宽居中，保住「一块屏」的比例感，两侧留白反而更像掌机面板。 */
-  #moon-phase-mask .mp-lcd-card,
-  #moon-phase-mask .mp-pocket-card {
-    max-width: 640px !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-}
-
-/* ── 头部收尾线：交代「HUD 结束 / 内容开始」，比再加一道边框轻 ──────────── */
-#moon-phase-panel .mp-head { position: relative !important; }
-#moon-phase-panel .mp-head::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(var(--k-accent-rgb), .42) 50%, transparent 100%);
-  pointer-events: none;
-}
-
-/* ── 主菜单卡片左侧强调条：只有「首选」常亮，其余仅悬停时出现，
-      避免回到「满屏都在喊点我」那种老问题 ──────────────────────────────── */
-#moon-phase-panel .mp-menu-card { position: relative !important; }
-#moon-phase-panel .mp-menu-card::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 12px; bottom: 12px;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: transparent;
-  transition: background .16s var(--k-ease);
-  pointer-events: none;
-}
-#moon-phase-panel .mp-menu-card:hover::before,
-#moon-phase-panel .mp-menu-card:focus-visible::before {
-  background: rgba(var(--k-accent-rgb), .58);
-}
-#moon-phase-panel .mp-menu-card[data-primary="1"]::before {
-  background: var(--k-accent);
-  box-shadow: 0 0 9px rgba(var(--k-accent-rgb), .68);
-}
-
-/* ══════════════════════════════════════════════════════════════════════════
-   v5.23 · 掌机 OS 三层骨架
-
-   结构：HUD（顶） / shell（左导航 + 中主视口） / bottom-nav（底部 tab，仅窄屏）
-
-   全部用两级 id，理由同上一段：88b-theme 与护眼层都会在之后写单 id 规则，
-   单 id 的 !important 盖不过去。
-
-   一个关键改动：面板自身 padding 归 0、overflow 改 hidden，滚动交给
-   .mp-os-main —— 否则整块 panel 一起滚，左导航和底部 tab 会跟着内容滚走。
-   ══════════════════════════════════════════════════════════════════════════ */
-#moon-phase-mask #moon-phase-panel {
-  display: flex !important;
-  flex-direction: column !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-}
-
-/* 顶部 HUD：沿用 .mp-head 的排布，去掉它当「卡片头部」时那圈外边距 */
-#moon-phase-mask .mp-os-hud.mp-head {
-  flex: 0 0 auto;
-  margin: 0 !important;
-  padding: 10px 14px !important;
-  border-bottom: 1px solid var(--k-line) !important;
-  background: linear-gradient(180deg, rgba(var(--k-accent-rgb), .07), transparent);
-}
-
-/* 两栏：固定左导航 + 可滚主视口 */
+/* ── 两栏掌机 OS 骨架（桌面左侧模块槽 + 右侧掌机主体） ────────────────────── */
 #moon-phase-mask .mp-os-shell {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: 186px minmax(0, 1fr);
+  grid-template-columns: 178px minmax(0, 1fr);
   overflow: hidden;
 }
-
 #moon-phase-mask .mp-os-nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  /* 底部留 20px：面板右下角是大圆角（16px 16px 30px 16px），
-     按 12px 留会把这最后一个按钮的字切掉一半 */
-  padding: 10px 8px 20px;
-  border-right: 1px solid var(--k-line);
-  background: rgba(var(--k-shadow-rgb), .26);
+  gap: 6px;
+  padding: 11px 9px 18px;
+  border-right: 3px solid var(--k-border-soft);
+  background: linear-gradient(180deg, #141017 0%, #100c12 100%);
   overflow-y: auto;
 }
 #moon-phase-mask .mp-os-nav-section {
-  font: 600 9px/1.2 var(--k-font-pixel);
-  letter-spacing: 1.4px;
+  font: 600 9.5px/1.3 var(--k-font-pixel);
+  letter-spacing: 1px;
   color: var(--k-fg-3);
-  padding: 2px 8px 6px;
+  padding: 2px 6px 6px;
+  border-bottom: 1px dashed var(--k-line);
+  margin-bottom: 2px;
 }
 #moon-phase-mask .mp-os-nav-btn {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   width: 100%;
-  min-height: 42px;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 2px solid #302435;
+  border-radius: 2px;
+  background: #1b1520;
   color: var(--k-fg-2);
-  font-size: 12.5px;
-  font-weight: 600;
+  font: 600 11.5px/1.2 var(--k-font-pixel);
   text-align: left;
   cursor: pointer;
-  transition: background .14s var(--k-ease), color .14s, border-color .14s;
+  box-shadow: 2px 2px 0 var(--k-shadow);
+  transition: transform 80ms var(--k-step), border-color 80ms var(--k-step), background 80ms var(--k-step);
 }
-#moon-phase-mask .mp-os-nav-btn:hover { background: rgba(var(--k-accent-rgb), .08); color: var(--k-fg); }
+#moon-phase-mask .mp-os-nav-btn:hover {
+  border-color: var(--k-border);
+  background: #261d2b;
+  color: var(--k-fg);
+}
+#moon-phase-mask .mp-os-nav-btn:active { transform: translate(2px, 2px); box-shadow: none; }
 #moon-phase-mask .mp-os-nav-btn.active {
-  background: rgba(var(--k-accent-rgb), .14);
-  border-color: var(--k-line-2);
-  color: var(--k-accent-2);
-  box-shadow: inset 3px 0 0 var(--k-accent);
+  background: linear-gradient(90deg, #3a2436 0%, #261a27 100%);
+  border-color: var(--k-accent);
+  color: #faf0f5;
+  box-shadow: inset 4px 0 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
 }
-#moon-phase-mask .mp-os-nav-ico { flex: 0 0 18px; display: inline-flex; align-items: center; justify-content: center; opacity: .9; }
+#moon-phase-mask .mp-os-nav-btn.active::before {
+  content: "▶";
+  font: 600 8.5px/1 var(--k-font-pixel);
+  color: var(--k-accent);
+  margin-right: -3px;
+}
+#moon-phase-mask .mp-os-nav-ico { flex: 0 0 17px; display: inline-flex; align-items: center; justify-content: center; color: var(--k-accent); opacity: .9; }
 #moon-phase-mask .mp-os-nav-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#moon-phase-mask .mp-os-nav-num { font: 600 9px/1 var(--k-font-pixel); color: var(--k-fg-3); opacity: .7; }
-#moon-phase-mask .mp-os-nav-btn.active .mp-os-nav-num { color: var(--k-accent-2); opacity: 1; }
-
+#moon-phase-mask .mp-os-nav-num {
+  padding: 1px 4px;
+  border: 1px solid #443140;
+  background: #140f17;
+  font: 600 8.5px/1.2 var(--k-font-pixel);
+  color: var(--k-fg-3);
+}
+#moon-phase-mask .mp-os-nav-btn.active .mp-os-nav-num {
+  border-color: var(--k-accent);
+  background: var(--k-accent);
+  color: #1a1119;
+}
 #moon-phase-mask .mp-os-nav-foot {
   margin-top: auto;
   padding-top: 10px;
-  border-top: 1px dashed var(--k-line);
+  border-top: 2px dashed #372836;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 #moon-phase-mask .mp-os-nav-util {
   display: flex;
@@ -9915,88 +8964,1027 @@ ruled, .mp-ruled{display:none !important;}
   justify-content: space-between;
   gap: 6px;
   min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid var(--k-line);
-  border-radius: 6px;
-  background: rgba(var(--k-shadow-rgb), .34);
+  padding: 6px 9px;
+  border: 2px solid #392938;
+  border-radius: 2px;
+  background: #1b1520;
   color: var(--k-fg-2);
-  font-size: 11px;
-  font-weight: 600;
+  font: 600 10.5px/1.2 var(--k-font-pixel);
   cursor: pointer;
+  box-shadow: 2px 2px 0 var(--k-shadow);
 }
-#moon-phase-mask .mp-os-nav-util:hover { border-color: var(--k-line-2); color: var(--k-accent-2); }
-#moon-phase-mask .mp-os-nav-util small { font-size: 9.5px; color: var(--k-fg-3); }
-#moon-phase-mask .mp-os-nav-util.is-ok small { color: #7fd8a8; }
+#moon-phase-mask .mp-os-nav-util:hover { border-color: var(--k-accent); color: var(--k-accent-2); }
+#moon-phase-mask .mp-os-nav-util small { font: 9px/1 var(--k-font-pixel); color: var(--k-fg-3); }
+#moon-phase-mask .mp-os-nav-util.is-ok small { color: #8ad6ad; }
 
 #moon-phase-mask .mp-os-main {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 12px 14px 18px;
+  padding: 10px 14px 14px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: rgba(var(--k-accent-rgb), .28) transparent;
+  scrollbar-color: var(--k-border) #141017;
 }
-
-/* 底部 tab：宽屏不显示 —— 左栏已经在做同一件事，两处同时出现只是噪音 */
+#moon-phase-mask .mp-os-main::-webkit-scrollbar { width: 7px; }
+#moon-phase-mask .mp-os-main::-webkit-scrollbar-track { background: #141017; border-left: 1px solid #2e2230; }
+#moon-phase-mask .mp-os-main::-webkit-scrollbar-thumb { background: #5a3e52; border: 1px solid var(--k-border); border-radius: 0; }
 #moon-phase-mask .mp-os-bottom-nav { display: none; }
 
-/* ── 窄屏：单栏 + 底部 5 tab（单手拇指够得着） ───────────────────────────── */
-@media (max-width: 679px) {
+/* ── 顶部 3 模式卡带切换条（护眼哑光樱粉，不晃眼） ───────────────────────── */
+#moon-phase-panel .mp-display-mode-switch {
+  display: flex !important;
+  gap: 5px !important;
+  margin: 0 0 8px !important;
+  padding: 4px !important;
+  border: 2px solid var(--k-border-soft) !important;
+  border-radius: 2px !important;
+  background: var(--k-ink-0) !important;
+  box-shadow: inset 2px 2px 0 #09060b !important;
+}
+#moon-phase-panel .mp-display-mode-switch button {
+  flex: 1;
+  min-height: 36px !important;
+  padding: 5px 8px !important;
+  border: 2px solid #302435 !important;
+  border-radius: 2px !important;
+  background: #1b1520 !important;
+  color: var(--k-fg-2) !important;
+  font: 600 11px/1.2 var(--k-font-pixel) !important;
+  letter-spacing: .4px;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-display-mode-switch button:hover {
+  border-color: var(--k-border) !important;
+  color: var(--k-fg) !important;
+}
+#moon-phase-panel .mp-display-mode-switch button.active {
+  border-color: var(--k-accent) !important;
+  background: var(--k-accent-deep) !important;
+  color: #fdf2f8 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 245, .22), 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-display-mode-switch button small {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  font: 600 8.5px/1.1 var(--k-font-pixel);
+  opacity: .8;
+  vertical-align: 1px;
+}
+#moon-phase-panel.mp-display-arcade .mp-guide,
+#moon-phase-panel.mp-display-pocket .mp-guide { display: none !important; }
+
+/* ── 紧凑单行指引条（把更多视觉空间留给掌机绿屏与实体键） ─────────────────── */
+#moon-phase-panel .mp-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 9px;
+  padding: 7px 10px;
+  border: 2px solid var(--k-border-soft);
+  border-left: 4px solid var(--k-accent);
+  border-radius: 2px;
+  background: #1b1520;
+  box-shadow: 2px 2px 0 var(--k-shadow);
+}
+#moon-phase-panel .mp-guide.is-ok { border-left-color: #7eb894; }
+#moon-phase-panel .mp-guide-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1; }
+#moon-phase-panel .mp-guide-eyebrow {
+  padding: 1px 5px;
+  border: 1px solid var(--k-border);
+  background: #271d2c;
+  font: 600 8.5px/1.3 var(--k-font-pixel);
+  color: var(--k-accent-2);
+  white-space: nowrap;
+}
+#moon-phase-panel .mp-guide.is-ok .mp-guide-eyebrow { border-color: #5b8c70; background: #17241e; color: #a7d9bc; }
+#moon-phase-panel .mp-guide-title { font: 600 11.5px/1.35 var(--k-font-body); color: var(--k-fg); }
+#moon-phase-panel .mp-guide-desc { font: 10px/1.45 var(--k-font-body); color: var(--k-fg-3); flex-basis: 100%; }
+#moon-phase-panel .mp-guide-link {
+  border: 0; background: transparent; color: var(--k-accent);
+  font: 10px/1.3 var(--k-font-pixel); text-decoration: underline; text-underline-offset: 2px;
+  cursor: pointer; padding: 0;
+}
+#moon-phase-panel .mp-guide-actions { display: flex; flex: 0 0 auto; }
+#moon-phase-panel .mp-guide-cta {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 2px solid var(--k-accent) !important;
+  border-radius: 2px !important;
+  background: var(--k-accent-deep) !important;
+  color: #fdf4f9 !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-guide-cta:hover { background: #ad598a !important; }
+#moon-phase-panel .mp-guide-cta:active { transform: translate(2px, 2px); box-shadow: none !important; }
+
+/* ── 通用像素卡片 ────────────────────────────────────────────────────────── */
+#moon-phase-panel .mp-card {
+  background: #1b1520 !important;
+  border: 2px solid var(--k-border-soft) !important;
+  border-radius: 2px !important;
+  padding: 10px 12px !important;
+  margin-bottom: 9px !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-card-title {
+  display: flex; align-items: center; gap: 6px;
+  font: 600 11.5px/1.4 var(--k-font-pixel); color: var(--k-accent-2); margin-bottom: 6px;
+}
+#moon-phase-panel .mp-card-title small {
+  padding: 1px 5px; border: 1px solid var(--k-border-soft); background: #241c29;
+  font: 600 8.5px/1.2 var(--k-font-pixel); color: var(--k-fg-3); margin-left: auto;
+}
+
+/* ── 掌机上屏幕镜面外框 + 经典护眼复古绿屏（两级 ID 锁死权威） ──────────────── */
+#moon-phase-mask #moon-phase-panel .mp-lcd-card {
+  position: relative !important;
+  background: linear-gradient(180deg, #251d2a 0%, #17121b 100%) !important;
+  border: 3px solid var(--k-border) !important;
+  border-radius: 6px 6px 24px 6px !important;
+  padding: 9px 12px 12px !important;
+  margin-bottom: 10px !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(235, 208, 223, .10),
+    inset -2px -2px 0 rgba(8, 5, 10, .82),
+    3px 3px 0 var(--k-shadow) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-console-bezel {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 0 4px 7px !important;
+  margin-bottom: 7px !important;
+  border-bottom: 2px solid #362838 !important;
+  color: var(--k-fg-3) !important;
+  font: 600 9.5px/1.2 var(--k-font-pixel) !important;
+  letter-spacing: .8px !important;
+}
+#moon-phase-panel .mp-bezel-brand {
+  color: var(--k-fg-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#moon-phase-panel .mp-power-led {
+  display: inline-flex !important; align-items: center !important; gap: 5px !important;
+  color: var(--k-accent-2) !important; font: 600 9px/1 var(--k-font-pixel) !important;
+}
+#moon-phase-panel .mp-power-led i {
+  display: inline-block !important; width: 7px !important; height: 7px !important;
+  border-radius: 50% !important;
+  background: var(--k-accent) !important;
+  box-shadow: 0 0 5px rgba(var(--k-accent-rgb), .55) !important;
+}
+
+/* 复古护眼绿屏本体（默认 green；在 设置→外观与阅读 切换暗樱屏时切 .mp-lcd-pink） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen {
+  position: relative !important;
+  overflow: hidden !important;
+  contain: paint !important;
+  isolation: isolate !important;
+  padding: 10px 11px !important;
+  background: var(--k-lcd) !important;
+  border: 3px solid #19221a !important;
+  border-radius: 3px !important;
+  color: var(--k-lcd-hi) !important;
+  font: 12.5px/1.55 var(--k-font-pixel) !important;
+  box-shadow:
+    inset 3px 3px 0 rgba(20, 28, 21, .26),
+    inset -2px -2px 0 rgba(196, 212, 174, .28) !important;
+  -webkit-font-smoothing: none !important;
+  image-rendering: pixelated !important;
+}
+#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-screen {
+  border-color: var(--k-border) !important;
+  box-shadow: inset 3px 3px 0 rgba(8, 5, 10, .60), inset -1px -1px 0 rgba(212, 131, 178, .15) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(27, 37, 28, .085) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-screen::before {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(212, 131, 178, .045) 0 1px, transparent 1px 3px),
+    radial-gradient(rgba(212, 131, 178, .06) 1px, transparent 1px);
+  background-size: 100% 3px, 4px 4px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen > * {
+  position: relative;
+  z-index: 1;
+  color: var(--k-lcd-hi) !important;
+  text-shadow: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen :is(div, span, b, nav, section, header, small, strong) {
+  border-color: var(--k-lcd-line) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen :is(button, select) {
+  border: 1px solid var(--k-lcd-line) !important;
+  background: var(--k-lcd-2) !important;
+  color: var(--k-lcd-hi) !important;
+  border-radius: 0 !important;
+  font-family: var(--k-font-pixel) !important;
+  box-shadow: none !important;
+}
+
+/* 绿屏顶部反色标题条 */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: -2px -2px 7px !important;
+  padding: 4px 8px !important;
+  background: var(--k-lcd-inv-bg) !important;
+  color: var(--k-lcd-inv-fg) !important;
+  border: 0 !important;
+  font: 600 11px/1.2 var(--k-font-pixel) !important;
+  letter-spacing: .5px !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head span,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head b {
+  color: var(--k-lcd-inv-fg) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head b {
+  padding: 1px 5px !important;
+  border: 1px solid var(--k-lcd-inv-fg) !important;
+  font-size: 9px !important;
+}
+
+/* 绿屏 4 页快捷页签（主页 / 角色 / 事件 / 字数） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 4px !important;
+  margin: 0 0 7px !important;
+  padding-bottom: 7px !important;
+  border-bottom: 1px dashed var(--k-lcd-line) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab {
+  min-height: 28px;
+  padding: 3px 2px !important;
+  border: 1px solid var(--k-lcd-line) !important;
+  background: rgba(27, 37, 28, .06) !important;
+  color: var(--k-lcd-hi) !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+  cursor: pointer;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab.active {
+  background: var(--k-lcd-inv-bg) !important;
+  color: var(--k-lcd-inv-fg) !important;
+  border-color: var(--k-lcd-inv-bg) !important;
+}
+
+/* 屏内状态速览条（更紧凑，把黄金区域留给屏内 RPG 主菜单） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-top-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 2px 0 6px;
+  border-bottom: 1px dashed var(--k-lcd-line) !important;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-diff-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-summary-box {
+  padding: 6px 8px;
+  margin-top: 6px;
+  border: 1px solid var(--k-lcd-line) !important;
+  background: rgba(27, 37, 28, .06);
+  font-size: 11px;
+  line-height: 1.4;
+}
+#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-summary-box {
+  background: var(--k-lcd-2);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-summary-head {
+  font-weight: 600;
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px dashed var(--k-lcd-line) !important;
+  padding-bottom: 3px;
+  color: var(--k-lcd-hi) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-summary-head span:last-child {
+  padding: 0 5px;
+  background: var(--k-lcd-inv-bg);
+  color: var(--k-lcd-inv-fg) !important;
+  font-size: 10px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin: 2px 0 !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-label {
+  flex: 0 0 34px !important;
+  font-weight: 600 !important;
+  color: var(--k-lcd-ink) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-bar {
+  flex: 1 !important;
+  height: 8px !important;
+  padding: 1px !important;
+  border: 1px solid var(--k-lcd-ink) !important;
+  background: rgba(27, 37, 28, .10) !important;
+  margin: 0 6px !important;
+  box-sizing: border-box !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-fill {
+  height: 100% !important;
+  background: repeating-linear-gradient(90deg, var(--k-lcd-ink) 0 6px, transparent 6px 8px) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-val {
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+  color: var(--k-lcd-hi) !important;
+  font-weight: 600 !important;
+}
+
+/* ── 绿屏内置 RPG 游戏主菜单（光标 ▶ + 反色选中条 + 底部实时说明） ─────────── */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-home {
+  margin-top: 8px !important;
+  padding-top: 7px !important;
+  border-top: 2px solid var(--k-lcd-ink) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  margin: 0 0 6px !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+  letter-spacing: .6px !important;
+  color: var(--k-lcd-hi) !important;
+  text-shadow: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label::before,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label::after { display: none !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label small {
+  font-size: 9.5px;
+  font-weight: 400;
+  color: var(--k-lcd-muted) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card {
+  position: relative !important;
+  min-height: 44px !important;
+  width: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  padding: 6px 8px !important;
+  border: 1px solid var(--k-lcd-line) !important;
+  border-radius: 0 !important;
+  background: rgba(27, 37, 28, .05) !important;
+  color: var(--k-lcd-hi) !important;
+  box-shadow: none !important;
+  text-align: left !important;
+  cursor: pointer;
+  transition: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card::before { display: none !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card .mp-rpg-cursor {
+  flex: 0 0 11px;
+  font: 600 11px/1 var(--k-font-pixel);
+  color: transparent;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover {
+  background: var(--k-lcd-inv-bg) !important;
+  border-color: var(--k-lcd-inv-bg) !important;
+  color: var(--k-lcd-inv-fg) !important;
+  transform: none !important;
+  box-shadow: 2px 2px 0 rgba(27, 37, 28, .28) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor .mp-rpg-cursor,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover .mp-rpg-cursor {
+  color: var(--k-lcd-inv-fg) !important;
+  animation: mp-cursor-blink 1.1s steps(1, end) infinite;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-icon {
+  display: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card > span:nth-child(3) {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card b {
+  font: 600 11.5px/1.3 var(--k-font-pixel) !important;
+  color: inherit !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card small {
+  font: 9.5px/1.3 var(--k-font-body) !important;
+  color: var(--k-lcd-muted) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor small,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover small {
+  color: var(--k-lcd-inv-fg) !important;
+  opacity: .88;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card > i {
+  display: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-ready-dot {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  background: transparent !important;
+  color: inherit !important;
+  font: 600 8.5px/1.3 var(--k-font-pixel) !important;
+  font-style: normal;
+  box-shadow: none !important;
+  animation: none !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc {
+  margin-top: 6px;
+  padding: 5px 7px;
+  border: 1px dashed var(--k-lcd-line) !important;
+  background: rgba(27, 37, 28, .07);
+  font: 10.5px/1.45 var(--k-font-body);
+  color: var(--k-lcd-hi) !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc em {
+  font-style: normal;
+  font-family: var(--k-font-pixel);
+  font-size: 9.5px;
+  white-space: nowrap;
+  padding: 1px 5px;
+  background: var(--k-lcd-inv-bg);
+  color: var(--k-lcd-inv-fg) !important;
+}
+
+/* 像素月相图标 & 像素心情脸 & 角色详情页 */
+#moon-phase-mask #moon-phase-panel .mp-moon-pixel i.lit { background: #eef3e3 !important; }
+#moon-phase-mask #moon-phase-panel .mp-moon-pixel i.shadow { background: #1b251c !important; }
+#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-moon-pixel i.lit { background: var(--k-lcd-ink) !important; }
+#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-moon-pixel i.shadow { background: rgba(212, 131, 178, .22) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-pixel-face { background: var(--k-lcd-2) !important; border: 1px solid var(--k-lcd-line) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-pixel-face i.on { background: var(--k-lcd-ink) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-character-head { margin-top: 2px !important; padding-bottom: 5px !important; border-bottom: 1px dashed var(--k-lcd-line) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 5px !important; padding: 6px 0 4px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats span { padding: 4px 3px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .06) !important; text-align: center !important; font-size: 11px !important; color: var(--k-lcd-muted) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats b { display: block !important; font-size: 13px !important; color: var(--k-lcd-hi) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-voice { padding: 6px 8px !important; margin-top: 5px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .05) !important; line-height: 1.6 !important; font-size: 11.5px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-voice small { display: inline-block; color: var(--k-lcd-ink) !important; font-size: 10px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; padding: 4px 7px; border: 1px solid var(--k-lcd-line) !important; border-left: 3px solid var(--k-lcd-ink) !important; background: rgba(27, 37, 28, .05) !important; color: var(--k-lcd-muted) !important; font-size: 10.5px; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip b { color: var(--k-lcd-hi) !important; font-weight: 600; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-event-entry { padding: 6px 8px !important; margin: 5px 0 !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .05) !important; font-size: 11.5px !important; }
+#moon-phase-mask #moon-phase-panel #moon-token-box,
+#moon-phase-mask #moon-phase-panel #moon-token-box * { color: var(--k-lcd-hi) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-settle,
+#moon-phase-mask #moon-phase-panel .mp-lcd-inject { color: var(--k-lcd-muted) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-pages,
+#moon-phase-mask #moon-phase-panel .mp-lcd-page { min-height: 220px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-page-nav {
+  display: grid !important; grid-template-columns: 40px 1fr 40px !important;
+  align-items: center !important; gap: 8px !important;
+  margin-top: 6px !important; padding-top: 6px !important;
+  border-top: 1px dashed var(--k-lcd-line) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-page-nav button { min-height: 30px !important; min-width: 40px !important; display: grid !important; place-items: center !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot { font-size: 9.5px !important; padding-top: 5px !important; border-top: 1px dashed var(--k-lcd-line) !important; color: var(--k-lcd-muted) !important; }
+
+/* ── 紧贴绿屏下方的实体掌机操控 deck（十字键 + SELECT/START + 哑光粉 A/B 键）── */
+#moon-phase-mask #moon-phase-panel .mp-console-cluster {
+  display: grid !important;
+  grid-template-columns: auto 1fr auto !important;
+  align-items: center !important;
+  gap: 14px !important;
+  max-width: 680px !important;
+  margin: 0 auto 10px !important;
+  padding: 13px 20px 14px !important;
+  border: 2px solid var(--k-border-soft) !important;
+  border-radius: 6px 6px 24px 6px !important;
+  background: linear-gradient(180deg, #1d1622 0%, #140f17 100%) !important;
+  box-shadow:
+    inset 2px 2px 0 rgba(235, 208, 223, .08),
+    inset -2px -2px 0 rgba(8, 5, 10, .75),
+    3px 3px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-dpad-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+#moon-phase-panel .mp-dpad { position: relative !important; width: 84px !important; height: 84px !important; flex: 0 0 84px; }
+#moon-phase-panel .mp-dpad-btn {
+  background: linear-gradient(180deg, #33273a 0%, #241b2a 100%) !important;
+  border: 2px solid #0d0910 !important;
+  color: var(--k-accent-2) !important;
+  font: 600 10px/1 var(--k-font-pixel) !important;
+  box-shadow: inset 2px 2px 0 rgba(235, 208, 223, .14), 0 3px 0 #0d0910 !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#moon-phase-panel .mp-dpad-btn:hover { background: #3f2f47 !important; color: #f8eef4 !important; }
+#moon-phase-panel .mp-dpad-btn:active,
+#moon-phase-panel .mp-dpad-btn.is-pressed {
+  background: var(--k-accent-deep) !important;
+  color: #fff6fa !important;
+  transform: translateY(2px) !important;
+  box-shadow: inset 2px 2px 0 rgba(8, 5, 10, .45) !important;
+}
+#moon-phase-panel .mp-dpad-center {
+  top: 28px !important; left: 28px !important; width: 28px !important; height: 28px !important;
+  border-radius: 0 !important; border: 0 !important; background: #291f30 !important; z-index: 3;
+}
+#moon-phase-panel .mp-dpad-center::after {
+  top: 7px !important; left: 7px !important; width: 14px !important; height: 14px !important;
+  border-radius: 50%; background: #19131e !important;
+  box-shadow: inset 1px 1px 0 #0a070c, 1px 1px 0 rgba(235, 208, 223, .10);
+}
+#moon-phase-panel .mp-dpad-up { top: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; border-radius: 3px 3px 0 0 !important; }
+#moon-phase-panel .mp-dpad-down { bottom: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; border-radius: 0 0 3px 3px !important; }
+#moon-phase-panel .mp-dpad-left { left: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; border-radius: 3px 0 0 3px !important; }
+#moon-phase-panel .mp-dpad-right { right: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; border-radius: 0 3px 3px 0 !important; }
+#moon-phase-panel .mp-ctrl-hint {
+  font: 600 9px/1.2 var(--k-font-pixel);
+  color: var(--k-fg-3);
+  letter-spacing: .3px;
+}
+
+/* 中间倾斜胶键 SELECT / START */
+#moon-phase-panel .mp-pill-keys { display: flex !important; flex-direction: column; align-items: center; gap: 6px; }
+#moon-phase-panel .mp-pill-row { display: flex; gap: 14px; }
+#moon-phase-panel .mp-select-key,
+#moon-phase-panel .mp-start-key {
+  min-width: 64px; min-height: 28px; padding: 5px 12px;
+  border: 2px solid var(--k-border) !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #322435 0%, #201724 100%) !important;
+  color: var(--k-accent-2) !important;
+  font: 600 9.5px/1.1 var(--k-font-pixel) !important;
+  white-space: nowrap;
+  transform: rotate(-14deg) !important;
+  box-shadow: inset 0 1px 0 rgba(235, 208, 223, .16), 1px 3px 0 var(--k-shadow) !important;
+  cursor: pointer;
+}
+#moon-phase-panel .mp-select-key:hover,
+#moon-phase-panel .mp-start-key:hover { border-color: var(--k-accent) !important; background: #412d42 !important; color: #f8eef4 !important; }
+#moon-phase-panel .mp-select-key:active,
+#moon-phase-panel .mp-start-key:active { transform: rotate(-14deg) translate(1px, 2px) !important; box-shadow: none !important; }
+#moon-phase-panel .mp-start-key.unconfigured { border-style: dashed !important; border-color: rgba(var(--k-accent-rgb), .42) !important; }
+#moon-phase-panel .mp-pill-labels { display: flex; gap: 14px !important; color: var(--k-fg-3); font: 600 9px/1.2 var(--k-font-pixel); }
+#moon-phase-panel .mp-pill-labels span { min-width: 60px; text-align: center; }
+
+/* 右侧哑光蔷薇粉立体 A / B 圆键（护眼柔和不刺眼，但立体手感十足） */
+#moon-phase-panel .mp-action-block { display: flex !important; flex-direction: column; align-items: flex-end; gap: 8px; }
+#moon-phase-panel .mp-action-cluster { display: flex; gap: 12px; transform: rotate(-14deg); padding-right: 4px; }
+#moon-phase-panel .mp-ab-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#moon-phase-panel .mp-ab-sub { font: 600 8.5px/1 var(--k-font-pixel); color: var(--k-fg-3); }
+#moon-phase-panel .mp-round-btn {
+  width: 38px !important; height: 38px !important; min-width: 38px;
+  border-radius: 50% !important;
+  border: 2px solid #0d0910 !important;
+  background: radial-gradient(circle at 32% 28%, #d698be 0%, #a55686 58%, #77375f 100%) !important;
+  color: #fdf2f8 !important;
+  font: 600 13px/1 var(--k-font-pixel) !important;
+  text-shadow: 1px 1px 0 #451c35;
+  box-shadow: inset 0 2px 0 rgba(255, 232, 245, .24), 0 4px 0 #472038, 0 5px 0 #0a070c !important;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 70ms var(--k-step), box-shadow 70ms var(--k-step);
+}
+#moon-phase-panel .mp-btn-a {
+  background: radial-gradient(circle at 32% 28%, #e8b4d3 0%, #c973a7 56%, #944876 100%) !important;
+  color: #1e0f1a !important;
+  text-shadow: 0 1px 0 rgba(255, 236, 246, .42);
+}
+#moon-phase-panel .mp-round-btn:hover { filter: brightness(1.08); }
+#moon-phase-panel .mp-round-btn:active,
+#moon-phase-panel .mp-round-btn.is-pressed {
+  transform: translateY(3px) !important;
+  box-shadow: inset 0 2px 0 rgba(10, 7, 12, .35), 0 1px 0 #472038 !important;
+}
+#moon-phase-panel .mp-speaker-grill {
+  display: flex !important; flex-direction: row !important; gap: 5px !important;
+  transform: rotate(-28deg); margin-right: 6px; opacity: .85;
+}
+#moon-phase-panel .mp-speaker-grill i {
+  display: block; width: 4px !important; height: 15px !important; border-radius: 0 !important;
+  background: #0d0910 !important; box-shadow: 1px 0 0 rgba(212, 131, 178, .18);
+}
+
+/* ── 二级页、折叠块、设置行、像素拨片开关、主神空间、脚本档案、弹窗 ────────── */
+#moon-phase-panel .mp-sub-label {
+  display: flex; align-items: center; gap: 7px; margin: 2px 0 9px !important;
+  font: 600 11px/1.2 var(--k-font-pixel) !important; letter-spacing: 1.2px !important;
+  color: var(--k-accent-2) !important; text-shadow: none !important;
+}
+#moon-phase-panel .mp-sub-label::before { content: "▪"; color: var(--k-accent); }
+#moon-phase-panel .mp-sub-label::after {
+  content: ""; flex: 1; height: 2px;
+  background: repeating-linear-gradient(90deg, rgba(var(--k-accent-rgb), .36) 0 6px, transparent 6px 10px);
+}
+#moon-phase-panel .mp-fold {
+  border: 2px solid var(--k-border-soft); border-radius: 2px; background: #19141d;
+  margin-bottom: 9px; overflow: hidden; box-shadow: 2px 2px 0 var(--k-shadow);
+}
+#moon-phase-panel .mp-fold[data-open="1"] { border-color: var(--k-border); }
+#moon-phase-panel .mp-fold-head {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 11px;
+  border: 0; border-bottom: 1px solid transparent;
+  background: linear-gradient(180deg, #241c29 0%, #1b1520 100%);
+  color: inherit; text-align: left; cursor: pointer;
+}
+#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-head {
+  border-bottom: 2px dashed #4a3444; background: linear-gradient(180deg, #302233 0%, #221926 100%);
+}
+#moon-phase-panel .mp-fold-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+#moon-phase-panel .mp-fold-title { font: 600 12px/1.35 var(--k-font-pixel); color: var(--k-accent-2); }
+#moon-phase-panel .mp-fold-desc { font: 10px/1.5 var(--k-font-body); color: var(--k-fg-3); }
+#moon-phase-panel .mp-fold-chev { color: var(--k-accent); font-size: 11px; transition: transform 160ms var(--k-ease); }
+#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-chev { transform: rotate(180deg); }
+#moon-phase-panel .mp-fold-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms var(--k-ease); }
+#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-body { grid-template-rows: 1fr; }
+#moon-phase-panel .mp-fold-clip { min-height: 0; overflow: hidden; }
+#moon-phase-panel .mp-fold-inner { padding: 10px 12px 12px; }
+
+#moon-phase-panel .mp-set-row {
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  gap: 10px !important; padding: 9px 0 !important; margin: 0 !important;
+  border-top: 1px dashed #3e2d3c !important;
+}
+#moon-phase-panel .mp-set-row:first-child { border-top: 0 !important; padding-top: 2px !important; }
+#moon-phase-panel .mp-set-info { flex: 1 1 auto; min-width: 0; }
+#moon-phase-panel .mp-set-title { font: 600 11.5px/1.4 var(--k-font-pixel); color: var(--k-fg); display: flex; align-items: center; gap: 5px; }
+#moon-phase-panel .mp-set-desc { font: 10.5px/1.55 var(--k-font-body); color: var(--k-fg-3); margin-top: 2px; }
+#moon-phase-panel .mp-set-ctl { flex: 0 0 auto; }
+#moon-phase-panel .mp-set-ctl button,
+#moon-phase-panel .mp-set-block button { min-height: 36px !important; min-width: 52px; padding: 6px 11px !important; }
+
+/* 护眼像素拨片开关（保留 ≥40px 手机触控目标） */
+#moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn) {
+  min-height: 40px !important; min-width: 54px; padding: 6px 12px !important;
+  border: 2px solid #4d3749 !important; border-radius: 2px !important;
+  background: #201825 !important; color: var(--k-fg-2) !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer; white-space: nowrap;
+}
+#moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn):active {
+  transform: translate(2px, 2px); box-shadow: none !important;
+}
+#moon-phase-panel :is(.mp-antisl.on, .mp-extra-btn.on, .mp-cardmode-btn.on, .mp-fanfic-btn.on, .mp-pacing-btn.Adi, .mp-pacing-btn.And, .mp-pacing-btn.All, .mp-safelock-btn.on) {
+  border-color: var(--k-accent) !important; background: #3b2436 !important; color: var(--k-accent-2) !important;
+}
+#moon-phase-panel .mp-safelock-btn.on::before { content: "■ "; color: var(--k-accent); }
+#moon-phase-panel .mp-safelock-btn.off::before { content: "□ "; color: var(--k-fg-3); }
+
+#moon-phase-panel .mp-grid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; margin: 0 !important; }
+#moon-phase-panel .mp-btn {
+  display: flex !important; flex-direction: column !important; align-items: flex-start !important;
+  justify-content: center !important; gap: 3px !important; min-height: 52px !important; padding: 8px 11px !important;
+  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
+  background: linear-gradient(180deg, #251d2a 0%, #1b1520 100%) !important; color: var(--k-fg) !important;
+  font: 600 11.5px/1.35 var(--k-font-pixel) !important; text-align: left !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+}
+#moon-phase-panel .mp-btn:hover { border-color: var(--k-accent) !important; }
+#moon-phase-panel .mp-btn:active { transform: translate(2px, 2px); box-shadow: none !important; }
+#moon-phase-panel .mp-btn small { display: block !important; font: 10px/1.45 var(--k-font-body) !important; color: var(--k-fg-3) !important; font-weight: 400 !important; white-space: normal; }
+#moon-phase-panel .mp-btn-highlight { border-color: var(--k-border) !important; background: linear-gradient(180deg, #352233 0%, #231825 100%) !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-btn-user { border-color: #7d5b76 !important; background: linear-gradient(180deg, #2d2030 0%, #1e1622 100%) !important; color: #e8cde0 !important; }
+
+#moon-phase-panel .mp-subpage-switch { gap: 4px !important; margin-bottom: 9px !important; }
+#moon-phase-panel .mp-subpage-tab {
+  min-height: 36px; padding: 5px 3px !important;
+  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
+  background: #1a141e !important; color: var(--k-fg-2) !important;
+  font: 600 10px/1.2 var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+}
+#moon-phase-panel .mp-subpage-tab.active { border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #fdf2f8 !important; }
+#moon-phase-panel .mp-menu-page-head {
+  gap: 10px !important; padding: 8px 10px !important; margin-bottom: 9px !important;
+  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important; background: #1d1622 !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-menu-back {
+  min-height: 34px; padding: 5px 10px !important;
+  border: 2px solid var(--k-border) !important; border-radius: 2px !important;
+  background: #2b2030 !important; color: var(--k-accent-2) !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+}
+#moon-phase-panel .mp-menu-back:hover { background: var(--k-accent-deep) !important; color: #f8eef4 !important; border-color: var(--k-accent) !important; }
+#moon-phase-panel .mp-menu-page-head small { font: 9px/1.3 var(--k-font-pixel) !important; color: var(--k-accent) !important; }
+#moon-phase-panel .mp-menu-page-head b { font: 600 12.5px/1.3 var(--k-font-pixel) !important; color: var(--k-fg) !important; }
+#moon-phase-panel .mp-page-led { width: 7px; height: 7px; border-radius: 0 !important; background: var(--k-accent); }
+
+/* 难度选择器 */
+#moon-phase-panel .mp-mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 8px 0 8px; }
+#moon-phase-panel .mp-mode-btn {
+  display: block; width: 100%; min-height: 54px !important; padding: 7px 4px !important;
+  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
+  background: #1d1622 !important; color: var(--k-fg-2) !important;
+  font-family: var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important;
+  white-space: normal !important; cursor: pointer;
+}
+#moon-phase-panel .mp-mode-btn.active { border-color: var(--k-accent) !important; background: #382235 !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-mode-btn[data-mode="challenge"] { grid-column: 1 / -1; }
+#moon-phase-panel .mp-mode-description { font-size: 10.5px !important; line-height: 1.6 !important; color: var(--k-fg-2) !important; }
+
+/* 街机小游戏框（跟随护眼复古绿屏 / 暗樱屏） */
+#moon-phase-mask #moon-phase-panel .mp-arcade-box {
+  background: var(--k-lcd) !important;
+  border: 3px solid #19221a !important;
+  outline: 2px solid #0b080d !important;
+  color: var(--k-lcd-hi) !important;
+  box-shadow: inset 2px 2px 0 rgba(20, 28, 21, .24), 3px 3px 0 var(--k-shadow) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-arcade-brand,
+#moon-phase-mask #moon-phase-panel .mp-arcade-title,
+#moon-phase-mask #moon-phase-panel .mp-arcade-hud,
+#moon-phase-mask #moon-phase-panel .mp-arcade-hud b,
+#moon-phase-mask #moon-phase-panel .mp-arcade-record-time,
+#moon-phase-mask #moon-phase-panel .mp-arcade-session-stats,
+#moon-phase-mask #moon-phase-panel .mp-arcade-state,
+#moon-phase-mask #moon-phase-panel .mp-arcade-foot { color: var(--k-lcd-hi) !important; }
+#moon-phase-mask #moon-phase-panel .mp-arcade-frame { border: 2px solid var(--k-lcd-ink) !important; background: var(--k-lcd-2) !important; }
+
+/* 主神空间 & 脚本档案（护眼雾面黑粉统一） */
+#moon-phase-panel .mp-dg-run {
+  background: #221927 !important; border: 2px solid var(--k-border) !important; border-radius: 2px !important;
+  padding: 11px 12px !important; margin-bottom: 10px !important; box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-dg-run b { font: 600 13px/1.35 var(--k-font-pixel) !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-dg-run small { color: var(--k-fg-2) !important; }
+#moon-phase-panel .mp-dg-time { height: 10px !important; border-radius: 0 !important; background: #130e16 !important; border: 1px solid var(--k-border) !important; padding: 1px !important; }
+#moon-phase-panel .mp-dg-time i { border-radius: 0 !important; background: repeating-linear-gradient(90deg, var(--k-accent) 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-time i.is-near { background: repeating-linear-gradient(90deg, #d6a95c 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-time i.is-full { background: repeating-linear-gradient(90deg, #7eb894 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-time-lab { color: var(--k-accent-2) !important; font-family: var(--k-font-pixel) !important; }
+#moon-phase-panel .mp-dg-hp-lab { color: var(--k-fg-2) !important; font-family: var(--k-font-pixel) !important; flex: 0 0 64px !important; }
+#moon-phase-panel .mp-dg-hp-bar { height: 10px !important; border-radius: 0 !important; background: #130e16 !important; border: 1px solid #593e52 !important; padding: 1px !important; }
+#moon-phase-panel .mp-dg-hp-bar i { border-radius: 0 !important; background: repeating-linear-gradient(90deg, #cf83b0 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-hp-bar i.is-low { background: repeating-linear-gradient(90deg, #d6a95c 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-hp-bar i.is-crit { background: repeating-linear-gradient(90deg, #c95b73 0 8px, transparent 8px 10px) !important; }
+#moon-phase-panel .mp-dg-hp-row b { font-family: var(--k-font-pixel) !important; color: var(--k-fg) !important; }
+#moon-phase-panel .mp-dg-row,
+#moon-phase-panel .mp-dg-rule,
+#moon-phase-panel .mp-arc-row {
+  background: #1c1621 !important; border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-dg-rule-n { flex: 0 0 22px !important; text-align: center !important; font: 600 10.5px/1.4 var(--k-font-pixel) !important; color: var(--k-accent-2) !important; border: 1px solid var(--k-border-soft); background: #261d2b; }
+#moon-phase-panel .mp-dg-rule-t { color: var(--k-fg) !important; font-size: 11.5px !important; }
+#moon-phase-panel .mp-dg-pick {
+  border-radius: 2px !important; border: 2px solid #4d3749 !important; background: #221a27 !important;
+  color: var(--k-fg-2) !important; font: 600 11px/1 var(--k-font-pixel) !important; padding: 6px 10px !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+}
+#moon-phase-panel .mp-dg-pick.is-on { background: var(--k-accent-deep) !important; border-color: var(--k-accent) !important; color: #fdf2f8 !important; }
+#moon-phase-panel .mp-dg-last { border-radius: 2px !important; background: #29201c !important; border: 1px solid #b8914f !important; color: #ebd29d !important; }
+#moon-phase-panel .mp-dg-warn { border-radius: 2px !important; background: #2e1921 !important; border: 2px solid #b85870 !important; color: #f0c2ce !important; }
+#moon-phase-panel .mp-dg-empty,
+#moon-phase-panel .mp-arc-empty { background: #19141d !important; border: 2px dashed var(--k-border-soft) !important; border-radius: 2px !important; color: var(--k-fg-2) !important; }
+#moon-phase-panel .mp-dg-code { background: #130e16 !important; border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-dg-check input,
+#moon-phase-panel .mp-arc-sw input { accent-color: var(--k-accent) !important; }
+#moon-phase-panel .mp-arc { border-top: 2px dashed var(--k-border-soft) !important; }
+#moon-phase-panel .mp-arc-head b { font-family: var(--k-font-pixel) !important; color: var(--k-accent-2) !important; }
+
+/* 状态栏 & 命运条 & 输入域 & 弹窗 */
+#moon-phase-panel .mp-status {
+  margin-top: 4px !important; padding: 8px 11px !important;
+  border: 2px solid var(--k-border-soft) !important; border-left: 4px solid var(--k-accent) !important;
+  border-radius: 2px !important; background: #141017 !important; color: var(--k-fg-2) !important;
+  font: 10px/1.6 var(--k-font-pixel) !important; max-height: 160px;
+}
+#moon-phase-panel .mp-status :is(b, strong) { color: var(--k-accent-2) !important; font-weight: 600 !important; }
+#moon-phase-panel .mp-fate { display: flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border: 2px solid var(--k-border-soft); border-radius: 2px; background: #141017; color: var(--k-fg-2); font: 10.5px/1.45 var(--k-font-pixel); }
+#moon-phase-panel .mp-fate-dot { width: 8px; height: 8px; border-radius: 0; flex: 0 0 8px; }
+#moon-phase-panel :is(input, textarea, select),
+#moon-modal-mask :is(input, textarea, select) {
+  min-height: 36px; padding: 7px 9px;
+  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
+  background: #141017 !important; color: var(--k-fg) !important;
+  font: 11.5px/1.5 var(--k-font-body) !important; font-variant-numeric: tabular-nums; box-sizing: border-box;
+}
+#moon-phase-panel :is(input, textarea, select):focus,
+#moon-modal-mask :is(input, textarea, select):focus {
+  outline: none !important; border-color: var(--k-accent) !important;
+}
+#moon-modal-mask.mp-pixel-modal { background: radial-gradient(circle at 50% 30%, rgba(28, 20, 32, .84) 0%, rgba(10, 7, 12, .94) 100%) !important; }
+#moon-modal-mask.mp-pixel-modal > div {
+  position: relative; padding: 16px !important;
+  border: 1px solid var(--k-border) !important; outline: 1px solid var(--k-border-soft) !important; border-radius: 4px !important;
+  background: linear-gradient(180deg, #211a26 0%, #141017 100%) !important;
+  color: var(--k-fg) !important; font-family: var(--k-font-body) !important;
+  box-shadow: 0 0 0 2px #0b080d, 6px 6px 0 var(--k-shadow) !important; max-width: 540px !important;
+}
+#moon-modal-mask.mp-pixel-modal > div > div:first-child {
+  display: flex; align-items: center; gap: 7px; margin: 0 0 12px !important; padding: 0 0 10px !important;
+  border-bottom: 2px dashed var(--k-border-soft) !important; color: var(--k-accent-2) !important;
+  font: 600 13px/1.4 var(--k-font-pixel) !important; text-shadow: none !important;
+}
+#moon-modal-mask.mp-pixel-modal button {
+  min-height: 38px; padding: 7px 13px !important; border: 2px solid var(--k-border) !important; border-radius: 2px !important;
+  background: #271e2c !important; color: var(--k-fg) !important; font: 600 11px/1.25 var(--k-font-pixel) !important;
+  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+}
+#moon-modal-mask.mp-pixel-modal #moon-modal-confirm,
+#moon-modal-mask.mp-pixel-modal #moon-step-next {
+  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #fdf2f8 !important;
+}
+
+/* 攻略悬浮挂件同步柔和护眼黑粉 */
+#moon-rhud-ball { border-color: var(--k-accent, #d483b2) !important; background: linear-gradient(180deg, #271e2c 0%, #19141d 100%) !important; }
+#moon-rhud-ball .rhud-ball-pts { background: #c97aa8 !important; color: #191018 !important; }
+#moon-rhud { border-color: #7d536f !important; background: linear-gradient(180deg, #211a26 0%, #151018 100%) !important; }
+#moon-rhud .rhud-top { background: #2a2030 !important; border-bottom-color: #4a3545 !important; }
+#moon-rhud .rhud-tab.on { background: #984e79 !important; color: #fdf2f8 !important; border-color: #d483b2 !important; }
+#moon-rhud .rhud-btn.hot { background: #984e79 !important; border-color: #d483b2 !important; color: #fdf2f8 !important; }
+#moon-rhud .rhud-board { background: #19131e !important; border-color: #593e52 !important; }
+#moon-rhud .rhud-board-hd { color: #ebd0df !important; border-bottom-color: #43303f !important; }
+#moon-rhud .rhud-offer { background: #221a28 !important; border-color: #4d3749 !important; }
+#moon-rhud .rhud-foot { background: #17111c !important; border-top-color: #43303f !important; color: #cbb7c4 !important; }
+
+/* 设置内「楼内状态卡」皮肤选择按钮同步护眼黑粉并左对齐 */
+#moon-phase-panel [data-skin-pick] {
+  border: 2px solid #4d3749 !important;
+  border-radius: 2px !important;
+  background: #211a26 !important;
+  color: #cbb7c4 !important;
+  font-family: var(--k-font-pixel) !important;
+}
+#moon-phase-panel [data-skin-pick]:hover {
+  border-color: #b8749d !important;
+  color: #efe6ec !important;
+}
+#moon-phase-panel [data-skin-pick][style*="#a855f7"],
+#moon-phase-panel [data-skin-pick][style*="168,85,247"],
+#moon-phase-panel [data-skin-pick][style*="168, 85, 247"] {
+  border-color: #d483b2 !important;
+  background: #3a2436 !important;
+  color: #fdf2f8 !important;
+}
+#moon-phase-panel .mp-set-block > div[style*="justify-content:flex-end"] {
+  justify-content: flex-start !important;
+  margin-top: 6px;
+}
+
+/* ── 宽屏掌机工作台（>= 680px） ──────────────────────────────────────────── */
+@media (min-width: 680px) {
+  #moon-phase-mask { padding: 16px !important; }
   #moon-phase-mask #moon-phase-panel {
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    border-radius: 0 !important;
+    max-width: min(920px, 94vw) !important;
+    max-height: 94dvh !important;
   }
-  #moon-phase-mask .mp-os-hud.mp-head {
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px !important;
+  #moon-phase-mask .mp-lcd-card,
+  #moon-phase-mask .mp-pocket-card,
+  #moon-phase-mask .mp-console-cluster {
+    max-width: 680px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
   }
+  #moon-phase-mask .mp-subpage-switch { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)) !important; }
+}
+
+/* ── 手机窄屏单手掌机模式（<= 679px） ────────────────────────────────────── */
+@media (max-width: 679px) {
+  #moon-phase-mask { padding: 0 !important; }
+  #moon-phase-mask #moon-phase-panel {
+    width: 100% !important; max-width: 100vw !important; min-width: 0 !important;
+    height: 100dvh !important; max-height: 100dvh !important;
+    border-radius: 0 !important; border-width: 2px !important; outline: 0 !important; box-shadow: none !important;
+    box-sizing: border-box !important;
+  }
+  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 7px) 10px 8px !important; }
   #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
   #moon-phase-mask .mp-os-nav { display: none !important; }
-  #moon-phase-mask .mp-os-main { padding: 10px 12px 14px; }
+  #moon-phase-mask .mp-os-main { padding: 8px 9px 10px; }
+  #moon-phase-mask .mp-lcd-card,
+  #moon-phase-mask .mp-lcd-screen,
+  #moon-phase-mask .mp-console-bezel { max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+  #moon-phase-mask .mp-head .mp-title { font-size: 11.5px !important; }
+  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 9px !important; }
+  #moon-phase-mask .mp-head .mp-badge { padding: 2px 5px !important; font-size: 8.5px !important; }
+  #moon-phase-mask .mp-head .mp-close { width: 32px !important; height: 32px !important; flex: 0 0 32px !important; }
+  #moon-phase-mask .mp-grid { grid-template-columns: 1fr !important; }
+  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: 1fr !important; gap: 4px !important; }
+  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: 1fr !important; }
+  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; }
+  #moon-phase-mask .mp-guide-cta { width: 100%; }
+
   #moon-phase-mask .mp-os-bottom-nav {
-    flex: 0 0 auto;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 2px;
-    padding: 4px 4px calc(env(safe-area-inset-bottom, 0px) + 4px);
-    border-top: 1px solid var(--k-line);
-    background: rgba(var(--k-shadow-rgb), .42);
+    flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px; padding: 5px 5px calc(env(safe-area-inset-bottom, 0px) + 5px);
+    border-top: 3px solid var(--k-border-soft); background: #141017;
   }
   #moon-phase-mask .mp-os-btab {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    min-height: 48px;
-    padding: 4px 2px;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--k-fg-3);
-    font-size: 10px;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    min-height: 46px; padding: 4px 2px; border: 2px solid #302435; border-radius: 2px;
+    background: #1b1520; color: var(--k-fg-3); font: 600 9.5px/1.1 var(--k-font-pixel);
+    cursor: pointer; box-shadow: 2px 2px 0 var(--k-shadow); touch-action: manipulation;
   }
-  #moon-phase-mask .mp-os-btab.active { color: var(--k-accent-2); background: rgba(var(--k-accent-rgb), .14); }
-  #moon-phase-mask .mp-os-btab-ico { display: inline-flex; }
+  #moon-phase-mask .mp-os-btab.active {
+    color: var(--k-accent-2); border-color: var(--k-accent);
+    background: linear-gradient(180deg, #3a2436 0%, #241925 100%);
+    box-shadow: inset 0 3px 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
+  }
+  #moon-phase-mask .mp-os-btab-ico { display: inline-flex; color: var(--k-accent); }
 
-  /* 底部已经有一排 5 个 tab 了，再叠一层十字键 + B/A 就是两套控制区挤在一起。
-     只留「说明书 / AI 钥匙」这一行（那两个 id 有绑定，不能整块删），
-     十字键与 AB 键在触屏上没有对应操作，收掉更清爽。
-     LCD 屏内的 < > 翻页按钮仍在，翻页功能不受影响。 */
-  #moon-phase-mask .mp-dpad,
-  #moon-phase-mask .mp-action-block { display: none !important; }
-  #moon-phase-mask .mp-console-cluster {
-    min-height: 0 !important;
-    padding: 6px 0 !important;
-    justify-content: flex-start !important;
-  }
+  /* 窄屏完整保留紧凑实体掌机操控区 */
+  #moon-phase-mask .mp-console-cluster { gap: 6px !important; padding: 9px 10px !important; }
+  #moon-phase-mask .mp-dpad { width: 63px !important; height: 63px !important; flex: 0 0 63px !important; }
+  #moon-phase-mask .mp-dpad-center { top: 21px !important; left: 21px !important; width: 21px !important; height: 21px !important; }
+  #moon-phase-mask .mp-dpad-center::after { top: 5px !important; left: 5px !important; width: 11px !important; height: 11px !important; }
+  #moon-phase-mask .mp-dpad-up { top: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
+  #moon-phase-mask .mp-dpad-down { bottom: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
+  #moon-phase-mask .mp-dpad-left { left: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
+  #moon-phase-mask .mp-dpad-right { right: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
+  #moon-phase-mask .mp-dpad-btn { font-size: 8.5px !important; }
+  #moon-phase-mask .mp-ctrl-hint { display: none; }
+  #moon-phase-mask .mp-pill-row { gap: 7px !important; }
+  #moon-phase-mask .mp-select-key, #moon-phase-mask .mp-start-key { min-width: 50px !important; min-height: 24px !important; padding: 3px 8px !important; font-size: 8.5px !important; }
+  #moon-phase-mask .mp-pill-labels { gap: 7px !important; font-size: 8px !important; }
+  #moon-phase-mask .mp-pill-labels span { min-width: 48px !important; }
+  #moon-phase-mask .mp-action-cluster { gap: 8px !important; }
+  #moon-phase-mask .mp-round-btn { width: 32px !important; height: 32px !important; min-width: 32px !important; font-size: 11px !important; }
+  #moon-phase-mask .mp-speaker-grill { display: none !important; }
+}
+
+@media (min-width: 680px) and (max-height: 860px) {
+  #moon-phase-mask { padding: 8px !important; }
+  #moon-phase-mask #moon-phase-panel { max-height: 97dvh !important; }
+  #moon-phase-panel .mp-head { padding: 7px 12px !important; }
+  #moon-phase-panel .mp-os-main { padding: 8px 12px 10px !important; }
+  #moon-phase-panel .mp-display-mode-switch { margin-bottom: 6px !important; padding: 3px !important; }
+  #moon-phase-panel .mp-display-mode-switch button { min-height: 30px !important; padding: 3px 6px !important; }
+  #moon-phase-panel .mp-guide { margin-bottom: 6px !important; padding: 5px 9px !important; }
+  #moon-phase-panel .mp-guide-cta { min-height: 28px !important; padding: 4px 9px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-card { padding: 6px 10px 8px !important; margin-bottom: 6px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-console-bezel { padding-bottom: 4px !important; margin-bottom: 5px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen { padding: 7px 9px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-head { margin-bottom: 5px !important; padding: 3px 7px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs { margin-bottom: 5px !important; padding-bottom: 5px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs button { min-height: 24px !important; padding: 2px 3px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-home { margin-top: 5px !important; padding-top: 5px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card { min-height: 34px !important; padding: 4px 7px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc { margin-top: 4px !important; padding: 3px 7px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-nav { margin-top: 5px !important; padding-top: 5px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-foot-hint { display: none !important; }
+  #moon-phase-panel .mp-console-cluster { padding: 6px 14px !important; margin-bottom: 5px !important; }
+  #moon-phase-panel .mp-dpad { transform: scale(.92); transform-origin: center; }
+  #moon-phase-panel .mp-round-btn { width: 42px !important; height: 42px !important; font-size: 13px !important; }
+  #moon-phase-panel .mp-status { padding: 5px 9px !important; margin-top: 5px !important; }
+}
+
+@supports (max-height: 92svh) {
+  #moon-phase-panel { max-height: 92svh !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #moon-phase-panel *, .mp-tour-spot, .mp-tour-card { animation: none !important; transition: none !important; }
 }
 `;
   }
@@ -19179,18 +19167,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
   + '  --mp-pixel:"MP Fusion Pixel","Zpix","Fusion Pixel 10px Monospaced SC","Courier New",monospace;'
   + '}'
 
-  /* ① 面板：底色与强调色归族 */
-  + '#moon-phase-mask{background:radial-gradient(circle at center,rgba(18,10,20,.86) 0%,rgba(6,3,7,.94) 100%)!important;}'
-  + '#moon-phase-panel{background:linear-gradient(170deg,#141021 0%,#0a0509 100%)!important;'
-  + '  border:1px solid var(--mp-line)!important;color:var(--mp-fg)!important;'
-  + '  box-shadow:0 24px 70px rgba(26,22,32,.72),var(--mp-press)!important;}'
-  + '#moon-phase-panel .mp-card{background:linear-gradient(180deg,rgba(244,114,208,.055),rgba(255,255,255,.015))!important;'
-  + '  border:1px solid var(--mp-line)!important;box-shadow:var(--mp-press)!important;}'
-  + '#moon-phase-panel .mp-menu-card{background:rgba(255,255,255,.028)!important;border:1px solid var(--mp-line)!important;'
-  + '  transition:border-color .18s ease,transform .18s ease,background .18s ease!important;}'
-  + '#moon-phase-panel .mp-menu-card:hover{border-color:var(--mp-line-2)!important;transform:translateY(-1px)!important;'
-  + '  background:rgba(244,114,208,.07)!important;}'
-  + '#moon-phase-panel .mp-badge{background:rgba(244,114,208,.10)!important;border-color:rgba(244,114,208,.30)!important;color:var(--mp-accent-2)!important;}'
+  /* ① 面板：由 #moon-pocket-ui 统一掌管雾樱护眼掌机配色与边框 */
+  + '#moon-phase-panel{color:var(--mp-fg)!important;}'
 
   /* ② 标题像素字 + 数值等宽 */
   + '#moon-phase-panel h1,#moon-phase-panel h2,#moon-phase-panel h3,'
@@ -19213,7 +19191,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         五套状态卡的四维行统一成「标签左 / 数值右 / 基线对齐」的阅读节奏；
         标签给固定列宽并允许省略号，数值右对齐 + 等宽，跨皮肤读起来是同一张表。
         面板：卡片间距统一、分区标题和折叠头对齐同一基线、内容宽度放宽到 520px。 */
-  + '#moon-phase-panel{max-width:520px!important;}'
+  + ''
   + '#moon-phase-panel .mp-card{margin-bottom:12px!important;}'
   + '#moon-phase-panel .mp-card:last-child{margin-bottom:0!important;}'
   + '#moon-phase-panel :is(.mp-set-title,.mp-fold-title,.mp-menu-label){margin:14px 0 8px!important;}'
@@ -19513,25 +19491,23 @@ var worldData = (rawVars && rawVars['世界']) || {};
   function renderLcdCharacterDetails(ch) {
     if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br>建立角色档案后显示角色状态</div>';
     const imp = String(ch.重要度 || '主要');
-    const impColor = imp === '主要' ? 'var(--k-accent)' : (imp === '次要' ? '#7dd3fc' : '#94a3b8');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
     const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未检测到本轮同步');
-    const voiceStatusHtml = '<div style="margin:3px 0 6px;font-size:10px;color:' + (voiceSyncStatus === '已收到' ? '#6ee7b7' : ((voiceSyncStatus === '本轮未收到' || voiceSyncStatus === '本轮重复') ? '#fbbf24' : '#94a3b8')) + ';">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
+    const voiceStatusHtml = '<div style="margin:2px 0 5px;font-size:10px;color:var(--k-lcd-muted);">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
     const playerAddress = String(ch.对玩家称呼 || '').trim();
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
     const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
       (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    /* 「这轮到底跑没跑」+ 注入量：构造与渲染都在 51-settle-log.js 的 renderSettleTraceHtml 里 */
     return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
       '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
-      '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="color:' + impColor + ';font-weight:600;">' + lcdEscape(imp) + '</span>' +
-      '<span style="color:' + (ch.在场 === false ? '#94a3b8' : '#6ee7b7') + ';">' + (ch.在场 === false ? '不在场' : '在场') + '</span></div>' +
+      '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
+      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (ch.在场 === false ? '○ 不在场' : '● 在场') + '</span></div>' +
       '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
       playerAddressHtml +
-      '<div class="mp-lcd-voice"><small>INNER VOICE · 心声</small>' + voiceStatusHtml + '<div>' +
-        (voice ? lcdEscape(voice) : '<span style="color:#94a3b8;">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
+      '<div class="mp-lcd-voice"><small>♥ 角色心声</small>' + voiceStatusHtml + '<div>' +
+        (voice ? lcdEscape(voice) : '<span style="color:var(--k-lcd-muted);">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
       '</div></div>' + renderSettleTraceHtml(ch) + '</div>';
   }
 
@@ -20851,7 +20827,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return n;
   }
 
-  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn) {
+  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml) {
     const data = readMvuLatest();
     const stat = data && data.stat_data || {};
     const world = stat.世界 || {};
@@ -20865,8 +20841,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const apiModel = hasApi ? getCustomAIConfig().model : '未设';
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const pageNames = ['Ta的状态', '其他角色', '接下来', '这个聊天的字数'];
-    const shortLabels = ['状态', '角色', '事件', '字数'];
+    const pageNames = ['主页 · 指令菜单', '角色档案', '接下来', '聊天字数'];
+    const shortLabels = ['主页', '角色', '事件', '字数'];
     function calcBar(val, maxVal) {
       const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
       return '<div class="mp-rpg-stat-bar"><div class="mp-rpg-stat-fill" style="width:' + pct + '%;"></div></div>';
@@ -20877,34 +20853,34 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const iVal = Number(ch && ch.嫉妒值) || 0;
     const stageInfo = ch ? getRStageFromE(eVal) : { name: '初识' };
 
+    const lcdPalette = (getSettings().lcdPalette === 'pink') ? 'pink' : 'green';
     const quickCharSummary = ch
-      ? '<div style="padding:6px 8px;margin-top:6px;border:1px solid #151d14;font-size:11.5px;line-height:1.4;background:rgba(21,29,20,0.06);">' +
-          '<div style="font-weight:bold;margin-bottom:4px;display:flex;justify-content:space-between;border-bottom:1px solid rgba(21,29,20,0.4);padding-bottom:3px;">' +
+      ? '<div class="mp-lcd-summary-box">' +
+          '<div class="mp-lcd-summary-head">' +
             '<span>' + lcdEscape(lcdDisplayName(selected)) + '</span>' +
             '<span>' + lcdEscape(stageInfo.name) + '</span>' +
           '</div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eVal + 100, 200) + '<span class="mp-rpg-stat-val">' + eVal.toFixed(1) + '</span></div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(1) + '</span></div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rVal, 5) + '<span class="mp-rpg-stat-val">' + rVal + ' 级</span></div>' +
-          '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
+          '<div class="mp-lcd-stat-grid">' +
+            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eVal + 100, 200) + '<span class="mp-rpg-stat-val">' + eVal.toFixed(1) + '</span></div>' +
+            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(1) + '</span></div>' +
+            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rVal, 5) + '<span class="mp-rpg-stat-val">' + rVal + ' 级</span></div>' +
+            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
+          '</div>' +
         '</div>'
-      : '';
+      : '<div class="mp-lcd-summary-box">还没有人物档案。选下方「新游戏 / 继续旅程」一键建档。</div>';
 
-    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>ON</span><span>MOON POCKET · 液晶屏</span><span>AI 钥匙 · ' + (hasApi ? '已填' : '没填') + '</span></div>' +
-      '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · STATUS</span><b>MONO LCD</b></div>' +
+    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>PWR</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>AI · ' + (hasApi ? '已连' : '主模') + '</span></div>' +
+      '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · 掌机屏</span><b>' + (lcdPalette === 'pink' ? 'DARK SAKURA' : 'MONO LCD') + '</b></div>' +
       '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="液晶屏直达页签">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
       '</div>' +
       '<div class="mp-lcd-pages" data-lcd-pages>' +
-      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="Ta的状态">' +
-      '<div class="mp-lcd-world-time">现在是　' + lcdEscape(world.时间 || '还没开始') + '</div>' +
-      '<div class="mp-lcd-difficulty"><b>难度</b>' + renderPixelMoonIcon(mode) + '<strong>' + lcdEscape(modeMeta.name + ' · ' + modeMeta.title) + '</strong></div>' +
-      '<div class="mp-lcd-plain">' + (ch
-        ? 'Ta现在是<b>' + lcdEscape(stageInfo.name) + '</b>，好感 <b>' + eVal.toFixed(1) + '</b>。你在酒馆里正常聊，数字会自己涨。'
-        : '还没有人物档案。先建档案，之后正常聊天就行。') + '</div>' +
-      quickCharSummary + '</section>' +
+      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="主页 · 指令菜单">' +
+      '<div class="mp-lcd-top-strip"><span><span class="mp-lcd-world-time" style="border:0!important;padding:0!important;">世界时间　' + lcdEscape(world.时间 || '还没开始') + '</span></span>' +
+      '<span class="mp-lcd-diff-inline">' + renderPixelMoonIcon(mode) + '<strong>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</strong></span></div>' +
+      quickCharSummary + (menuHomeHtml || '') + '</section>' +
       '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="其他角色">' +
       '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
       (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
@@ -20918,7 +20894,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
       '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-      '<div class="mp-lcd-screen-foot">点上面四个页签，或用两边的箭头翻页</div></div>';
+      '<div class="mp-lcd-screen-foot">▲▼ 选菜单 · ◀▶ 切屏幕 · A 键确认进入 · B 键返回 · 也可直接点选</div></div>';
   }
 
   function setLcdPage(panel, page) {
@@ -25650,42 +25626,44 @@ function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
 
 function wbUiStyle() {
   return '<style id="moon-wb-style">' +
-    '.mpwb-mask{position:fixed;inset:0;z-index:2147483651;background:radial-gradient(circle at center,rgba(15,23,42,.93) 0%,rgba(2,6,12,.97) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
-    '.mpwb-wrap{width:100%;max-width:760px;height:88dvh;max-height:88vh;display:flex;flex-direction:column;background:linear-gradient(175deg,#141826 0%,#1e222b 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,.25);border-radius:16px;box-shadow:0 20px 60px rgba(18,20,26,.85),0 0 30px rgba(99,102,241,.15);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden;box-sizing:border-box;}' +
-    '.mpwb-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid rgba(148,163,184,.18);flex:0 0 auto;background:rgba(15,23,42,.55);}' +
-    '.mpwb-head b{font-size:13.5px;color:#fde047;letter-spacing:1px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-    '.mpwb-head small{font-size:10px;color:#94a3b8;font-weight:400;letter-spacing:0;margin-left:6px;}' +
-    '.mpwb-x{width:30px;height:30px;flex:0 0 auto;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:#1e293b;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;}' +
-    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:12px 14px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
-    '.mpwb-sec{font-size:10.5px;color:#7dd3fc;letter-spacing:1.4px;margin:14px 0 7px;display:flex;align-items:center;gap:6px;}' +
+    '.mpwb-mask{position:fixed;inset:0;z-index:2147483651;background:radial-gradient(circle at center,rgba(28,20,32,.84) 0%,rgba(10,7,12,.94) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    '.mpwb-wrap{width:100%;max-width:780px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;box-shadow:inset 2px 2px 0 rgba(235,208,223,.10),6px 6px 0 rgba(8,5,10,.78);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
+    '.mpwb-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:3px solid #43303f;flex:0 0 auto;background:linear-gradient(180deg,#271e2c 0%,#1a141f 100%);}' +
+    '.mpwb-head b{font:600 13.5px/1.3 "MP Fusion Pixel","Zpix","Courier New",monospace;color:#ebd0df;letter-spacing:.8px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-head small{font:10px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#cbb7c4;font-weight:400;margin-left:8px;}' +
+    '.mpwb-x{width:34px;height:34px;flex:0 0 auto;border-radius:2px;border:2px solid #69495e;background:#271e2b;color:#ebd0df;font:600 13px/1 "MP Fusion Pixel",monospace;cursor:pointer;box-shadow:2px 2px 0 #0a070c;}' +
+    '.mpwb-x:hover{background:#984e79;color:#fff6fa;border-color:#d483b2;}' +
+    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:12px 15px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
+    '.mpwb-sec{font:600 11px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#ebd0df;letter-spacing:1px;margin:14px 0 8px;display:flex;align-items:center;gap:7px;}' +
     '.mpwb-sec:first-child{margin-top:2px;}' +
-    '.mpwb-sec i{flex:1;height:1px;background:linear-gradient(90deg,rgba(125,211,252,.45),transparent);display:block;}' +
-    '.mpwb-row{display:flex;align-items:center;gap:8px;padding:9px 10px;background:#171a22;border:1px solid rgba(148,163,184,.15);border-radius:9px;margin-bottom:7px;}' +
-    '.mpwb-row.on{border-color:rgba(110,231,183,.35);background:#131c1a;}' +
+    '.mpwb-sec i{flex:1;height:2px;background:repeating-linear-gradient(90deg,rgba(212,131,178,.36) 0 6px,transparent 6px 10px);display:block;}' +
+    '.mpwb-row{display:flex;align-items:center;gap:8px;padding:10px 11px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #69495e;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;}' +
+    '.mpwb-row.on{border-color:#7d536f;border-left-color:#d483b2;background:#261c2a;}' +
     '.mpwb-row .nm{flex:1;min-width:0;}' +
-    '.mpwb-row .nm b{display:block;font-size:12px;color:#f8fafc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}' +
-    '.mpwb-row .nm>span{display:block;font-size:10px;color:#94a3b8;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.9;}' +
-    '.mpwb-bt{flex:0 0 auto;padding:5px 9px;border-radius:7px;border:1px solid rgba(148,163,184,.28);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;white-space:nowrap;}' +
-    '.mpwb-bt.pri{border-color:transparent;background:linear-gradient(135deg,#0369a1,#0c4a6e);color:#f4f1ea;}' +
-    '.mpwb-bt.warn{border-color:rgba(248,113,113,.45);background:#2a1414;color:#fca5a5;}' +
-    '.mpwb-bt.on{border-color:rgba(110,231,183,.5);background:#052e20;color:#6ee7b7;}' +
+    '.mpwb-row .nm b{display:block;font:600 12.5px/1.35 "MP Fusion Pixel","Microsoft YaHei",sans-serif;color:#efe6ec;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-row .nm>span{display:block;font-size:10.5px;color:#b8a2b1;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.8;}' +
+    '.mpwb-bt{flex:0 0 auto;padding:6px 10px;border-radius:2px;border:2px solid #593e52;background:#261d2b;color:#efe6ec;font:600 10.5px/1.2 "MP Fusion Pixel",monospace;cursor:pointer;white-space:nowrap;box-shadow:2px 2px 0 #0a070c;}' +
+    '.mpwb-bt:hover{border-color:#d483b2;}' +
+    '.mpwb-bt.pri{border-color:#d483b2;background:#984e79;color:#fdf2f8;}' +
+    '.mpwb-bt.warn{border-color:#b85870;background:#2e1921;color:#f0c2ce;}' +
+    '.mpwb-bt.on{border-color:#d483b2;background:#3a2436;color:#ebd0df;}' +
     '.mpwb-bt:disabled{opacity:.4;cursor:not-allowed;}' +
-    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.28);background:#0f131a;color:#e2e8f0;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
-    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:rgba(56,189,248,.6);box-shadow:0 0 0 2px rgba(56,189,248,.12);}' +
+    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:2px;border:2px solid #43303f;background:#141017;color:#efe6ec;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
+    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:#d483b2;}' +
     '.mpwb-ta{resize:vertical;min-height:120px;}' +
     '.mpwb-field{margin-bottom:11px;}' +
-    '.mpwb-field label{display:block;font-size:10.5px;color:#94a3b8;margin-bottom:4px;letter-spacing:.6px;}' +
-    '.mpwb-hint{font-size:10.5px;line-height:1.75;color:#94a3b8;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.22);border-radius:8px;padding:8px 10px;margin-bottom:10px;}' +
-    '.mpwb-hint b{color:#bae6fd;}' +
-    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:5px;width:100%;margin-top:7px;padding-top:7px;border-top:1px dashed rgba(148,163,184,.18);}' +
-    '.mpwb-empty{padding:16px;text-align:center;font-size:11px;color:#64748b;border:1px dashed rgba(148,163,184,.25);border-radius:9px;}' +
-    '.mpwb-tag{display:inline-block;font-size:9.5px;padding:1px 6px;margin-right:4px;border-radius:5px;border:1px solid rgba(148,163,184,.3);color:#94a3b8;white-space:nowrap;flex:0 0 auto;}' +
-    '.mpwb-tag.moon{border-color:rgba(167,139,250,.45);color:#c4b5fd;}' +
-    '.mpwb-tag.st{border-color:rgba(125,211,252,.4);color:#7dd3fc;}' +
-    '.mpwb-tag.off{border-color:rgba(248,113,113,.4);color:#fca5a5;}' +
-    '.mpwb-tag.warn{border-color:rgba(251,191,36,.45);color:#fbbf24;}' +
-    '.mpwb-kv{font-size:10.5px;color:#94a3b8;line-height:1.7;margin-top:6px;word-break:break-all;}' +
-    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:none;}.mpwb-body{padding:10px 11px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
+    '.mpwb-field label{display:block;font:600 10.5px/1.3 "MP Fusion Pixel",monospace;color:#ebd0df;margin-bottom:4px;}' +
+    '.mpwb-hint{font-size:10.5px;line-height:1.75;color:#cbb7c4;background:#211a26;border:2px solid #4d3749;border-left-width:4px;border-radius:2px;padding:9px 11px;margin-bottom:10px;}' +
+    '.mpwb-hint b{color:#ebd0df;}' +
+    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:7px;padding-top:7px;border-top:1px dashed #43303f;}' +
+    '.mpwb-empty{padding:16px;text-align:center;font-size:11px;color:#998292;border:2px dashed #43303f;border-radius:2px;}' +
+    '.mpwb-tag{display:inline-block;font:600 9.5px/1.3 "MP Fusion Pixel",monospace;padding:1px 6px;margin-right:4px;border-radius:0;border:1px solid #593e52;background:#241c29;color:#cbb7c4;white-space:nowrap;flex:0 0 auto;}' +
+    '.mpwb-tag.moon{border-color:#b8749d;background:#342130;color:#ebd0df;}' +
+    '.mpwb-tag.st{border-color:#8b79a8;background:#241f30;color:#d6cce8;}' +
+    '.mpwb-tag.off{border-color:#b85870;color:#f0c2ce;}' +
+    '.mpwb-tag.warn{border-color:#b8914f;color:#ebd29d;}' +
+    '.mpwb-kv{font-size:10.5px;color:#998292;line-height:1.7;margin-top:6px;word-break:break-all;}' +
+    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border-width:2px;outline:0;}.mpwb-body{padding:10px 11px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
     '</style>';
 }
 
@@ -26454,6 +26432,7 @@ function wbUiBindFileInput() {
     panel.dataset.displayMode = displayMode;
     panel.classList.toggle('mp-display-arcade', isArcadeMode);
     panel.classList.toggle('mp-display-pocket', isPocketMode);
+    panel.classList.toggle('mp-lcd-pink', getSettings().lcdPalette === 'pink');
     const antisl = getAntiSL();
     const anchorLocked = !!loadAnchor();
     const extraSetting = getExtraModelMode();
@@ -26590,7 +26569,11 @@ function wbUiBindFileInput() {
         pocketRow('借原作台词', fanficOn ? '会参考原作里Ta说过的话，更像本人' : '只按角色卡演，不引用原作',
           '<button class="mp-fanfic-btn' + (fanficOn ? ' on' : '') + '" id="moon-phase-fanfic">' + (fanficOn ? '开' : '关') + '</button>'),
         false) +
-      pocketFold('look', '外观与阅读', '状态卡长什么样、用哪一套纸与光',
+      pocketFold('look', '外观与阅读', '掌机屏色、楼内状态卡与自制主题',
+        pocketRow('掌机屏幕配色', getSettings().lcdPalette === 'pink'
+          ? '护眼暗樱屏：深莓紫底配柔和樱粉点阵，可随时切回经典绿屏'
+          : '经典复古绿屏（默认）：Game Boy 护眼豆绿点阵屏，怀旧耐看',
+          '<button type="button" class="mp-safelock-btn ' + (getSettings().lcdPalette === 'pink' ? 'off' : 'on') + '" id="moon-phase-lcd-palette">' + (getSettings().lcdPalette === 'pink' ? '暗樱屏' : '复古绿屏') + '</button>') +
         '<div class="mp-set-block"><div class="mp-set-title">楼内状态卡</div>' +
         '<div class="mp-set-desc" id="moon-phase-skin-desc">' + lcdEscape(getSkinHint()) + '</div>' +
         renderSkinPickerHtml() +
@@ -26641,7 +26624,7 @@ function wbUiBindFileInput() {
       /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
       '<div class="mp-os-shell">' +
       '<nav class="mp-os-nav" aria-label="主导航">' +
-      '<div class="mp-os-nav-section">MODULES</div>' +
+      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
       osNavHtml +
       '<div class="mp-os-nav-foot">' +
       '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
@@ -26654,13 +26637,51 @@ function wbUiBindFileInput() {
       '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
       /* tabindex 只给当前页签 0：三个都是 0 的话要 Tab 三下才过得去，
          标准 tablist 是「Tab 一次进来，方向键在里面走」。 */
-      '<button type="button" role="tab" tabindex="' + (!isArcadeMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode) + '" class="' + (!isArcadeMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
+      '<button type="button" role="tab" tabindex="' + (!isArcadeMode && !isPocketMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode && !isPocketMode) + '" class="' + (!isArcadeMode && !isPocketMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
       '<button type="button" role="tab" tabindex="' + (isArcadeMode ? '0' : '-1') + '" aria-selected="' + isArcadeMode + '" class="' + (isArcadeMode ? 'active' : '') + '" data-display-mode="arcade">街机小游戏<small>02</small></button>' +
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机<small>03</small></button>' : '') +
       '</div>' +
-      /* 引导条跟着「系统面板」这一页走；街机 / 卡带机页不显示，那两页不是给它用的 */
       guideHtml +
-      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn))) + '</div>' +
+      /* 主菜单直接内嵌进复古绿屏第 01 页，像真实掌机 RPG 菜单一样由下方十字键 + A/B 键操控 */
+      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn,
+        '<section class="mp-menu-home" id="moon-menu-home">' +
+        '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
+        '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>'
+      ))) + '</div>' +
+      /* 实体掌机按键紧贴在绿色屏幕正下方（上屏 + 下键，真掌机操控直觉） */
+      (!activeMenuKey && !isArcadeMode && !isPocketMode ? (
+      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
+        '<div class="mp-dpad-wrap">' +
+          '<div class="mp-dpad">' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="光标上移">▲</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
+            '<div class="mp-dpad-center"></div>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="光标下移">▼</button>' +
+          '</div>' +
+          '<span class="mp-ctrl-hint">▲▼选单 · ◀▶翻屏</span>' +
+        '</div>' +
+        '<div class="mp-pill-keys">' +
+          '<div class="mp-pill-row">' +
+            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手说明书">说明书</button>' +
+            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
+          '</div>' +
+          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
+        '</div>' +
+        '<div class="mp-action-block">' +
+          '<div class="mp-action-cluster">' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
+          '</div>' +
+          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+        '</div>' +
+      '</div>') : '') +
       (isPocketMode && typeof renderPocketTools === 'function' ? renderPocketTools() : '') +
       (isArcadeMode
         ? '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>'
@@ -26668,39 +26689,6 @@ function wbUiBindFileInput() {
       '<div class="mp-system-content">' +
       (bioStatus.count > 0 ? '<div class="mp-card"><div class="mp-card-title">已有 ' + bioStatus.count + ' 份角色小抄生效<small>BIO</small></div><div class="mp-set-desc">' + bioStatus.charNames.join('、') + '</div></div>' : '') +
       (enabledUserBio ? '<div class="mp-card"><div class="mp-card-title">玩家档案已生效<small>YOU</small></div><div class="mp-set-desc">' + String(enabledUserBio.userName || '(未命名)').replace(/</g, '&lt;') + '</div></div>' : '') +
-      '<section class="mp-menu-home" id="moon-menu-home" style="' + (activeMenuKey ? 'display:none' : 'display:block') + '">' +
-      '<div class="mp-menu-label">主菜单 · 点哪进哪</div><div class="mp-menu-grid">' +
-      '<button class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建立人物档案、调整难度，或接续已有进度</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>管理角色关系、玩家身份、结局与回忆</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>查看与编辑世界事件、日期和未来节点</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>把副本世界书勾上，进本、撑时间、结算、冷却</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-menu-open="archive"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>副本战绩与后日谈，存在脚本里，换聊天也还在</small></span><i>›</i></button>' +
-      '<button class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏读剧情，像玩 Galgame 一样点着往下走</small></span><i>›</i></button>' +
-      '</div><div class="mp-menu-controls"><span>不知道点哪，回最上面看那条粉色提示</span></div>' +
-      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
-        '<div class="mp-dpad" aria-hidden="true">' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-up" tabindex="-1" aria-label="上">▲</button>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
-          '<div class="mp-dpad-center"></div>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
-          '<button type="button" class="mp-dpad-btn mp-dpad-down" tabindex="-1" aria-label="下">▼</button>' +
-        '</div>' +
-        '<div class="mp-pill-keys">' +
-          '<div class="mp-pill-row">' +
-            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手引导">说明书</button>' +
-            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
-          '</div>' +
-          '<div class="mp-pill-labels"><span>看怎么玩</span><span>' + (hasApi ? '已连' : '没填也能玩') + '</span></div>' +
-        '</div>' +
-        '<div class="mp-action-block">' +
-          '<div class="mp-action-cluster">' +
-            '<button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上一步">B</button>' +
-            '<button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认 / 开始">A</button>' +
-          '</div>' +
-          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
-        '</div>' +
-      '</div>' +
-      '</section>' +
       /* 掌机按键条：保留实体手感，但压成一行、放到内容之后 —— 它本来就是装饰性的，
          以前挡在菜单前面，手机上要先滑过半屏才看到能点的东西。 */
       '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
@@ -26863,6 +26851,128 @@ function wbUiBindFileInput() {
     });
     bindClick('#moon-phase-close', closePanel);
     bindClick('#moon-phase-tutorial', function() { openTutorialDialog(panel); });
+    bindClick('#moon-phase-lcd-palette', function() {
+      const st = getSettings();
+      st.lcdPalette = (st.lcdPalette === 'pink') ? 'green' : 'pink';
+      saveSettings(st);
+      toast(st.lcdPalette === 'pink' ? '已切换为「护眼暗樱屏」' : '已切换为「经典复古绿屏」', 'info');
+      refreshPanel();
+    });
+    /* ── 绿屏 RPG 菜单光标 & 直觉化掌机按键联动 ── */
+    const lcdMenuItems = Array.prototype.slice.call(panel.querySelectorAll('#moon-menu-home .mp-menu-card'));
+    const syncLcdCursor = function(idx) {
+      if (!lcdMenuItems.length) return;
+      const n = lcdMenuItems.length;
+      const next = ((Number(idx) || 0) % n + n) % n;
+      panel.dataset.lcdCursor = String(next);
+      lcdMenuItems.forEach(function(item, i) {
+        item.classList.toggle('is-cursor', i === next);
+      });
+      const descEl = panel.querySelector('#moon-lcd-cursor-desc');
+      if (descEl) descEl.textContent = lcdMenuItems[next].getAttribute('data-desc') || '';
+    };
+    if (lcdMenuItems.length) {
+      syncLcdCursor(Number(panel.dataset.lcdCursor || 0));
+      lcdMenuItems.forEach(function(item, i) {
+        item.addEventListener('mouseenter', function() { syncLcdCursor(i); });
+        item.addEventListener('focus', function() { syncLcdCursor(i); });
+      });
+    }
+    const flashKey = function(sel) {
+      const b = panel.querySelector(sel);
+      if (!b) return;
+      b.classList.add('is-pressed');
+      setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
+    };
+    bindClick('.mp-dpad-up', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) - 1);
+        return;
+      }
+      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: -110, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 110; }
+    });
+    bindClick('.mp-dpad-down', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) + 1);
+        return;
+      }
+      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: 110, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 110; }
+    });
+    bindClick('#moon-btn-a', function() {
+      const pg = Number(panel.dataset.lcdPage || 0);
+      if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
+        const cur = Number(panel.dataset.lcdCursor || 0);
+        if (lcdMenuItems[cur]) lcdMenuItems[cur].click();
+        return;
+      }
+      if (!panel.dataset.activeMenuKey && pg === 1) {
+        const sel = panel.querySelector('.mp-lcd-character-select');
+        if (sel && sel.options.length > 1) {
+          sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+          sel.dispatchEvent(new Event('change'));
+          return;
+        }
+      }
+      if (!panel.dataset.activeMenuKey && pg === 3) {
+        const rf = panel.querySelector('#moon-token-refresh');
+        if (rf) { rf.click(); return; }
+      }
+      const cta = panel.querySelector('.mp-guide-cta');
+      if (cta && cta.offsetParent !== null) cta.click();
+    });
+    bindClick('#moon-btn-b', function() {
+      if (panel.dataset.activeMenuKey) {
+        panel.dataset.activeMenuKey = '';
+        panel.dataset.lcdPage = '0';
+        renderPanel(panel);
+        return;
+      }
+      if (Number(panel.dataset.lcdPage || 0) > 0) {
+        setLcdPage(panel, 0);
+        return;
+      }
+      closePanel();
+    });
+    if (panel.getAttribute('aria-hidden') !== 'true') {
+      if (mainWin.__moonPhasePadKeyHandler) {
+        try { mainDoc.removeEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true); } catch (e) {}
+      }
+      mainWin.__moonPhasePadKeyHandler = function(ev) {
+        if (ev.defaultPrevented) return;
+        const mask = mainDoc.getElementById('moon-phase-mask');
+        if (!mask || !mask.classList.contains('open')) return;
+        const livePanel = mask.querySelector('#moon-phase-panel');
+        if (!livePanel) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (livePanel.dataset.displayMode !== 'system') return;
+        const flashLive = function(sel) {
+          const b = livePanel.querySelector(sel);
+          if (!b) return;
+          b.classList.add('is-pressed');
+          setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
+        };
+        if (ev.key === 'ArrowUp') { ev.preventDefault(); flashLive('.mp-dpad-up'); const b = livePanel.querySelector('.mp-dpad-up'); if (b) b.click(); }
+        else if (ev.key === 'ArrowDown') { ev.preventDefault(); flashLive('.mp-dpad-down'); const b = livePanel.querySelector('.mp-dpad-down'); if (b) b.click(); }
+        else if (ev.key === 'ArrowLeft' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-left'); const b = livePanel.querySelector('.mp-dpad-left'); if (b) b.click(); }
+        else if (ev.key === 'ArrowRight' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-right'); const b = livePanel.querySelector('.mp-dpad-right'); if (b) b.click(); }
+        else if (ev.key === 'Enter' && !livePanel.dataset.activeMenuKey && (!ev.target || ev.target === mainDoc.body || !ev.target.closest('button'))) { ev.preventDefault(); flashLive('#moon-btn-a'); const b = livePanel.querySelector('#moon-btn-a'); if (b) b.click(); }
+        else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          flashLive('#moon-btn-b');
+          if (livePanel.dataset.activeMenuKey) { livePanel.dataset.activeMenuKey = ''; livePanel.dataset.lcdPage = '0'; renderPanel(livePanel); }
+          else if (Number(livePanel.dataset.lcdPage || 0) > 0) { setLcdPage(livePanel, 0); }
+          else { closePanel(); }
+        }
+      };
+      mainDoc.addEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true);
+    }
     const tutBtn2 = panel.querySelector('#moon-phase-tutorial-btn');
     if (tutBtn2) tutBtn2.addEventListener('click', function() { openTutorialDialog(panel); });
     const quickStartBtn = panel.querySelector('#moon-quick-start');
@@ -26929,23 +27039,27 @@ function wbUiBindFileInput() {
     panel.querySelectorAll('[data-menu-open]').forEach(function(btn) {
       btn.addEventListener('click', function() {
         const key = btn.getAttribute('data-menu-open');
+        if (!panel.dataset.activeMenuKey) {
+          const cIdx = btn.getAttribute('data-cursor-idx');
+          if (cIdx != null) panel.dataset.lcdCursor = cIdx;
+          panel.dataset.activeMenuKey = key;
+          renderPanel(panel);
+          try { const act = panel.querySelector('.mp-subpage-tab.active'); if (act) act.focus({ preventScroll: true }); } catch (e) {}
+          return;
+        }
         panel.dataset.activeMenuKey = key;
-        menuHome.style.display = 'none';
-        menuPage.style.display = 'block';
+        if (menuHome) menuHome.style.display = 'none';
+        if (menuPage) menuPage.style.display = 'block';
         const title = panel.querySelector('#moon-menu-page-title');
         if (title) title.textContent = menuTitles[key] || '功能';
         panel.querySelectorAll('.mp-subpage-tab').forEach(function(t) {
           const on = t.getAttribute('data-menu-open') === key;
           t.classList.toggle('active', on);
-          /* 这一行是给键盘用的：主菜单卡点进来之后，子页签组才「进入」，
-             tabindex 不同步的话，整组永远停在 -1，Tab 进不去。 */
           t.setAttribute('tabindex', on ? '0' : '-1');
         });
         panel.querySelectorAll('.mp-menu-subpage').forEach(function(page) {
           page.style.display = page.getAttribute('data-menu-page') === key ? 'block' : 'none';
         });
-        /* 主菜单那块整块藏起来了，焦点原本停在上面的那张卡上——不挪走就等于
-           焦点掉到 body，键盘用户会以为「点了没反应」。挪到这一页的第一个子页签。 */
         try {
           const act = panel.querySelector('.mp-subpage-tab.active');
           if (act) act.focus({ preventScroll: true });
@@ -26974,9 +27088,8 @@ function wbUiBindFileInput() {
     bindClick('#moon-menu-back', function() {
       const backKey = panel.dataset.activeMenuKey || '';
       panel.dataset.activeMenuKey = '';
-      menuPage.style.display = 'none';
-      menuHome.style.display = 'block';
-      /* 返回后焦点回原来那张卡，同样是为了不让焦点掉到 body */
+      panel.dataset.lcdPage = '0';
+      renderPanel(panel);
       try {
         const homeCard = panel.querySelector('.mp-menu-card[data-menu-open="' + backKey + '"]') || panel.querySelector('.mp-menu-card');
         if (homeCard) homeCard.focus({ preventScroll: true });
@@ -27648,24 +27761,24 @@ const stateKey = getChatStateKey();
       const fmTxt = fm
         ? ('初见 1d20=' + fm.骰 + (fm.档 ? '（' + fm.档 + '）' : '') + ' → E' + (fm.投入 >= 0 ? '+' : '') + fm.投入 + '　' + String(fm.来源 || ''))
         : (fmDone ? '初见已结算（旧存档，无骰点记录）' : '初见未结算 · 下一轮入场自动掷');
-      return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:8px;">' +
+      return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">' +
-        '<b style="font-size:12px;color:#f8fafc;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
-        '<span style="font-size:10px;color:#94a3b8;white-space:nowrap;">E' + (Number(ch.好感度) || 0) + ' P' + (Number(ch.肉体值) || 0) + ' R' + (Number(ch.阶段值) || 0) + ' I' + (Number(ch.嫉妒值) || 0) + '</span></div>' +
-        '<div style="font-size:10px;line-height:1.5;margin-bottom:6px;color:' + (fmDone ? '#94a3b8' : '#fbbf24') + ';">' + escapeFeatureHtml(fmTxt) + '</div>' +
+        '<b style="font:600 12.5px/1.3 var(--k-font-pixel,monospace);color:#efe6ec;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
+        '<span style="font:600 10px/1.2 var(--k-font-pixel,monospace);color:#ebd0df;white-space:nowrap;">E' + (Number(ch.好感度) || 0) + ' · P' + (Number(ch.肉体值) || 0) + ' · R' + (Number(ch.阶段值) || 0) + ' · I' + (Number(ch.嫉妒值) || 0) + '</span></div>' +
+        '<div style="font-size:10px;line-height:1.5;margin-bottom:6px;color:' + (fmDone ? '#cbb7c4' : '#ebd29d') + ';">' + escapeFeatureHtml(fmTxt) + '</div>' +
         '<div style="display:flex;gap:6px;align-items:center;">' +
-        '<select class="moon-roster-imp" data-idx="' + i + '" style="flex:1;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#22262f;color:#e2e8f0;font-size:11.5px;font-family:inherit;">' + impOptions(imp) + '</select>' +
-        '<button type="button" class="moon-roster-presence" data-idx="' + i + '" data-on="' + (present ? '1' : '0') + '" style="padding:6px 10px;border-radius:6px;border:1px solid ' + (present ? 'rgba(110,231,183,0.5)' : 'rgba(148,163,184,0.3)') + ';background:' + (present ? '#052e20' : '#111827') + ';color:' + (present ? '#6ee7b7' : '#94a3b8') + ';font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">' + (present ? '在场' : '不在场') + '</button>' +
-        '<button type="button" class="moon-roster-firstmeet" data-idx="' + i + '" data-on="0" title="给这个人补掷一次初见骰（自己加进档案的角色用这个）" style="padding:6px 10px;border-radius:6px;border:1px solid rgba(168,85,247,0.45);background:#2a1040;color:#e9d5ff;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">补掷</button></div>' +
-        '<input class="moon-roster-voice" data-idx="' + i + '" value="' + escapeFeatureHtml(ch.心声 || '') + '" placeholder="Ta心里在想什么（可以自己改）" style="width:100%;box-sizing:border-box;margin-top:6px;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.2);background:#22262f;color:#cbd5e1;font-size:11px;font-family:inherit;">' +
+        '<select class="moon-roster-imp" data-idx="' + i + '" style="flex:1;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11.5px;font-family:inherit;">' + impOptions(imp) + '</select>' +
+        '<button type="button" class="moon-roster-presence" data-idx="' + i + '" data-on="' + (present ? '1' : '0') + '" style="padding:6px 10px;border-radius:2px;border:2px solid ' + (present ? '#d483b2' : '#4d3749') + ';background:' + (present ? '#3a2436' : '#1b1520') + ';color:' + (present ? '#ebd0df' : '#998292') + ';font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">' + (present ? '● 在场' : '○ 不在场') + '</button>' +
+        '<button type="button" class="moon-roster-firstmeet" data-idx="' + i + '" data-on="0" title="给这个人补掷一次初见骰（自己加进档案的角色用这个）" style="padding:6px 10px;border-radius:2px;border:2px solid #7f6b99;background:#262033;color:#ddd2eb;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;">补掷</button></div>' +
+        '<input class="moon-roster-voice" data-idx="' + i + '" value="' + escapeFeatureHtml(ch.心声 || '') + '" placeholder="Ta心里在想什么（可以自己改）" style="width:100%;box-sizing:border-box;margin-top:6px;padding:6px 8px;border-radius:2px;border:2px solid #43303f;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;">' +
         '</div>';
     }).join('');
-    const html = '<div style="padding:9px 11px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.3);border-radius:9px;font-size:10.8px;line-height:1.7;color:#bae6fd;margin-bottom:10px;">' +
-      '<b>「主要」= 你真正想攻略的人</b>（AI 会把感情戏都写给Ta）<br>「次要」= 会出现、能聊几句的配角　「NPC」= 只露个脸的路人<br>改完点下面的「保存」就生效，<b>不用重开存档</b>。<br>时间卡住、内心话不动，这一页也能顺手改掉。' +
+    const html = '<div style="padding:9px 11px;background:#211a26;border:2px solid #4d3749;border-left-width:4px;border-radius:2px;font-size:10.8px;line-height:1.7;color:#cbb7c4;margin-bottom:10px;">' +
+      '<b style="color:#ebd0df;">「主要」= 你真正想攻略的人</b>（AI 会把感情戏都写给Ta）<br>「次要」= 会出现、能聊几句的配角　「NPC」= 只露个脸的路人<br>改完点下面的「保存」就生效，<b>不用重开存档</b>。<br>时间卡住、内心话不动，这一页也能顺手改掉。' +
       '</div>' +
       '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
-      '<div style="flex:1.6;"><div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">世界时间</div><input id="moon-roster-world-time" value="' + escapeFeatureHtml(world.时间 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#171a22;color:#e2e8f0;font-size:11px;font-family:inherit;"></div>' +
-      '<div style="flex:1;"><div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">地点</div><input id="moon-roster-world-place" value="' + escapeFeatureHtml(world.地点 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:6px;border:1px solid rgba(148,163,184,0.3);background:#171a22;color:#e2e8f0;font-size:11px;font-family:inherit;"></div></div>' +
+      '<div style="flex:1.6;"><div style="font-size:10px;color:#ebd0df;margin-bottom:3px;">世界时间</div><input id="moon-roster-world-time" value="' + escapeFeatureHtml(world.时间 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;"></div>' +
+      '<div style="flex:1;"><div style="font-size:10px;color:#ebd0df;margin-bottom:3px;">地点</div><input id="moon-roster-world-place" value="' + escapeFeatureHtml(world.地点 || '') + '" style="width:100%;box-sizing:border-box;padding:6px 8px;border-radius:2px;border:2px solid #4d3749;background:#141017;color:#efe6ec;font-size:11px;font-family:inherit;"></div></div>' +
       '<div style="max-height:46dvh;overflow-y:auto;padding-right:3px;">' + rows + '</div>';
     showModalDialog('角色定位 · 顺便修时间和内心话', html, function() {
       const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
@@ -28489,13 +28602,14 @@ const stateKey = getChatStateKey();
     }
 
     /* 卡片放在目标上方或下方，看哪边空得下；两边都放不下就贴屏幕底部 */
-    const cardH = st.card.offsetHeight || 190;
+    const cardH = Math.max(180, st.card.offsetHeight || 190);
     const gap = 12;
-    const safeTop = Math.max(8, panelRect.top + 8);
-    const safeBottom = Math.min(vh - 8, panelRect.bottom - 8);
+    const safeTop = Math.max(12, panelRect.top + 8);
+    const safeBottom = Math.min(vh - 12, panelRect.bottom - 8);
     let top = hasBox ? r.bottom + gap : safeTop + 8;
     if (top + cardH > safeBottom) top = hasBox ? r.top - cardH - gap : safeTop + 8;
-    if (top < safeTop) top = Math.max(8, safeBottom - cardH);
+    if (top < safeTop) top = Math.max(12, safeBottom - cardH);
+    top = Math.max(12, Math.min(top, vh - cardH - 12));
     st.card.style.top = Math.round(top) + 'px';
     st.card.style.bottom = 'auto';
 
@@ -33209,25 +33323,25 @@ async function applyAdaptiveOpening(charName, values) {
     const mask = mainDoc.createElement('div');
     mask.id = 'moon-firstboot-mask';
     mask.className = 'mp-pixel-modal';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(15,23,42,0.96) 0%,rgba(2,6,12,0.98) 100%);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '' +
-      '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:20px;padding:26px;width:100%;max-width:480px;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 25px 70px rgba(18, 20, 26, 0.85),0 0 40px rgba(99,102,241,0.25);box-sizing:border-box;">' +
-      '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
-      '<div style="font-size:10.5px;color:#94a3b8;text-align:center;margin-bottom:20px;">首次启动 · 系统初始化检测</div>' +
+      '<div style="background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;padding:24px;width:100%;max-width:480px;font-family:\'MP Fusion Pixel\',\'PingFang SC\',\'Microsoft YaHei\',monospace;box-shadow:6px 6px 0 #0a070c;box-sizing:border-box;">' +
+      '<div style="font-size:15px;font-weight:600;color:#ebd0df;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
+      '<div style="font-size:10.5px;color:#cbb7c4;text-align:center;margin-bottom:20px;">首次启动 · 掌机系统开机自检</div>' +
       '<div style="text-align:center;margin-bottom:20px;">' +
-      '<div style="display:inline-block;width:64px;height:64px;border-radius:50%;border:3px solid rgba(148,163,184,0.2);border-top-color:#7dd3fc;border-right-color:#c084fc;animation:moon-spin 1.2s linear infinite;"></div>' +
+      '<div style="display:inline-block;width:54px;height:54px;border-radius:50%;border:3px solid rgba(212,131,178,0.22);border-top-color:#d483b2;border-right-color:#ebd0df;animation:moon-spin 1.1s steps(12,end) infinite;"></div>' +
       '</div>' +
-      '<div style="font-size:11px;color:#cbd5e1;line-height:1.8;margin-bottom:16px;padding:12px 14px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:10px;">' +
-      '<div style="color:#7dd3fc;font-weight:600;margin-bottom:6px;">📢 首次导入公告</div>' +
+      '<div style="font-size:11px;color:#efe6ec;line-height:1.8;margin-bottom:16px;padding:12px 14px;background:#1b1520;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;">' +
+      '<div style="color:#ebd0df;font-weight:600;margin-bottom:6px;">📢 首次导入公告</div>' +
       '欢迎使用本系统。检测到这是首次导入，系统将自动执行以下初始化检测：<br>' +
       '① 系统自检 · ② 公式测试 · ③ 环境冲突扫描<br>' +
       '每一步完成后会弹出结果窗口，请依次查看并关闭，全部完成后系统会自动刷新一次。' +
       '</div>' +
-      '<div id="moon-firstboot-status" style="font-size:11px;color:#94a3b8;margin-bottom:8px;">⏳ 准备中...</div>' +
-      '<div style="height:6px;border-radius:3px;background:rgba(148,163,184,0.15);overflow:hidden;margin-bottom:16px;">' +
-      '<div id="moon-firstboot-bar" style="height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#7dd3fc,#c084fc);transition:width 0.4s ease;"></div>' +
+      '<div id="moon-firstboot-status" style="font-size:11px;color:#cbb7c4;margin-bottom:8px;">⏳ 准备中...</div>' +
+      '<div style="height:10px;border:1px solid #69495e;background:#120e14;padding:1px;overflow:hidden;margin-bottom:16px;">' +
+      '<div id="moon-firstboot-bar" style="height:100%;width:0%;background:repeating-linear-gradient(90deg,#d483b2 0 8px,transparent 8px 10px);transition:width 0.35s steps(8,end);"></div>' +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:10px;color:#64748b;">' +
+      '<div style="display:flex;justify-content:space-between;font-size:10px;color:#998292;">' +
       '<span id="moon-firstboot-step1">○ 自检</span>' +
       '<span id="moon-firstboot-step2">○ 测试</span>' +
       '<span id="moon-firstboot-step3">○ 冲突扫描</span>' +
