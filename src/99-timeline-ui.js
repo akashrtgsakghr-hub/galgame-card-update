@@ -141,7 +141,8 @@
       if (getSettings().timelineAutoScan === false) return false;
       try { if (readChatFeatureValue(timelineAutoScanKey(), false)) return false; } catch (e) {}
       try { if (loadTimelineStore().length) return false; } catch (e) {}
-      const entries = await scanAllTimelineEntries();
+      /* 自动扫描优先只看已被激活/启用的世界书，避免把无关禁用书弹出来打扰玩家 */
+      const entries = await scanAllTimelineEntries({ activeOnly: true });
       try { writeChatFeatureValue(timelineAutoScanKey(), true); } catch (e) {}
       if (!entries.length) return false;
       /* 面板可能已经关了（建档流程跑完才延迟到这里），能取到就用真实面板，

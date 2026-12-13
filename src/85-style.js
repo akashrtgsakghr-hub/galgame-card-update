@@ -888,8 +888,8 @@
 .mp-dg-hrow small{color:#94a3b8;font-size:10px;}
 #moon-phase-panel .mp-btn-sm{padding:5px 10px;font-size:11px;min-height:0;margin:0;}
 
-/* 判定块：AI 写在回复末尾，脚本读，玩家不该看见 */
-ruled, .mp-ruled{display:none !important;}
+/* 判定块与统一状态块：AI 写在回复末尾，脚本读，玩家不该看见（流式输出阶段立即隐藏） */
+ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;}
 
 /* ── 副本 · 存活倒计时 ────────────────────────────────────── */
 /* 撑满就是通关门槛：走的是游戏时间，不是回合数。所以做得像进度条而不是计时器 —— 

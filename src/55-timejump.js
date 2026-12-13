@@ -41,6 +41,7 @@
       delta = roundCent(Math.min(delta, isChallenge ? 0.05 : 5.0));
       timeJumpCooldown = 5;
       const appliedChanges = [];
+      const toastItems = [];
       /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
          按掷骰结果整笔给（单次仍是 delta ≤ 5）。 */
       if (delta !== 0 && statData.角色) {
@@ -54,10 +55,15 @@
           ch.好感度 = afterE;
           syncStageWithAffection(ch);
           appliedChanges.push(name + ' ' + (realDelta > 0 ? '+' : '') + realDelta);
+          const stInfo = getRStageFromE(afterE);
+          toastItems.push({ name: name, field: '好感度', delta: realDelta, newValue: afterE, reason: stInfo ? stInfo.name : '' });
         }
       }
       const saved = await writeMvuLatest(statData);
       if (!saved) { try { console.warn('[Doki] 时间跳跃好感度结算写回失败：', lastWriteError); } catch (e) {} }
+      if (saved && toastItems.length && typeof toastAffectionChanges === 'function') {
+        toastAffectionChanges(toastItems, { title: '时间跳跃 · 好感度变化' });
+      }
       return { diffDays: Math.floor(dayDelta), dice: dice, threshold: diceThreshold, resultText: resultText, delta: delta, systemDays: Math.floor(dayDelta), daysFromFloor: Math.floor(dayDelta), changes: appliedChanges, mode: mode, coeff: coeff, saveOk: saved };
     } catch (e) { return null; }
   }

@@ -35,18 +35,18 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.7';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.7 大更新：护眼黑粉掌机新界面 + 好感更耐玩 + 欲望会自然回落 + 建档更准 + 多人卡全面修好】\n" +
+  const MOON_FORMULA_VERSION = '5.21.8';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.8 体验升级：统一大标签防漏写 + 在场角色无上限 + 后期新角色自动建档 + 好感增减原生竖排弹窗 + 手机瘦身 + 版本号「新」标一键更新】\n" +
     "\n" +
-    "这次是从 v5.21.1 以来攒在一起的一次大升级，界面好看顺手了不少，背后好感怎么算、开局怎么建档、多人卡怎么显示也都顺手理顺了。老存档直接接着玩，不用重开。\n" +
+    "这一版专门修了一批真实跑团和手机游玩里遇到的痛点，老存档直接接着玩，不用重开。\n" +
     "\n" +
-    "- **换成护眼黑粉像素掌机，经典绿屏回归**：去掉了刺眼的亮粉和大片发散光晕，换成雾面炭黑紫机身配柔和樱粉按键。默认回到怀旧护眼的经典绿屏，想换深色护眼暗樱屏，进「设置诊断 → 外观与阅读 → 掌机屏幕配色」一键就能切。\n" +
-    "- **菜单直接装进绿屏里，按键紧贴屏幕下面**：打开就是「上屏 + 下键」的真掌机布局，绿屏里带 `▶` 箭头光标选菜单，下面紧跟着十字键和 B / A 圆键，笔记本小屏和手机竖屏都能一屏看全。十字键上下选单、左右翻页、A 键确认、B 键或 Esc 在子页先退回主页（不会再一按就把整个面板关掉），也照样支持直接点。\n" +
-    "- **好感涨得更细水长流，不再十轮就刷满、不再卡周上限**：以前一条回复动不动加 6～12 分，现在改成 0.1～0.5 分小步长（单条回复按实际互动自然折算、不再额外设硬封顶），两位小数不再被抹平；取消以前聊满就静默不动弹的「每周加分上限」，只留「连加三轮歇两轮」的冷却（负向连扣三轮仅在开保护锁时歇一轮，关锁允许连环扣），冷却时直接弹窗告诉你还剩几轮。好感总上限稳在 100（下限 -100），18 / 38 / 58 / 78 / 98 五道突破关口全部恢复正常。\n" +
-    "- **欲望和嫉妒会慢慢退潮了，长聊不再一直卡在高位**：以前欲望只涨不跌，聊几十轮就焊死在 70 以上；现在每聊一轮会自然回落 0.1 点（大约 20 轮退 2 点），留白久了会自然降温，数值显示到一位小数。角色离场时也不会再凭空涨欲望。\n" +
-    "- **开局建档更准更快，陌生人不再一开局变熟人**：新局没档案时不再另喊一次模型，直接让正在写剧情的 AI 顺手把初始档案一起建好，并把后台记录从正文里清干净。初始好感只认已经发生的关系（真陌生人从 0～5 起步，不再被初见骰直接顶到 30），模板占位词也不会再被当成真人建档。\n" +
-    "- **多人卡和聊天气泡更干净**：五套楼内状态卡（票根 / 藏书票 / 邸报 / 灵动岛 / 报纸）现在都能完整显示全员，不在场的角色会标出「未在场」；名字相近的角色不再串分；正文里的后台记录当轮就清理干净，刷新页面也不会再把同一楼层重复算两遍。\n" +
-    "- **检修页新增「重置维度 / 清残留」**：万一数值被写坏或者聊天里留着旧的后台字样，直接点一下就能改好清干净；另外顺手修好了建档弹窗小方框拉长变形、新手引导提示条掉出屏幕底边和手机端按钮偏小的问题。";
+    "- **合并成统一状态大标签，气泡不再漏字**：把以前零零散散的好几条后台标签合进上下一对大标签里统一输出，多角色复用同一套模板、有几个人就写几段，发完自动隐藏清干净（旧写法照样兼容）。\n" +
+    "- **状态卡只显在场角色，取消人数上限**：五套楼内状态卡现在只在楼层里显示当前在场的人物，不再把已经离场的人堆在卡片下面，也不再卡死人数上限。\n" +
+    "- **后期新登场人物自动建档**：聊到一半新出场的人，只要在状态块、心声或已激活世界书关键词里出现，就会自动立档并复用同一套开局建档提示词按已发生事实判初始关系。\n" +
+    "- **好感增减必弹酒馆原生提示，多人竖排**：好感不管是涨还是跌都会弹出酒馆原生提醒，同一轮多个角色变化会合并在一条弹窗里竖着排开，一眼看清。\n" +
+    "- **时间线优先挑已激活的世界书**：自动扫描与匹配时间线时，优先从当前已激活的世界书里按关键词筛选并排在最前面，不再拿未开启的无关世界书打扰。\n" +
+    "- **版本号自动亮「新」标，点开看公告一键更新**：打开面板会自动在后台检查新版，有更新时顶栏版本号旁会亮出「新」字提示，点一下直接看完整更新公告并一键升级。\n" +
+    "- **手机竖屏界面瘦身**：压缩了手机端顶部提示条和重复占屏的大按键区，弹窗边距同步适配小屏，手机打开不再撑满或被底栏裁切。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -824,6 +824,54 @@
   function toast(msg, type) {
     try { const t = mainWin.toastr; if (t && t[type]) t[type](msg, '', { timeOut: 2600, positionClass: 'toast-top-center' }); } catch (e) {}
   }
+  /* 好感度 / 数值变化弹窗：直接调用酒馆原生 toastr，多角色竖排合在一条弹窗里，增减都会弹 */
+  function toastAffectionChanges(changes, opts) {
+    try {
+      const list = (Array.isArray(changes) ? changes : []).filter(function(c) {
+        return c && c.name && Number(c.delta) !== 0 && isFinite(Number(c.delta));
+      });
+      if (!list.length) return false;
+      const t = mainWin.toastr;
+      if (!t) return false;
+      const esc = function(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      };
+      /* 好感度变化排在最前面，其余维度紧随其后 */
+      const ordered = list.slice().sort(function(a, b) {
+        const ae = (a.field === '好感度') ? 0 : 1;
+        const be = (b.field === '好感度') ? 0 : 1;
+        return ae - be;
+      });
+      const affOnly = ordered.filter(function(c) { return c.field === '好感度'; });
+      const judgePool = affOnly.length ? affOnly : ordered;
+      const hasUp = judgePool.some(function(c) { return Number(c.delta) > 0; });
+      const hasDown = judgePool.some(function(c) { return Number(c.delta) < 0; });
+      const toastType = (hasUp && !hasDown) ? 'success' : ((!hasUp && hasDown) ? 'warning' : 'info');
+      const lines = ordered.map(function(c) {
+        const d = Math.round((Number(c.delta) || 0) * 100) / 100;
+        const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
+        const arrow = d > 0 ? '▲' : '▼';
+        const sign = d > 0 ? '+' : '';
+        const fieldLabel = c.field || '好感度';
+        return arrow + ' ' + esc(c.name) + ' ' + esc(fieldLabel) + ' ' + sign + d + ' → ' + nv
+          + (c.reason ? '（' + esc(c.reason) + '）' : '');
+      });
+      const title = (opts && opts.title) || (affOnly.length ? '好感度变化' : '数值更新');
+      const bodyHtml = lines.join('<br>');
+      const fn = t[toastType] || t.info;
+      if (typeof fn === 'function') {
+        fn.call(t, bodyHtml, title, {
+          timeOut: lines.length > 1 ? 4200 : 3200,
+          positionClass: 'toast-top-center',
+          escapeHtml: false
+        });
+        return true;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
   function getAdaptModelPref() {
     try {
       const v = mainWin.localStorage.getItem(ADAPT_MODEL_PREF_KEY) || '';
@@ -1164,7 +1212,176 @@
      两端的定界符也只认方括号类：以前把 ） 也算成合法闭合符，
      于是模型漏写 ] 而内容里又刚好有个 ） 时，正则就把半个标签当完整标签吃掉，
      剩下的「后面还有正文」接在括号后面 —— 玩家看到半句标签。现在漏写 ] 就整行留着。 */
-  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
+  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d\r\n]+)[|\uff5c\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
+
+  /* ── 统一大标签状态块：<MoonPhase>...</MoonPhase> ──────────────────────
+     把原本分散在正文末尾的多条零碎标签（时间/地点/在场/情绪/心声/判定/肉体/嫉妒/建档）
+     合并成上下一对标签包裹的统一状态块；多角色只需重复同一套 [角色|名字] 模板，无人数上限。
+     所有旧版零碎标签仍完全兼容，不影响老存档与旧测试。 */
+  const MOON_BLOCK_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;)|$)/gi;
+  const MOON_BLOCK_DETECT_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)/i;
+
+  function _parseMoonDimLine(charName, dim, label, rawVal) {
+    const v = String(rawVal || '').trim();
+    if (!v || /^(?:0|\+0|-0|无|不变|无变化|none|-)$/i.test(v)) return null;
+    if (/[|｜\u4e28\u2223]/.test(v)) {
+      const p = parseSylveinaBody((charName ? charName + '|' : '') + v, '[' + label + '|' + v + ']');
+      if (!p) return null;
+      p.dimension = dim;
+      p.dimLabel = label;
+      return p;
+    }
+    const m = v.match(/^([+\-＋－−—]?)\s*(\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    const num = parseFloat(m[2]);
+    if (!isFinite(num) || num === 0) return null;
+    const isNeg = m[1] === '-' || m[1] === '－' || m[1] === '−' || m[1] === '—';
+    return {
+      charName: charName || '',
+      eventType: '日常',
+      level: 'L',
+      direction: isNeg ? '负向' : '正向',
+      sign: isNeg ? '-' : '+',
+      baseValue: num,
+      dimension: dim,
+      dimLabel: label,
+      fullMatch: label + '=' + v
+    };
+  }
+
+  function parseMoonPhaseBlocks(mes) {
+    const res = {
+      hasBlock: false,
+      world: {},
+      names: [],
+      voices: [],
+      judges: [],
+      dims: [],
+      bootstraps: [],
+      events: [],
+      backendLines: []
+    };
+    if (!mes || typeof mes !== 'string' || !MOON_BLOCK_DETECT_RE.test(mes)) return res;
+    const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(mes)) !== null) {
+      res.hasBlock = true;
+      const body = String(m[1] || '');
+      const lines = body.split(/\r?\n/);
+      let curChar = null;
+      const flushCharBoot = function(ctx) {
+        if (!ctx || !ctx.bootRaw) return;
+        const parts = ctx.bootRaw.split(/[|｜\u4e28\u2223]/).map(function(x) { return x.trim(); });
+        const nums = []; const texts = [];
+        for (let i = 0; i < parts.length; i++) {
+          const pp = parts[i];
+          const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
+          if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
+          if (pp) texts.push(pp);
+        }
+        if (nums.length) {
+          let emo = '', voi = '', basis = '';
+          if (texts.length === 1) {
+            basis = texts[0];
+          } else if (texts.length === 2) {
+            if (texts[0].length <= 8 && !/[，。！？,.!?]/.test(texts[0])) { emo = texts[0]; basis = texts[1]; }
+            else { voi = texts[0]; basis = texts[1]; }
+          } else if (texts.length >= 3) {
+            emo = texts[0]; voi = texts[1]; basis = texts.slice(2).join(' ');
+          }
+          res.bootstraps.push({
+            charName: ctx.name,
+            E: nums[0],
+            P: nums.length > 1 ? nums[1] : 0,
+            emoji: emo || ctx.emoji || '',
+            voice: voi || ctx.voice || '',
+            basis: basis,
+            index: m.index,
+            end: re.lastIndex,
+            fullMatch: m[0]
+          });
+        }
+        ctx.bootRaw = '';
+      };
+
+      for (let li = 0; li < lines.length; li++) {
+        const rawLine = String(lines[li] || '').trim();
+        if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
+
+        let headerName = '';
+        const hm1 = rawLine.match(/^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d]+?)[\]\u3015\u3011\uff3d]$/);
+        const hm2 = !hm1 && rawLine.match(/^[\[\u3014\u3010\uff3b]\s*([^|｜\u4e28\u2223\]\u3015\u3011\uff3d:：=＝]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/);
+        const hm3 = (!hm1 && !hm2) && rawLine.match(/^#{2,4}\s*(?:角色\s*[:：|｜]\s*)?([^\r\n]{1,24})$/);
+        if (hm1) headerName = String(hm1[1] || '').trim();
+        else if (hm2 && !/^(?:世界|环境|全局|说明|格式|备注|事件|判定|心声|肉体|嫉妒|建档|转折|Sylveina)$/i.test(String(hm2[1] || '').trim())) {
+          headerName = String(hm2[1] || '').trim();
+        } else if (hm3 && !/^(?:世界|环境|全局|说明|格式|备注)/i.test(String(hm3[1] || '').trim())) {
+          headerName = String(hm3[1] || '').trim();
+        }
+        if (headerName) {
+          if (curChar) flushCharBoot(curChar);
+          curChar = { name: headerName, emoji: '', voice: '', bootRaw: '' };
+          if (res.names.indexOf(headerName) < 0) res.names.push(headerName);
+          continue;
+        }
+
+        if (/^[\[\u3014\u3010\uff3b]\s*(?:判定|心声|肉体|嫉妒|建档|事件|Sylveina)\s*[|｜\u4e28\u2223]/i.test(rawLine)) {
+          continue;
+        }
+        if (/^(?:世界|角色)\s*[.．]/.test(rawLine)) {
+          res.backendLines.push(rawLine);
+          continue;
+        }
+
+        const kv = rawLine.match(/^([^\s=＝:：]{1,12})\s*[=＝:：]\s*([\s\S]*)$/);
+        if (!kv) continue;
+        const k = String(kv[1] || '').trim();
+        const val = String(kv[2] || '').trim();
+        if (!val) continue;
+
+        if (!curChar && /^(?:时间|世界时间|日期)$/.test(k)) { res.world.时间 = val; res.backendLines.push('世界.时间=' + val); continue; }
+        if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
+        if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
+        if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
+        if (!curChar && /^(?:事件)$/.test(k)) {
+          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
+          evs.forEach(function(e) { res.events.push(e); });
+          continue;
+        }
+        if (!curChar) continue;
+
+        const cn = curChar.name;
+        if (/^(?:在场|出场)$/.test(k)) {
+          const away = /^(?:否|不在场|离场|不在|缺席|false|0|no|off)$/i.test(val);
+          res.backendLines.push('角色.' + cn + '.在场=' + (away ? 'false' : 'true'));
+        } else if (/^(?:情绪|神情|心情)$/.test(k)) {
+          curChar.emoji = val;
+          res.backendLines.push('角色.' + cn + '.情绪=' + val);
+        } else if (/^(?:服饰|装束|衣着|穿着)$/.test(k)) {
+          res.backendLines.push('角色.' + cn + '.服饰=' + val);
+        } else if (/^(?:心声|内心|内心话)$/.test(k)) {
+          curChar.voice = val;
+          res.voices.push({ name: cn, text: val, fullMatch: rawLine, index: m.index, end: re.lastIndex });
+        } else if (/^(?:判定|好感判定|好感)$/.test(k)) {
+          const jList = _parseJudgeTagFromString('[判定|' + cn + '|' + val + ']', m.index, re.lastIndex);
+          jList.forEach(function(j) { res.judges.push(j); });
+        } else if (/^(?:肉体|欲望|肉体值|亲密)$/.test(k)) {
+          const d = _parseMoonDimLine(cn, 'P', '肉体', val);
+          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
+        } else if (/^(?:嫉妒|醋意|暗涌|嫉妒值)$/.test(k)) {
+          const d = _parseMoonDimLine(cn, 'I', '嫉妒', val);
+          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
+        } else if (/^(?:建档|初始建档)$/.test(k)) {
+          curChar.bootRaw = val;
+        } else if (/^(?:事件)$/.test(k)) {
+          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
+          evs.forEach(function(e) { res.events.push(e); });
+        }
+      }
+      if (curChar) flushCharBoot(curChar);
+    }
+    return res;
+  }
 
   function extractVoiceTags(mes) {
     const out = [];
@@ -1178,6 +1395,10 @@
       if (!name || !value) continue;
       out.push({ name: name, text: value, fullMatch: m[0], index: m.index, end: re.lastIndex });
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.voices.length) blk.voices.forEach(function(v) { out.push(v); });
+    } catch (e) {}
     return out;
   }
 
@@ -1228,6 +1449,10 @@
       parsed.end = re.lastIndex;
       out.push(parsed);
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.dims.length) blk.dims.forEach(function(d) { out.push(d); });
+    } catch (e) {}
     return out;
   }
 
@@ -1322,14 +1547,12 @@
     return '平';
   }
 
-  function extractAllEventTags(mes) {
+  function _parseEventTagFromString(text, overrideIdx, overrideEnd) {
     const out = [];
-    if (!mes) return out;
-    const text = String(mes);
     const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
     let m;
     while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
       if (!parts.length) continue;
       let name = '', type = '', rounds = 0, mood = '';
       for (let i = 0; i < parts.length; i++) {
@@ -1341,15 +1564,26 @@
         if (!mood) mood = normalizeEventMood(p);
       }
       name = String(name || '').replace(/\s+/g, ' ').trim();
-      if (!name || name.length > 24) continue;           // 没名字就没法续接，直接丢
+      if (!name || name.length > 24) continue;
       out.push({
         name: name,
         type: type || '日常',
         rounds: rounds,
         mood: mood || '平',
-        index: m.index, end: re.lastIndex, fullMatch: m[0]
+        index: overrideIdx != null ? overrideIdx : m.index, end: overrideEnd != null ? overrideEnd : re.lastIndex, fullMatch: m[0]
       });
     }
+    return out;
+  }
+
+  function extractAllEventTags(mes) {
+    if (!mes) return [];
+    const text = String(mes);
+    const out = _parseEventTagFromString(text);
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.events.length) blk.events.forEach(function(ev) { out.push(ev); });
+    } catch (e) {}
     return out;
   }
 
@@ -1387,10 +1621,10 @@
        格式（脚本收走后玩家看不到）：
          [建档|角色名|好感度|肉体值|情绪|心声|依据]
        数值只作初始值，之后一律由判定标签推进 —— 这条只负责「开局第一笔」。 */
-  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
 
   function parseBootstrapTagBody(body) {
-    const parts = String(body || '').split(/[|｜]/).map(function (s) { return String(s).trim(); });
+    const parts = String(body || '').split(/[|｜\u4e28\u2223]/).map(function (s) { return String(s).trim(); });
     if (parts.length < 3) return null;
     const name = String(parts[0] || '').replace(/^[\s"'「『【]+|[\s"'」』】]+$/g, '').trim();
     if (!name) return null;
@@ -1438,10 +1672,14 @@
       parsed.fullMatch = m[0];
       out.push(parsed);
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.bootstraps.length) blk.bootstraps.forEach(function(b) { out.push(b); });
+    } catch (e) {}
     return out;
   }
 
-  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
   const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
@@ -1450,14 +1688,12 @@
     return JUDGE_DIRS[s] || JUDGE_DIRS[s.replace(/[^正负无向变化增加减少升降不持平均]/g, '')] || '';
   }
 
-  function extractAllJudgeTags(mes) {
+  function _parseJudgeTagFromString(text, overrideIdx, overrideEnd) {
     const out = [];
-    if (!mes) return out;
-    const text = String(mes);
     const re = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
     let m;
     while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
       if (!parts.length) continue;
       let charName = '', type = '', mood = '', dir = '', degree = '', why = '';
       for (let i = 0; i < parts.length; i++) {
@@ -1466,21 +1702,34 @@
         if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
         if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
         if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
-        if (!charName && (type || dir || degree || mood)) { why = p; continue; }   // 前面的类别字段后面的都算依据
+        if (!charName && (type || dir || degree || mood)) { why = p; continue; }
         if (!charName) { charName = p; continue; }
         why = why ? (why + ' ' + p) : p;
       }
-      if (!dir) continue;                                  // 没有方向就不结算
+      if (!dir) continue;
       why = String(why || '').replace(/\s+/g, ' ').trim();
-      if (dir !== '无' && why.length < 4) continue;          // 没依据不许加分，也不许扣分
+      if (dir !== '无' && why.length < 4) continue;
       if (dir === '无') degree = '普通';
       if (!degree) degree = '普通';
       out.push({
         charName: charName, type: type || '日常', mood: mood || '平',
         dir: dir, degree: degree, why: why.slice(0, 60),
-        index: m.index, end: re.lastIndex, fullMatch: m[0]
+        index: overrideIdx != null ? overrideIdx : m.index,
+        end: overrideEnd != null ? overrideEnd : re.lastIndex,
+        fullMatch: m[0]
       });
     }
+    return out;
+  }
+
+  function extractAllJudgeTags(mes) {
+    if (!mes) return [];
+    const text = String(mes);
+    const out = _parseJudgeTagFromString(text);
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.judges.length) blk.judges.forEach(function(j) { out.push(j); });
+    } catch (e) {}
     return out;
   }
 
@@ -2093,13 +2342,19 @@ async function _collectAllWorldbooks(includeDisabled) {
         if (!includeDisabled && entryDisabled) continue;
         const content = String(e.content || e.value || '');
         if (!content) continue;
+        let eKeys = [];
+        if (Array.isArray(e.key)) eKeys = e.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (Array.isArray(e.keys)) eKeys = e.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (typeof e.key === 'string') eKeys = e.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
         all.push({
           bookName: String(book.name || book.comment || ''),
           title: String(e.comment || e.key || e.name || '').trim(),
+          keys: eKeys,
           content: content,
           constant: e.constant === true,
           enabled: !entryDisabled,
-          bookEnabled: !bookDisabled
+          bookEnabled: !bookDisabled,
+          activated: false
         });
       }
     }
@@ -2117,7 +2372,11 @@ async function _collectAllWorldbooks(includeDisabled) {
         if (e.disable === true || e.enabled === false) continue;
         const content = String(e.content || e.value || '');
         if (!content) continue;
-        all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), content: content, constant: e.constant === true });
+        let eKeys = [];
+        if (Array.isArray(e.key)) eKeys = e.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (Array.isArray(e.keys)) eKeys = e.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (typeof e.key === 'string') eKeys = e.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), keys: eKeys, content: content, constant: e.constant === true, enabled: true, bookEnabled: true, activated: false });
       }
     }
     try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {}
@@ -2455,50 +2714,35 @@ async function _collectAllWorldbooks(includeDisabled) {
          一、不用真的碰到也能涨（被撩到、看到、闻到、自己脑补都算）；
          二、它和好感是两条独立的轴（讨厌也可能被撩到，深爱也可能克制）。
          写不清这两点，四维就退化成一维加两个装饰。 */
-      lines.push('【另外两维】');
-      lines.push('  · 肉体值 = 欲望 / 色欲的强度，不是「身体关系的进度」。不需要真的发生什么，甚至不需要碰到：');
-      lines.push('    被撩到、被逼近、闻到对方身上的味道、看到不该看的、脑子里反复想——都算。');
-      lines.push('    输出一行：' + (multiCard ? '[肉体|角色名|L/M/H|+|数值]' : '[肉体|L/M/H|+|数值]'));
-      lines.push('    涨：轻微心动 1~3，明显被撩到 5~10，几乎撑不住 15 以上。这一维不设上限、也没有周额度。');
-      lines.push('    落：被泼冷水、被打断、被拒绝、尴尬到清醒、累到没那个心思 → 写负值，掉多少写多少（最低到 0）。');
-      lines.push('    ⚠️ 它和好感是两条独立的轴：可以讨厌一个人却被撩到（E 负、P 正），也可以深爱却克制（E 高、P 低）。');
-      lines.push('       不要写成「好感够了才配有的东西」，也不要用好感的高低去推它。');
-      lines.push('  · 嫉妒值 = 醋意。出现第三方、玩家和别人亲近、或角色被晾在一边时写：' + (multiCard ? '[嫉妒|角色名|L/M/H|+|数值]' : '[嫉妒|L/M/H|+|数值]'));
-      lines.push('    数值 0.5~5.0，按醋意强度给；玩家主动安抚或明确表态之后，写一条负向让它降下来（例：' + (multiCard ? '[嫉妒|角色名|L|-|1]' : '[嫉妒|L|-|1]') + '）。');
-      lines.push('  这两行都是可选的：这一轮确实有欲望、有醋意才写，没有就不写，不要硬凑。');
-      /* 转折不再是独立标签：它和「重大 + 极大」是同一件事。
-         多留一条通道，模型就会二选一写错，而那条通道给的还是 AI 自定的 ±30。 */
-      lines.push('【重大转折怎么表达】记忆恢复、生死关头、关系挑明、背叛、诀别——这种翻页的时刻，');
-      lines.push('  用判定标签的「重大 + 极大」表达就够（类型写重大、程度写极大），不需要另写标签。');
-      lines.push('  日常的你来我往、吃饱了、递杯水，判「日常 + 普通」即可，别每轮都往重大上靠。');
-      lines.push('【重要：正则美化触发格式】正文剧情结束后，最后单独输出判定标签（如果这一轮还写了 [肉体] / [嫉妒]，放在它前面），下一行只输出小写字母 s。示例：');
-      lines.push(multiCard ? '[判定|角色名|日常|平|正|普通|她把伞递过来，他接了才反应过来]' : '[判定|日常|平|正|普通|她把伞递过来，他接了才反应过来]');
-      lines.push('s');
-      lines.push('【后台变量块 · 每一轮都必须重写一遍】不是建档写一次就完事；这一轮漏写，脚本就收不到这一轮的情绪与心声，状态卡会停在上一轮。放在 s 之后、正文之外，脚本会自动收走，玩家看不到：');
-      lines.push('世界.时间=<本轮结束时的世界时间，格式必须是 YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
-      lines.push('世界.地点=<本轮结束时的场景地点>');
-      lines.push('接着给本轮出场的每个角色各写三行（角色名照抄档案里的正名，一个字都别改）：');
-      lines.push('角色.<角色名>.情绪=<单个 emoji，写Ta这一轮结束时的情绪>');
-      lines.push('角色.<角色名>.心声=<15~40字第一人称内心话，写Ta这一轮真正没说出口的那一句>');
-      lines.push('角色.<角色名>.在场=true / false　← 这一行是事实，不是名单：');
-      lines.push('    true = 人就在这个场景里（看得见、能对话）；false = 不在（走了、被带走、在别处、还没到）。');
-      lines.push('    只是「这一轮没说话」不算不在场，仍然写 true。');
-      lines.push('    写了 false 的角色，本轮正文里不能有他的台词、动作、心理；也不要下一轮又让他凭空出现——');
-      lines.push('    他要回来得有具体由头（被叫来、自己找来、事件推进），并在正文里交代一句。');
-      lines.push('    允许一个人连续多轮不在场（独处、分头行动、异地、时间跳跃），不要为了让对话有来有回就把他拉回来。');
-      lines.push('只有当该角色 E≥58 或 R≥3，且档案中尚无对玩家专属称呼时，才额外输出一行：角色.<角色名>.对玩家称呼=<根据角色性格创造的独特称呼>。已有称呼时不要再输出或修改。');
-      lines.push('→ 心声与情绪是「每轮刷新的即时状态」，不是档案字段：每一轮都要按本轮剧情重写，哪怕和上一轮很像也要换一句新的。直接复制上一轮的心声，等同于这一轮没写。');
-      /* 这里再写一遍 [心声|…] 的短格式：后面那条 depth 0 的独立提醒是最显眼的一条，
-         但它挂在最末尾，部分酒馆 / 提示词管理器版本会把 depth 0 的注入丢掉或折叠。
-         写进这一块（depth 1、和状态同一条）等于留了条备用通道 ——
-         两条内容一致，谁到了都能让模型看见。 */
-      lines.push('写完正文后，再给每个出场角色单独补一行心声标签（脚本靠它更新状态卡，漏一行算本轮没写完）：[心声|角色名|一句此刻的内心话，20字以内]');
+      lines.push('【另外两维（写入下方 <MoonPhase> 对应角色段内）】');
+      lines.push('  · 肉体 = 欲望 / 色欲强度，不是「身体关系进度」。不用真的碰到：被撩到、被逼近、闻到味道、脑补都算。轻微心动 +1~3，明显被撩 +5~10，几乎撑不住 +15 以上；被泼冷水/打断/拒绝写负值（最低到 0）。与好感独立。');
+      lines.push('  · 嫉妒 = 醋意（出现第三方、玩家和别人亲近、被晾在一边时写 +0.5~5；安抚后写负值如 -1）。');
+      lines.push('  这两行都是可选的：本轮确实有欲望、有醋意才写，没有就省略，不要硬凑。');
+      lines.push('【重大转折怎么表达】记忆恢复、生死关头、关系挑明、背叛、诀别——把 判定 写成「重大 + 极大」即可，不需要另开标签。日常互动写「日常 + 普通」。');
+      lines.push('【统一大标签输出格式 · 每一轮必须放在正文末尾，上下标签包裹，玩家看不到】');
+      lines.push('不要拆成一个个零碎标签，把世界信息与所有角色统一包在一对 <MoonPhase> 与 </MoonPhase> 里。');
+      lines.push('多角色全部复用同一套 [角色|名字] 模板——本轮在场（或刚离场）有几个角色，就按同一模板重复写几段，不设人数上限：');
+      lines.push('<MoonPhase>');
+      lines.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
+      lines.push('世界.地点=<本轮结束时的地点>');
+      lines.push('[角色|' + (activeKeys[0] || '角色名') + ']');
+      lines.push('在场=是');
+      lines.push('情绪=<单个 emoji，本轮结束时的情绪>');
+      lines.push('心声=<15~30字第一人称内心话，每轮必须按本轮剧情重写，不得照抄上轮>');
+      lines.push('判定=日常|平|正|普通|一句引用正文的事实依据（无变化写：日常|平|无|依据）');
+      lines.push('肉体=+0');
+      lines.push('嫉妒=+0');
+      lines.push('</MoonPhase>');
+      lines.push('· 离场规则：有人离场写「在场=否」（不再写心声与判定）；只在场景里没说话仍写「在场=是」。离场角色本轮不能有台词动作，回来需有由头。');
+      lines.push('· 新登场未入档角色：照同一模板直接加一段 [角色|新角色名]，加一行「建档=初始好感|初始肉体|事实依据」（只按已发生事实给初始值）。');
+      lines.push('· 只有当角色 E≥58 或 R≥3 且尚无专属称呼时，才额外写一行 角色.<角色名>.对玩家称呼=<称呼>；已有则不改。');
+      lines.push('· 兼容说明：优先统一写进 <MoonPhase>...</MoonPhase>（旧写法 [判定|' + (activeKeys[0] || '角色名') + '|…]、[肉体|…]、[心声|…] 仅作兼容兜底）。');
       lines.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
         + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
         + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
         + '没有跨天就保持同一天，只把分钟往后推。）');
       lines.push('【分工】剧情事件的种类与节奏由脚本的骰子与导演系统决定，你不需要自己另起大事件；拿到哪件事，就把它写成最好看的那一版。');
-      lines.push('禁止在正文与后台变量块里输出 好感度/肉体值/阶段值/嫉妒值 数值，禁止输出 JSON、UpdateVariable、StatusPlaceHolderImpl 或任何解释文字；四维数值全部由本插件按标签在本地计算和保存。');
+      lines.push('禁止在正文与状态块里输出 好感度/肉体值/阶段值/嫉妒值 的当前总值，禁止输出 JSON、UpdateVariable、StatusPlaceHolderImpl 或任何解释文字；四维数值全部由本插件在本地计算和保存。');
       callSetPrompt(PROMPT_KEY + '_event', lines.join('\n'), 0, 1, false);
     } catch (e) { console.warn('[Doki] 状态注入失败：', e); }
   }
@@ -2527,20 +2771,18 @@ async function _collectAllWorldbooks(includeDisabled) {
       const names = Object.keys(chars).filter(function(n) {
         const ch = chars[n];
         return ch && !isCharSkeleton(ch) && !isCharAway(ch);
-      }).slice(0, 3);
+      });
       if (!names.length) { _voiceTailNote = ''; callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false); return; }
       const lines = [];
-      lines.push('【最后一步·正文之后】给 ' + names.join('、') + ' 各写一行心声标签，缺一行算本轮没写完：');
-      lines.push('[心声|角色名|一句此刻的内心话（20 字以内）]');
-      lines.push('例：[心声|' + names[0] + '|他居然记得礼堂的事。]');
-      lines.push('有人离场就补 角色.<名字>.在场=false，不用写心声。');
-      lines.push('玩家看不到，别夹在正文中间。');
-      /* 分维度标签也放在这一条里提醒一次。
-         上面那一大段里其实写清了「什么时候写肉体、什么时候写嫉妒」，
-         但和历史遗留的「只输出一个 Sylveina 标签」放在同一屏，模型很容易记住后者、忘掉前者。
-         这里只给最少的信息（有就写、没有别写），不重复讲触发条件——讲长了这一段就没人读了。 */
-      lines.push('有欲望补 [肉体|角色名|L|+|3]，有醋意补 [嫉妒|角色名|L|+|2]，都没有就不写。');
-      lines.push('真翻页就把判定写成「重大 + 极大」，别另开标签。');
+      lines.push('【最后一步·正文之后】用 <MoonPhase>...</MoonPhase> 统一输出，给 ' + names.join('、') + ' 按同模板各写一段（离场写 在场=否）：');
+      lines.push('<MoonPhase>');
+      lines.push('[角色|' + names[0] + ']');
+      lines.push('在场=是');
+      lines.push('情绪=😊');
+      lines.push('心声=此刻内心话（20字内）');
+      lines.push('判定=日常|平|正|普通|依据');
+      lines.push('</MoonPhase>');
+      lines.push('有欲望补 肉体=+3，有醋意补 嫉妒=+2，新登场补 建档=好感|肉体|依据。玩家看不到。');
       _voiceTailNote = lines.join('\n');
       callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
     } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
@@ -3119,6 +3361,28 @@ async function _collectAllWorldbooks(includeDisabled) {
       });
     }
     _applyBackendVarLines(text, statData, out.applied);
+    /* 统一大标签 <MoonPhase>...</MoonPhase>：同步世界字段、在场/情绪/服饰与心声
+       注意：这里不立刻从 mes 剥掉整个 <MoonPhase> 块，因为 600ms 后的 runMoonCalculation 还要读里面的判定/肉体/嫉妒；
+       DOM 渲染层和 stripSylveinaTagsFromMessage 会立刻隐藏并在结算后彻底删干净。 */
+    try {
+      if (typeof parseMoonPhaseBlocks === 'function') {
+        const mb = parseMoonPhaseBlocks(text);
+        if (mb && mb.hasBlock) {
+          if (mb.backendLines.length) _applyBackendVarLines(mb.backendLines.join('\n'), statData, out.applied);
+          if (mb.voices.length && statData.角色) {
+            mb.voices.forEach(function(vObj) {
+              const key = _findCharKey(statData.角色, String(vObj.name || '').trim()) || '';
+              const ch = key ? statData.角色[key] : null;
+              const v = String(vObj.text || '').trim();
+              if (!ch || !v) return;
+              const prev = String(ch.心声 == null ? '' : ch.心声);
+              ch.心声 = v;
+              out.applied.push(key + (prev === v ? '.心声重复' : '.心声'));
+            });
+          }
+        }
+      }
+    } catch (e) {}
     /* [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
        名字解析走和「角色.X.心声=」同一条 _findCharKey（全半角 / 空格 / 括号后缀都会归一化）。
        以前这里直接用 statData.角色[nm] 做精确匹配 —— 档案是按卡名建的（「长谷川 茗」），
@@ -3997,6 +4261,7 @@ function judgeTrackLine(ch) {
         if (!ch._quota) ch._quota = {};
         if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
+        const oldEBeforeTurn = Number(ch.好感度) || 0;
 
         try {
           /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
@@ -4177,6 +4442,19 @@ function judgeTrackLine(ch) {
         if (gateLog) gateLogs.push(gateLog);
         syncStageWithAffection(ch);
         try { computePlayerConfession(ch, mode, currentTime); } catch (e) {}
+        /* 兜底捕捉非判定路径的好感变化（如突破失败惩罚、debuff 扣分、初见补掷等），确保增减必弹窗 */
+        try {
+          const finalEAfterTurn = Number(ch.好感度) || 0;
+          const totalEDiff = roundCent(finalEAfterTurn - oldEBeforeTurn);
+          const alreadyLoggedE = changedChars.some(function(item) { return item.name === name && item.field === '好感度'; });
+          if (totalEDiff !== 0 && !alreadyLoggedE) {
+            const stInfo = getRStageFromE(finalEAfterTurn);
+            changedChars.push({
+              name: name, field: '好感度', delta: totalEDiff, newValue: finalEAfterTurn,
+              reason: stInfo ? stInfo.name : ''
+            });
+          }
+        } catch (e) {}
 
         const newRAfterTurn = Number(ch.阶段值) || 0;
         if (newRAfterTurn !== oldRBeforeTurn) {
@@ -4235,17 +4513,18 @@ function judgeTrackLine(ch) {
       if (eventLogs.length) { try { injectGateNotice(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })); } catch (e) {} }
       if (changedChars.length) {
         try {
-          /* 转折那一条带上 AI 给的理由 —— 玩家得看得见「这 18 分是为什么加的」，
-             否则跟以前一样像黑箱。 */
           const msg = changedChars.map(function(c) {
-            /* 事件计分一回合是 2.8、1.56 这种，直接拼会带出 2.8000000000000003 */
             const d = Math.round((Number(c.delta) || 0) * 100) / 100;
             const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
             return c.name + ' ' + c.field + ' ' + (d >= 0 ? '+' : '') + d + ' → ' + nv
               + (c.reason ? '（' + c.reason + '）' : '');
           }).join('；');
           console.log('[Doki] 数值更新：', msg);
-          toast('数值更新：' + msg, 'info');
+          if (typeof toastAffectionChanges === 'function') {
+            toastAffectionChanges(changedChars);
+          } else {
+            toast('数值更新：' + msg, 'info');
+          }
         } catch (e) {}
       }
       /* 攻略模式：五条挂点，全部包在 try 里 —— 这一段坏掉不许影响主结算。 */
@@ -4520,6 +4799,7 @@ function renderSettleTraceHtml(ch) {
       delta = roundCent(Math.min(delta, isChallenge ? 0.05 : 5.0));
       timeJumpCooldown = 5;
       const appliedChanges = [];
+      const toastItems = [];
       /* v5.21.2：周额度取消后，跳跃加成不再被 weeklyCap 截断，
          按掷骰结果整笔给（单次仍是 delta ≤ 5）。 */
       if (delta !== 0 && statData.角色) {
@@ -4533,10 +4813,15 @@ function renderSettleTraceHtml(ch) {
           ch.好感度 = afterE;
           syncStageWithAffection(ch);
           appliedChanges.push(name + ' ' + (realDelta > 0 ? '+' : '') + realDelta);
+          const stInfo = getRStageFromE(afterE);
+          toastItems.push({ name: name, field: '好感度', delta: realDelta, newValue: afterE, reason: stInfo ? stInfo.name : '' });
         }
       }
       const saved = await writeMvuLatest(statData);
       if (!saved) { try { console.warn('[Doki] 时间跳跃好感度结算写回失败：', lastWriteError); } catch (e) {} }
+      if (saved && toastItems.length && typeof toastAffectionChanges === 'function') {
+        toastAffectionChanges(toastItems, { title: '时间跳跃 · 好感度变化' });
+      }
       return { diffDays: Math.floor(dayDelta), dice: dice, threshold: diceThreshold, resultText: resultText, delta: delta, systemDays: Math.floor(dayDelta), daysFromFloor: Math.floor(dayDelta), changes: appliedChanges, mode: mode, coeff: coeff, saveOk: saved };
     } catch (e) { return null; }
   }
@@ -4641,6 +4926,29 @@ function renderSettleTraceHtml(ch) {
     trySubscribe('worldinfo_entries_loaded', function(lores) {
       try {
         if (!Array.isArray(lores)) return lores;
+        /* 记录本轮真正被酒馆激活的世界书条目，供新登场角色识别与时间线优先扫描使用 */
+        try {
+          const snap = [];
+          for (let li = 0; li < lores.length; li++) {
+            const le = lores[li];
+            if (!le || typeof le !== 'object') continue;
+            const lTitle = String(le.comment || le.name || le.title || '').trim();
+            const lContent = String(le.content || le.value || '');
+            let lKeys = [];
+            if (Array.isArray(le.key)) lKeys = le.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            else if (Array.isArray(le.keys)) lKeys = le.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            else if (typeof le.key === 'string') lKeys = le.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            const lBook = String(le.world || le.bookName || le.book || '(已激活世界书)');
+            if (lTitle || lContent || lKeys.length) {
+              snap.push({
+                bookName: lBook, title: lTitle, comment: lTitle, content: lContent,
+                keys: lKeys, key: lKeys, constant: le.constant === true,
+                enabled: true, bookEnabled: true, activated: true
+              });
+            }
+          }
+          if (mainWin) mainWin.__moonActivatedWorldEntries = snap;
+        } catch (eSnap) {}
         const mode = getCurrentMode();
         const modeCap = mode.charAt(0).toUpperCase() + mode.slice(1);
         const targetPrefix = '[Mode-' + modeCap + ']';
@@ -4883,12 +5191,20 @@ function renderSettleTraceHtml(ch) {
     try {
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return false;
-      const src = found.msg.mes;
-      if (!CALC_TAG_LINE_RE.test(src)) return false;
+      let src = found.msg.mes;
+      let hit = 0;
+      /* 优先整块剥离统一状态块 <MoonPhase>...</MoonPhase>（含未闭合兜底与转义写法） */
+      if (typeof MOON_BLOCK_DETECT_RE !== 'undefined' && MOON_BLOCK_DETECT_RE.test(src)) {
+        src = src.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), function() { hit++; return ''; });
+      }
+      if (!CALC_TAG_LINE_RE.test(src)) {
+        if (!hit) return false;
+        found.msg.mes = src.replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+        return true;
+      }
       const tagRe = new RegExp(CALC_TAG_STRIP_RE.source, 'gi');
       const lines = src.split(/\r?\n/);
       const kept = [];
-      let hit = 0;
       let prevWasTag = false;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
@@ -5420,10 +5736,10 @@ function renderSettleTraceHtml(ch) {
          一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
          标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
          排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
-      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       /* 老版本那种用圆括号包起来的 Sylveina 标签 */
-      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
-      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
+      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜\u4e28\u2223][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
       const state = loadLocalState();
       const chars = (state && state.stat_data && state.stat_data.角色) || {};
       /* 扫最近 12 条，不只 6 条：多人卡一屏里可能连着好几轮都没剥干净，
@@ -5438,10 +5754,23 @@ function renderSettleTraceHtml(ch) {
             if (legacy[k].parentNode) legacy[k].parentNode.removeChild(legacy[k]);
           }
         } catch (e) {}
+        /* 统一大标签 <MoonPhase>...</MoonPhase>：若酒馆把它当成自定义 HTML 节点解析了，直接删掉 DOM 节点 */
+        try {
+          const moonNodes = el.querySelectorAll('moonphase, moonstatus, .mp-moon-block');
+          for (let mk = 0; mk < moonNodes.length; mk++) {
+            if (moonNodes[mk].parentNode) moonNodes[mk].parentNode.removeChild(moonNodes[mk]);
+          }
+        } catch (e) {}
         const textSample = el.textContent || '';
-        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜]/i.test(textSample)) continue;
+        const htmlSample = el.innerHTML || '';
+        const hasMoonBlock = (typeof MOON_BLOCK_DETECT_RE !== 'undefined') && (MOON_BLOCK_DETECT_RE.test(textSample) || MOON_BLOCK_DETECT_RE.test(htmlSample));
+        if (!hasMoonBlock && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
-        let stripped = rawHtml.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
+        let stripped = rawHtml;
+        if (hasMoonBlock && typeof MOON_BLOCK_RE !== 'undefined') {
+          stripped = stripped.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), '');
+        }
+        stripped = stripped.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
         /* 心声只清「已经入档」的角色 —— 跟 ingestBackendVariables 一条口径：
            名字对不上任何档案时原样留着，那可能是还没入档的新人，宁可让玩家
            看到一行怪东西，也别吞掉可能是伏笔的内容。 */
@@ -5496,6 +5825,8 @@ function renderSettleTraceHtml(ch) {
     } catch (e) {}
     sanitizeSylveinaRegexTail();
     beautifySylveinaTagsInDom();
+    /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补一次延迟清洗避免 [心声|…] 重新露出来 */
+    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
     setTimeout(function() {
@@ -6416,8 +6747,8 @@ async function readHeadWithLimit(res, limitBytes) {
       if (value && value.byteLength) {
         bytes += value.byteLength;
         buf += dec.decode(value, { stream: true });
-        // 已经看到版本号，或者读够了，就不再往下拉
-        if (/MOON_FORMULA_VERSION\s*=/.test(buf) || bytes >= limit) break;
+        // 读到版本号 + 完整公告（DEFAULT_UPDATE_URL 紧跟在 MOON_FORMULA_CHANGELOG 之后），或者读够了，就不再往下拉
+        if ((/MOON_FORMULA_VERSION\s*=/.test(buf) && (/DEFAULT_UPDATE_URL\s*=/.test(buf) || /MOON_FORMULA_CHANGELOG\s*=\s*"(?:\\.|[^"\\])*"\s*;/.test(buf))) || bytes >= limit) break;
       }
     }
   } finally {
@@ -6579,9 +6910,16 @@ async function checkForUpdates(silent) {
       if (m) remoteVersion = m[1];
     }
     if (!remoteInfo) {
-      const changelogMatch = text.match(/MOON_FORMULA_CHANGELOG\s*=\s*("(?:\\.|[^"\\])*")/);
-      if (changelogMatch) {
-        try { remoteInfo = JSON.parse(changelogMatch[1]); } catch (e) {}
+      /* 支持单行与多行 "+" 拼接的 MOON_FORMULA_CHANGELOG，保证拉取完整更新公告而非只截第一行 */
+      const blockMatch = text.match(/MOON_FORMULA_CHANGELOG\s*=\s*([\s\S]*?);/);
+      if (blockMatch && blockMatch[1]) {
+        const parts = [];
+        const strRe = /"(?:\\.|[^"\\])*"/g;
+        let sm;
+        while ((sm = strRe.exec(blockMatch[1])) !== null) {
+          try { parts.push(JSON.parse(sm[0])); } catch (e) {}
+        }
+        if (parts.length) remoteInfo = parts.join('');
       }
     }
     if (!remoteVersion) {
@@ -6695,21 +7033,34 @@ function showUpdateStaleDialog(remoteVersion, got) {
       } });
 }
 
+let _lastAutoUpdateCheckAt = 0;
+function maybeAutoCheckUpdates() {
+  try {
+    if (_cachedUpdateInfo) return;
+    const cfg = getUpdateConfig();
+    if (!cfg || !cfg.autoCheck || !cfg.url) return;
+    const now = Date.now();
+    if (now - _lastAutoUpdateCheckAt < 10 * 60 * 1000) return;
+    _lastAutoUpdateCheckAt = now;
+    checkForUpdates(true);
+  } catch (e) {}
+}
+
 function showUpdateAvailableDialog(remote) {
   const html =
     '<div style="font-size:12px;color:#cbd5e1;line-height:1.8;margin-bottom:10px;">' +
-      '发现新版本：<b style="color:#fde047;">v' + remote.version + '</b><br>' +
-      '当前版本：<span style="color:#94a3b8;">v' + MOON_FORMULA_VERSION + '</span>' +
-      (remote.sourceLabel ? '<br><span style="font-size:10.5px;color:#64748b;">线路：' + _updEsc(remote.sourceLabel) + (remote.switched ? '（默认线路不通，已自动切换）' : '') + '</span>' : '') +
+      '发现新版本：<b style="color:#fde047;">v' + _updEsc(remote.version) + '</b>　<span style="color:#94a3b8;font-size:11px;">（当前 v' + _updEsc(MOON_FORMULA_VERSION) + '）</span>' +
+      (remote.sourceLabel ? '<br><span style="font-size:10.5px;color:#64748b;">更新线路：' + _updEsc(remote.sourceLabel) + (remote.switched ? '（默认线路不通，已自动切换）' : '') + '</span>' : '') +
     '</div>' +
     (remote.info
-      ? '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;line-height:1.7;max-height:240px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
-      : '') +
-    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「✅ 确定更新」后，脚本会自动下载新版本并写入，然后刷新页面。<br>直连下载不通会自动换国内镜像；若连写入也失败，会降级为「复制到剪贴板 + 提示手动替换」。</div>';
-  showModalDialogCancelable('🔄 发现新版本 v' + remote.version, html,
+      ? '<div style="font-size:11px;font-weight:600;color:#ebd0df;margin-bottom:5px;">📢 v' + _updEsc(remote.version) + ' 最新更新公告</div>' +
+        '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.18);border-radius:9px;font-size:11px;color:#cbd5e1;line-height:1.75;max-height:260px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
+      : '<div style="padding:9px 11px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;margin-bottom:10px;">远端暂未附带公告正文，可以直接一键更新体验最新改动。</div>') +
+    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后刷新页面即可生效（原有存档与设置不受影响）。</div>';
+  showModalDialogCancelable('✨ 发现新版本 v' + remote.version, html,
     function() { doAutoUpdate(remote); },
     function() { toast('已取消更新', 'info'); },
-    { confirmText: '✅ 确定更新', cancelText: '稍后再说' });
+    { confirmText: '🚀 一键更新', cancelText: '稍后再说' });
 }
 
 function showUpdateAnnouncementOnce() {
@@ -8444,8 +8795,8 @@ function openUpdateConfigDialog(panel) {
 .mp-dg-hrow small{color:#94a3b8;font-size:10px;}
 #moon-phase-panel .mp-btn-sm{padding:5px 10px;font-size:11px;min-height:0;margin:0;}
 
-/* 判定块：AI 写在回复末尾，脚本读，玩家不该看见 */
-ruled, .mp-ruled{display:none !important;}
+/* 判定块与统一状态块：AI 写在回复末尾，脚本读，玩家不该看见（流式输出阶段立即隐藏） */
+ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;}
 
 /* ── 副本 · 存活倒计时 ────────────────────────────────────── */
 /* 撑满就是通关门槛：走的是游戏时间，不是回合数。所以做得像进度条而不是计时器 —— 
@@ -8840,6 +9191,9 @@ ruled, .mp-ruled{display:none !important;}
 }
 #moon-phase-panel .mp-head .mp-badge {
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 3px 7px !important;
   border-radius: 2px !important;
   border: 2px solid var(--k-border) !important;
@@ -8848,6 +9202,27 @@ ruled, .mp-ruled{display:none !important;}
   font: 600 9.5px/1.25 var(--k-font-pixel) !important;
   box-shadow: 2px 2px 0 var(--k-shadow) !important;
   white-space: nowrap;
+  cursor: pointer;
+}
+#moon-phase-panel .mp-head .mp-badge:hover {
+  border-color: var(--k-accent) !important;
+  background: #312336 !important;
+}
+#moon-phase-panel .mp-head .mp-badge.has-update {
+  border-color: var(--k-accent) !important;
+  background: #382334 !important;
+  color: #f8e8f1 !important;
+}
+#moon-phase-panel .mp-head .mp-badge-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #d483b2;
+  color: #1c131d;
+  font: 600 8.5px/1.1 var(--k-font-pixel);
+  letter-spacing: 0;
 }
 #moon-phase-panel .mp-head .mp-close {
   width: 36px !important;
@@ -9894,32 +10269,80 @@ ruled, .mp-ruled{display:none !important;}
     border-radius: 0 !important; border-width: 2px !important; outline: 0 !important; box-shadow: none !important;
     box-sizing: border-box !important;
   }
-  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 7px) 10px 8px !important; }
+  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 5px) 10px 6px !important; gap: 6px !important; }
   #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
   #moon-phase-mask .mp-os-nav { display: none !important; }
-  #moon-phase-mask .mp-os-main { padding: 8px 9px 10px; }
-  #moon-phase-mask .mp-lcd-card,
-  #moon-phase-mask .mp-lcd-screen,
-  #moon-phase-mask .mp-console-bezel { max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
-  #moon-phase-mask .mp-head .mp-title { font-size: 11.5px !important; }
-  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 9px !important; }
+  #moon-phase-mask .mp-os-main { padding: 6px 8px 10px !important; }
+  #moon-phase-mask .mp-head .mp-title { font-size: 11px !important; }
+  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 8.5px !important; }
   #moon-phase-mask .mp-head .mp-badge { padding: 2px 5px !important; font-size: 8.5px !important; }
-  #moon-phase-mask .mp-head .mp-close { width: 32px !important; height: 32px !important; flex: 0 0 32px !important; }
+  #moon-phase-mask .mp-head .mp-close { width: 30px !important; height: 30px !important; flex: 0 0 30px !important; }
+
+  /* 顶部 3 模式卡带条瘦身 */
+  #moon-phase-mask .mp-display-mode-switch { gap: 4px !important; margin: 0 0 6px !important; padding: 3px !important; }
+  #moon-phase-mask .mp-display-mode-switch button { min-height: 30px !important; padding: 4px 5px !important; font-size: 10.5px !important; }
+  #moon-phase-mask .mp-display-mode-switch button small { display: none !important; }
+
+  /* 顶部提示条瘦身：已就绪时收成单行，不再吃掉 140px 屏幕高度 */
+  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; margin: 0 0 6px !important; padding: 6px 9px !important; }
+  #moon-phase-mask .mp-guide-cta { width: 100%; min-height: 32px !important; padding: 5px 10px !important; }
+  #moon-phase-mask .mp-guide.is-ok { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-desc { display: none !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-main { gap: 4px 6px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-title { font-size: 10.5px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-cta { width: auto !important; min-height: 30px !important; padding: 4px 10px !important; font-size: 10px !important; }
+
+  /* 掌机屏紧凑化：去掉桌面键盘提示，菜单保留双列节省纵向空间 */
+  #moon-phase-mask #moon-phase-panel .mp-lcd-card {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 6px 8px 8px !important; margin-bottom: 7px !important; border-radius: 6px 6px 14px 6px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-console-bezel {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 0 2px 4px !important; margin-bottom: 5px !important; font-size: 8.5px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 7px 8px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-head { margin-bottom: 5px !important; padding: 3px 6px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs { margin-bottom: 5px !important; padding-bottom: 5px !important; gap: 3px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs button { min-height: 26px !important; padding: 3px 2px !important; font-size: 10px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot,
+  #moon-phase-mask #moon-phase-panel .mp-lcd-foot-hint { display: none !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-nav { margin-top: 6px !important; padding-top: 5px !important; }
   #moon-phase-mask .mp-grid { grid-template-columns: 1fr !important; }
-  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: 1fr !important; gap: 4px !important; }
-  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: 1fr !important; }
-  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; }
-  #moon-phase-mask .mp-guide-cta { width: 100%; }
+  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
+  #moon-phase-mask .mp-lcd-screen .mp-menu-card { min-height: 36px !important; padding: 5px 6px !important; }
+  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; gap: 4px !important; }
+
+  /* 手机端收起重复占屏的实体十字键与 AB 叠层，改为轻薄一行「说明书 / AI 钥匙」快捷条 */
+  #moon-phase-mask .mp-console-cluster {
+    display: flex !important; gap: 8px !important; padding: 6px 8px !important; margin-bottom: 7px !important;
+    justify-content: center !important; align-items: center !important;
+  }
+  #moon-phase-mask .mp-dpad-wrap,
+  #moon-phase-mask .mp-action-cluster,
+  #moon-phase-mask .mp-pill-labels,
+  #moon-phase-mask .mp-ctrl-hint,
+  #moon-phase-mask .mp-speaker-grill { display: none !important; }
+  #moon-phase-mask .mp-center-pills { flex: 1 1 100% !important; width: 100% !important; gap: 0 !important; }
+  #moon-phase-mask .mp-pill-row { display: flex !important; width: 100% !important; gap: 8px !important; }
+  #moon-phase-mask .mp-select-key,
+  #moon-phase-mask .mp-start-key {
+    flex: 1 1 0 !important; width: 50% !important; min-width: 0 !important; min-height: 30px !important;
+    padding: 4px 10px !important; font-size: 10.5px !important; transform: none !important;
+  }
 
   #moon-phase-mask .mp-os-bottom-nav {
     flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px; padding: 5px 5px calc(env(safe-area-inset-bottom, 0px) + 5px);
-    border-top: 3px solid var(--k-border-soft); background: #141017;
+    gap: 4px; padding: 4px 5px calc(env(safe-area-inset-bottom, 0px) + 4px);
+    border-top: 2px solid var(--k-border-soft); background: #141017;
   }
   #moon-phase-mask .mp-os-btab {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    min-height: 46px; padding: 4px 2px; border: 2px solid #302435; border-radius: 2px;
-    background: #1b1520; color: var(--k-fg-3); font: 600 9.5px/1.1 var(--k-font-pixel);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 42px; padding: 3px 2px; border: 2px solid #302435; border-radius: 2px;
+    background: #1b1520; color: var(--k-fg-3); font: 600 9px/1.1 var(--k-font-pixel);
     cursor: pointer; box-shadow: 2px 2px 0 var(--k-shadow); touch-action: manipulation;
   }
   #moon-phase-mask .mp-os-btab.active {
@@ -9928,25 +10351,11 @@ ruled, .mp-ruled{display:none !important;}
     box-shadow: inset 0 3px 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
   }
   #moon-phase-mask .mp-os-btab-ico { display: inline-flex; color: var(--k-accent); }
-
-  /* 窄屏完整保留紧凑实体掌机操控区 */
-  #moon-phase-mask .mp-console-cluster { gap: 6px !important; padding: 9px 10px !important; }
-  #moon-phase-mask .mp-dpad { width: 63px !important; height: 63px !important; flex: 0 0 63px !important; }
-  #moon-phase-mask .mp-dpad-center { top: 21px !important; left: 21px !important; width: 21px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-center::after { top: 5px !important; left: 5px !important; width: 11px !important; height: 11px !important; }
-  #moon-phase-mask .mp-dpad-up { top: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
-  #moon-phase-mask .mp-dpad-down { bottom: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
-  #moon-phase-mask .mp-dpad-left { left: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-right { right: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-btn { font-size: 8.5px !important; }
-  #moon-phase-mask .mp-ctrl-hint { display: none; }
-  #moon-phase-mask .mp-pill-row { gap: 7px !important; }
-  #moon-phase-mask .mp-select-key, #moon-phase-mask .mp-start-key { min-width: 50px !important; min-height: 24px !important; padding: 3px 8px !important; font-size: 8.5px !important; }
-  #moon-phase-mask .mp-pill-labels { gap: 7px !important; font-size: 8px !important; }
-  #moon-phase-mask .mp-pill-labels span { min-width: 48px !important; }
-  #moon-phase-mask .mp-action-cluster { gap: 8px !important; }
-  #moon-phase-mask .mp-round-btn { width: 32px !important; height: 32px !important; min-width: 32px !important; font-size: 11px !important; }
-  #moon-phase-mask .mp-speaker-grill { display: none !important; }
+  #moon-modal-mask.mp-pixel-modal > div {
+    width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px) !important;
+    max-height: 88dvh !important; overflow-y: auto !important; box-sizing: border-box !important;
+    padding: 12px !important;
+  }
 }
 
 @media (min-width: 680px) and (max-height: 860px) {
@@ -18187,9 +18596,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
     if (bodyEl) mesText = bodyEl.textContent || '';
   }
 
-  var validCharKeys = Object.keys(charsData).filter(function(k) {
+  var allValidCharKeys = Object.keys(charsData).filter(function(k) {
     return k && k !== 'You' && k !== '你' && k !== 'User' && k.toLowerCase() !== 'guest' && !isBlacklisted(k) && !/^\d+$/.test(k);
   });
+  var presentCharKeys = allValidCharKeys.filter(function(k) {
+    return charsData[k] && charsData[k]['在场'] !== false;
+  });
+  var validCharKeys = presentCharKeys.length ? presentCharKeys : allValidCharKeys;
 
   var primaryName = '';
 
@@ -18514,10 +18927,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     });
   }
 
-  Object.keys(charsData).forEach(function (name) {
+  validCharKeys.forEach(function (name) {
     if (name === primaryName) return;
-    if (isBlacklisted(name)) return;
-    if (/^\d+$/.test(name)) return;
     var c = charsData[name] || {};
     var imp = clean(c['重要度'], '次要');
     if (IMP_ORDER[imp] == null) imp = '次要';
@@ -18535,7 +18946,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '嫉妒值': cleanNum(c['嫉妒值']),
         '情绪': clean(c['情绪'], '😐'),
         '心声': clean(c['心声'], '……'),
-        '在场': c['在场'] === true,
+        '在场': c['在场'] !== false,
         '重要度': imp
       },
       isHero: false
@@ -19049,7 +19460,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const leadName = prophetPickLead(names, chars);
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const leadName = prophetPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
     const leadHeadlinePreview = leadName + ' · ' + prophetStageOf(getRStageFromE(Number(lead.好感度) || 0).r).head;
     const foldWithPreview = '<button type="button" class="mpp-fold" aria-expanded="' + (keepOpen ? 'true' : 'false') + '">' +
@@ -19058,11 +19471,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<span class="mpp-fold-sub">' + skinEsc(leadHeadlinePreview) + '</span>' +
       '<span class="mpp-fold-hint"><span class="mpp-fold-closed">展开今日头版</span><span class="mpp-fold-open">收起</span></span>' +
       '</button>';
-    /* 多人卡：所有人都在「本市简讯」里出现，不在场的也要给数值 ——
-       以前直接丢掉不在场角色，5 个人的卡只看得到 2 个。 */
-    const others = names.filter(function(n) {
+    /* 楼内头版只显示在场角色，不设人数上限；离场人物可点完整特刊查看 */
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -19513,11 +19925,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const leadName = dibaoPickLead(names, chars);
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const leadName = dibaoPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
-    const others = names.filter(function(n) {
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -19662,10 +20076,14 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    /* 主角：在场且好感最高的那个 */
-    let leadName = names[0];
+    /* 只显示在场角色、不设人数上限；若全员离场则兜底保留主角一张防止空屏 */
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+
+    /* 主角：在场且重要度/好感最高的那个 */
+    let leadName = visibleNames[0];
     let best = -Infinity;
-    names.forEach(function(n) {
+    visibleNames.forEach(function(n) {
       const c = chars[n] || {};
       const e = Number(c.好感度);
       /* 先看档案里标了「主要」的那个，再比在场，最后比好感 */
@@ -19680,9 +20098,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const affection = clNum(lead.好感度);
     const affectionPct = Math.max(0, Math.min(100, Number(lead.好感度) || 0));
 
-    const others = names.filter(function(n) {
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -19928,10 +20346,11 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const keys = Object.keys(chars).filter(function(k) {
-      /* 多人卡里不在场的角色也要有卡 —— 玩家需要看到全员数值，而不是只剩在场那两三个 */
+    const allKeys = Object.keys(chars).filter(function(k) {
       return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && (typeof chars[k] === 'object');
     });
+    const presentKeys = allKeys.filter(function(k) { return chars[k].在场 !== false; });
+    const keys = presentKeys.length ? presentKeys : allKeys.slice(0, 1);
 
     if (!keys.length) {
       deck.innerHTML = '<div class="card-stage"><div class="card-washi"><div class="washi-inner-box empty-card">NO CARDS PRESENT</div></div></div>';
@@ -29237,7 +29656,7 @@ function wbUiBindFileInput() {
       '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
       '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
       '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
-      '<span class="mp-badge" style="cursor:pointer;' + (_cachedUpdateInfo ? 'border-color:rgba(244,114,208,.6);color:#ffb3e8;' : '') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? ' · 有新版' : '') + '</span>' +
+      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
       '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
       /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
       '<div class="mp-os-shell">' +
@@ -29734,18 +30153,20 @@ function wbUiBindFileInput() {
         }
       });
     }
+const _openVersionUpdate = function() {
+  if (_cachedUpdateInfo) {
+    showUpdateAvailableDialog(_cachedUpdateInfo);
+    return;
+  }
+  const cfg = getUpdateConfig();
+  if (!cfg.url) { openUpdateConfigDialog(panel); return; }
+  checkForUpdates(false);
+};
 const _badgeEl = panel.querySelector('#moon-version-badge');
-if (_badgeEl) {
-  _badgeEl.addEventListener('click', function() {
-    if (_cachedUpdateInfo) {
-      showUpdateAvailableDialog(_cachedUpdateInfo);
-      return;
-    }
-    const cfg = getUpdateConfig();
-    if (!cfg.url) { openUpdateConfigDialog(panel); return; }
-    checkForUpdates(false);
-  });
-}
+if (_badgeEl) _badgeEl.addEventListener('click', _openVersionUpdate);
+const _verPillEl = panel.querySelector('#moon-version-pill');
+if (_verPillEl) _verPillEl.addEventListener('click', _openVersionUpdate);
+try { if (typeof maybeAutoCheckUpdates === 'function') maybeAutoCheckUpdates(); } catch (e) {}
 
 bindClick('#moon-phase-update', function() {
   if (_cachedUpdateInfo) { showUpdateAvailableDialog(_cachedUpdateInfo); return; }
@@ -33026,20 +33447,40 @@ function setTimelineKeywords(list) {
   try { mainWin.localStorage.setItem(TIMELINE_KEYWORDS_KEY, JSON.stringify(list)); } catch (e) {}
 }
 
-// 全库扫描：不管是否启用，都找出来
-async function scanAllTimelineEntries() {
+// 优先从「已被激活的世界书」通过关键词匹配选出时间线条目，其余已启用 / 禁用书排在后面
+async function scanAllTimelineEntries(opts) {
+  opts = opts || {};
   const tag = getTimelineTag();
   const keywords = getTimelineKeywords();
-  const all = await _collectAllWorldbooks(true);
+  const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+  const rawAll = await _collectAllWorldbooks(opts.activeOnly ? false : true);
+  /* 把本轮真实激活的世界书条目置顶并合并，避免被未启用的大库淹没 */
+  const all = [];
+  const mergedKeys = Object.create(null);
+  const addPool = function(e, isActivated) {
+    if (!e || !e.content) return;
+    const k = String(e.bookName || '') + '||' + String(e.title || '') + '||' + String(e.content || '').slice(0, 60);
+    if (mergedKeys[k]) return;
+    mergedKeys[k] = true;
+    all.push(Object.assign({}, e, { activated: !!(isActivated || e.activated) }));
+  };
+  for (const ae of activeSnaps) addPool(ae, true);
+  for (const e of rawAll) addPool(e, false);
+
   const results = [];
   const seen = Object.create(null);
   const push = function(e, matchType, priority, extra) {
     const key = e.bookName + '||' + e.title;
     if (seen[key]) return;
     seen[key] = true;
+    const isAct = !!e.activated;
+    const isOn = !!(e.enabled !== false && e.bookEnabled !== false);
+    const activeTier = isAct ? 0 : (isOn ? 1 : 2);
     const item = {
       bookName: e.bookName, title: e.title, content: e.content,
-      enabled: e.enabled, bookEnabled: e.bookEnabled,
+      keys: Array.isArray(e.keys) ? e.keys : [],
+      enabled: e.enabled !== false, bookEnabled: e.bookEnabled !== false,
+      activated: isAct, activeTier: activeTier,
       matchType: matchType, priority: priority
     };
     if (extra) Object.assign(item, extra);
@@ -33057,18 +33498,21 @@ async function scanAllTimelineEntries() {
     if (t.indexOf('[Timeline]') === 0) push(e, 'prefix-timeline', 1);
     else if (t.indexOf('[WorldTimeline]') === 0) push(e, 'prefix-worldtimeline', 1);
   }
-  // ③ 关键词 / 时间模式
+  // ③ 关键词（标题 + 条目关键词 + 正文）/ 时间模式
   for (const e of all) {
     const t = String(e.title || '');
     if (t.indexOf('[Mode-') === 0 || t.indexOf('[Initvar]') === 0) continue;
     if (t.indexOf('[Timeline]') === 0 || t.indexOf('[WorldTimeline]') === 0) continue;
     const c = String(e.content || '');
+    const eKeys = Array.isArray(e.keys) ? e.keys : [];
     const titleHit = keywords.some(function(k) { return k && t.indexOf(k) >= 0; });
+    const keyHit = keywords.some(function(k) { return k && eKeys.some(function(ek) { return String(ek).indexOf(k) >= 0; }); });
     const contentHit = keywords.some(function(k) { return k && c.indexOf(k) >= 0; });
     const hasTime = TL_TIME_RE.test(c);
-    if (titleHit || contentHit || hasTime) push(e, 'keyword', 2, { titleHit: titleHit, contentHit: contentHit, hasTime: hasTime });
+    if (titleHit || keyHit || contentHit || hasTime) push(e, 'keyword', 2, { titleHit: titleHit, keyHit: keyHit, contentHit: contentHit, hasTime: hasTime });
   }
   results.sort(function(a, b) {
+    if (a.activeTier !== b.activeTier) return a.activeTier - b.activeTier;
     if (a.priority !== b.priority) return a.priority - b.priority;
     return (a.bookName + a.title).localeCompare(b.bookName + b.title);
   });
@@ -33107,13 +33551,16 @@ async function openScanTimelineDialog(panel) {
       'prefix-worldtimeline': '📌 [WorldTimeline]',
       'keyword': '🔍 关键词'
     })[e.matchType] || e.matchType;
-    const status = (e.enabled && e.bookEnabled)
-      ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
-      : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>';
+    const status = e.activated
+      ? '<span style="font-size:9.5px;color:#34d399;font-weight:600;">★ 已激活</span>'
+      : ((e.enabled && e.bookEnabled)
+        ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
+        : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>');
+    const preChecked = (e.activated || (e.enabled && e.bookEnabled)) ? ' checked' : '';
     const preview = String(e.content).replace(/</g, '&lt;');
     return '<div class="moon-tl-item" data-idx="' + idx + '" style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:6px;">' +
       '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">' +
-      '<input type="checkbox" class="moon-tl-check" data-idx="' + idx + '" checked style="margin-top:2px;flex-shrink:0;">' +
+      '<input type="checkbox" class="moon-tl-check" data-idx="' + idx + '"' + preChecked + ' style="margin-top:2px;flex-shrink:0;">' +
       '<div style="flex:1;min-width:0;">' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
           '<span style="font-size:12px;font-weight:600;color:#e2e8f0;">' + String(e.title || '(无标题)').replace(/</g, '&lt;') + '</span>' +
@@ -33127,7 +33574,7 @@ async function openScanTimelineDialog(panel) {
 
   const html =
     '<div style="font-size:11px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">' +
-      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（含禁用条目）。' +
+      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（已激活世界书优先排在最前并默认勾选）。' +
     '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
       '<button id="moon-tl-selectall" style="flex:1;min-width:70px;padding:6px;border-radius:7px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;">全选 / 全不选</button>' +
@@ -33314,7 +33761,8 @@ async function openScanTimelineDialog(panel) {
       if (getSettings().timelineAutoScan === false) return false;
       try { if (readChatFeatureValue(timelineAutoScanKey(), false)) return false; } catch (e) {}
       try { if (loadTimelineStore().length) return false; } catch (e) {}
-      const entries = await scanAllTimelineEntries();
+      /* 自动扫描优先只看已被激活/启用的世界书，避免把无关禁用书弹出来打扰玩家 */
+      const entries = await scanAllTimelineEntries({ activeOnly: true });
       try { writeChatFeatureValue(timelineAutoScanKey(), true); } catch (e) {}
       if (!entries.length) return false;
       /* 面板可能已经关了（建档流程跑完才延迟到这里），能取到就用真实面板，
@@ -33723,8 +34171,34 @@ function openTimelineKeywordDialog(panel, onDone) {
     const src = String(text || '');
     if (!src) return names;
     try {
+      if (typeof parseMoonPhaseBlocks === 'function') {
+        const mb = parseMoonPhaseBlocks(src);
+        if (mb && mb.names && mb.names.length) {
+          for (let i = 0; i < mb.names.length; i++) push(mb.names[i]);
+        }
+      }
+    } catch (e) {}
+    try {
       const tags = extractAllSylveinaTags(src);
       for (let i = 0; i < tags.length; i++) push(tags[i] && tags[i].charName);
+    } catch (e) {}
+    try {
+      if (typeof extractAllJudgeTags === 'function') {
+        const jTags = extractAllJudgeTags(src);
+        for (let i = 0; i < jTags.length; i++) push(jTags[i] && jTags[i].charName);
+      }
+    } catch (e) {}
+    try {
+      if (typeof extractVoiceTags === 'function') {
+        const vTags = extractVoiceTags(src);
+        for (let i = 0; i < vTags.length; i++) push(vTags[i] && vTags[i].name);
+      }
+    } catch (e) {}
+    try {
+      if (typeof extractAllDimTags === 'function') {
+        const dTags = extractAllDimTags(src);
+        for (let i = 0; i < dTags.length; i++) push(dTags[i] && dTags[i].charName);
+      }
     } catch (e) {}
     try {
       const re = /角色\s*[.．]\s*([^\r\n=＝:：.．]{1,30}?)\s*[.．]/g;
@@ -33819,11 +34293,28 @@ function openTimelineKeywordDialog(panel, onDone) {
       return out;
     }
     collectNamedCharsFromMessage(latestText).forEach(push);
-    if (!out.length) guessSpeakerNames(latestText).slice(0, 4).forEach(push);
+    if (!out.length) guessSpeakerNames(latestText).forEach(push);
     if (!out.length && typeof wbCharacterCandidates === 'function') {
-      try { wbCharacterCandidates().slice(0, 4).forEach(function (c) { push(c && c.name); }); } catch (e) {}
+      try { wbCharacterCandidates().forEach(function (c) { push(c && c.name); }); } catch (e) {}
     }
     return out;
+  }
+
+  /* 挂起新登场角色建档：与开局自动建档共用同一份挂起状态和提示词 */
+  function armBootstrapNewcomers(newNames) {
+    try {
+      if (getSettings().autoBootstrap === false) return false;
+      const clean = (Array.isArray(newNames) ? newNames : []).map(function (n) { return String(n || '').trim(); }).filter(function (n) {
+        return !!n && !isPlaceholderCharName(n);
+      });
+      if (!clean.length) return false;
+      const st = readBootstrapState();
+      const merged = st.pending && Array.isArray(st.names) ? st.names.slice() : [];
+      clean.forEach(function (n) { if (merged.indexOf(n) < 0) merged.push(n); });
+      writeBootstrapState({ pending: true, names: merged, rounds: st.pending ? st.rounds : 0, at: st.at || Date.now(), mode: 'newcomer' });
+      try { console.log('[月相] 已经挂起新登场角色建档，下轮复用开局建档提示词：' + merged.join('、')); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
 
   /* 什么时候该挂起建档：开着自动建档、表里还没有真档案、且不在 pending。
@@ -33843,14 +34334,13 @@ function openTimelineKeywordDialog(panel, onDone) {
       if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
       const names = resolveBootstrapNames(true);
       if (!names.length) return false;
-      writeBootstrapState({ pending: true, names: names.slice(0, 6), rounds: 0, at: Date.now() });
+      writeBootstrapState({ pending: true, names: names, rounds: 0, at: Date.now() });
       try { console.log('[月相] 已经挂起开局建档，等待主 AI 在回复里输出档案：' + names.join('、')); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
 
-  /* 每一轮生成前注入。文本要写成「命令」而不是「说明」——
-     模型在同一个 prompt 里同时看到演绎规则和这一段，越靠后越容易被执行。 */
+  /* 每一轮生成前注入。开局建档与后期新登场角色建档复用完全相同的提示词与数值尺度。 */
   function injectBootstrapPrompt() {
     const key = PROMPT_KEY + '_bootstrap';
     try {
@@ -33858,13 +34348,27 @@ function openTimelineKeywordDialog(panel, onDone) {
       armBootstrapIfNeeded('inject');
       const st = readBootstrapState();
       if (!st.pending) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const names = st.names.slice(0, 6);
+      const names = st.names.filter(Boolean);
       if (!names.length) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const multi = getCardMode() === 'multi';
+      const multi = getCardMode() === 'multi' || names.length > 1;
+      let hasExistingDone = false;
+      try {
+        const d = readMvuLatest();
+        const cs = (d && d.stat_data && d.stat_data.角色) || {};
+        hasExistingDone = Object.keys(cs).some(function (k) {
+          const c = cs[k];
+          return c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true);
+        });
+      } catch (e) {}
       const lines = [];
       lines.push('═══════════════════════════════════');
-      lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
-      lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      if (hasExistingDone) {
+        lines.push('【月相系统 · 新登场角色建档（本轮一次，必须执行）】');
+        lines.push('有新登场角色尚未完成初始档案。你照常写正文，同时在正文之后把下列新角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      } else {
+        lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
+        lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      }
       lines.push('');
       lines.push('【只能依据已经发生的事实】角色卡的人设与场景、玩家的 persona、开场白、已有对话。');
       lines.push('· 角色卡里写的后期感情、终态关系只是潜在方向，不得当作开局起点，也不得提前显现。');
@@ -33879,10 +34383,16 @@ function openTimelineKeywordDialog(panel, onDone) {
       lines.push('· 有明确冲突、厌恶、背叛 → 给负值。');
       lines.push('· 肉体值只按已写明的身体接触事实给，没有就 0。');
       lines.push('');
-      lines.push('【输出格式】正文写完之后，每个角色单独一行，不要放进代码块：');
-      lines.push('[建档|角色名|好感度|肉体值|情绪|心声|依据]');
-      lines.push('例：[建档|' + names[0] + '|3|0|😐|这人刚才那句话有点意思。|仅开场白初见，无相处史]');
-      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（每个一行，一人一条）' : ''));
+      lines.push('【输出格式】正文写完之后，把每个要建档的角色按同一模板放进 <MoonPhase>...</MoonPhase> 块里（有几个角色写几段，不要放进代码块）：');
+      lines.push('<MoonPhase>');
+      lines.push('[角色|' + names[0] + ']');
+      lines.push('建档=3|0|仅开场白初见，无相处史');
+      lines.push('在场=是');
+      lines.push('情绪=😐');
+      lines.push('心声=这人刚才那句话有点意思。');
+      lines.push('</MoonPhase>');
+      lines.push('（也兼容单行格式：[建档|角色名|好感度|肉体值|情绪|心声|依据]）');
+      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（按上面 [角色|名字] 模板每人一段）' : ''));
       lines.push('· 角色名用角色卡里的本名，别写「角色名称」「角色1」这类占位词；玩家 / {{user}} 不建。');
       lines.push('· 情绪只放一个 emoji；心声 15~30 字、第一人称；依据 ≤40 字，引用原文或写「仅开场白初见」。');
       lines.push('· 这几行脚本会自己收走，玩家看不到，所以不要写进叙事里，也不要复述数值。');
@@ -33902,7 +34412,8 @@ function openTimelineKeywordDialog(panel, onDone) {
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
       const raw = String(found.msg.mes);
-      if (!/建档\s*[|｜]/.test(raw)) return 0;
+      const hasMoonBoot = (typeof parseMoonPhaseBlocks === 'function') && parseMoonPhaseBlocks(raw).bootstraps.length > 0;
+      if (!hasMoonBoot && !/建档\s*[|｜\u4e28\u2223]/.test(raw)) return 0;
       const tags = extractAllBootstrapTags(raw);
       if (!tags.length) return 0;
 
@@ -33912,6 +34423,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       if (!statData.角色 || typeof statData.角色 !== 'object') statData.角色 = {};
       const now = String((statData.世界 && statData.世界.时间) || '2000年01月01日 · 星期六 · 00:00');
       const fresh = buildAutoBootstrapEntry(now);
+      const hadCharsBefore = !isCharsTableEmpty(statData.角色);
       const made = [];
       for (let i = 0; i < tags.length; i++) {
         const t = tags[i];
@@ -33921,11 +34433,13 @@ function openTimelineKeywordDialog(panel, onDone) {
         let entry = statData.角色[n];
         if (!entry || typeof entry !== 'object') {
           entry = JSON.parse(JSON.stringify(fresh));
+          if (hadCharsBefore) entry.重要度 = '次要';
           statData.角色[n] = entry;
         } else if (isCharSkeleton(entry)) {
           entry = fillSkeletonEntry(entry, fresh);
           statData.角色[n] = entry;
         }
+        entry.在场 = true;
         entry.好感度 = clampAffection(t.E);
         entry.阶段值 = getRStageFromE(entry.好感度).r;
         entry.肉体值 = Math.max(0, Number(t.P) || 0);
@@ -33992,7 +34506,25 @@ function openTimelineKeywordDialog(panel, onDone) {
     const st = readBootstrapState();
     if (!st.pending) return false;
     if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
+    const pendingNames = (st.names || []).slice();
     clearBootstrapPending();
+    try {
+      const data = readMvuLatest();
+      const sd = data && data.stat_data;
+      if (sd && sd.角色 && pendingNames.length) {
+        let touched = false;
+        for (let i = 0; i < pendingNames.length; i++) {
+          const k = (typeof _findCharKey === 'function') ? (_findCharKey(sd.角色, pendingNames[i]) || pendingNames[i]) : pendingNames[i];
+          const ch = sd.角色[k];
+          if (ch && ch._quota && ch._quota._开局待判定 === true) {
+            ch._quota._开局待判定 = false;
+            ch._quota._开局来源 = '超时兜底';
+            touched = true;
+          }
+        }
+        if (touched) await writeMvuLatest(sd);
+      }
+    } catch (e) {}
     try { await autoBootstrapCharacter('fallback'); } catch (e) {}
     return true;
   }
@@ -34071,15 +34603,43 @@ function openTimelineKeywordDialog(panel, onDone) {
       const latestTagMsg = getLatestAiMessage();
       const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
       const named = collectNamedCharsFromMessage(latestText);
-      /* 多人卡的关键词触发：世界书里认出来的角色，只要这一轮正文点到名，就当他要出场。
-         以前只认 Sylveina 标签 / 后台变量，模型漏写一轮，这个人就永远进不了档；
-         世界书条目本身就是触发器，比等模型写标签稳。 */
+      /* 关键词触发新登场角色：先查本轮已激活的世界书条目，再查全部世界书候选（取消 60 人截断）。
+         只要正文里点到角色名或它的关键词，就认出他本轮出场了，不再等 AI 写老标签。 */
+      if (mode === 'multi' || !tableEmpty) {
+        try {
+          const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+          for (let ai = 0; ai < activeSnaps.length; ai++) {
+            const ae = activeSnaps[ai];
+            if (!ae) continue;
+            const aKeys = Array.isArray(ae.keys) ? ae.keys : [];
+            const aContent = String(ae.content || '');
+            const aTitle = String(ae.title || ae.comment || '');
+            const looksLikeChar = /角色|人物|登场|性格|外貌|好感|NPC/i.test(aTitle + aContent.slice(0, 400)) || /[他她]/.test(aContent.slice(0, 500));
+            const cName = (typeof wbNameLike === 'function') ? wbNameLike(aTitle) : '';
+            if (cName && (latestText.indexOf(cName) >= 0 || aKeys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; }))) {
+              if (named.indexOf(cName) < 0) named.push(cName);
+            } else if (looksLikeChar && typeof wbNameLike === 'function') {
+              for (let ki = 0; ki < aKeys.length; ki++) {
+                const kn = wbNameLike(aKeys[ki]);
+                if (kn && latestText.indexOf(kn) >= 0 && aContent.indexOf(kn) >= 0 && named.indexOf(kn) < 0) {
+                  named.push(kn);
+                  break;
+                }
+              }
+            }
+          }
+        } catch (e) {}
+      }
       if (mode === 'multi' && typeof wbCharacterCandidates === 'function') {
         try {
-          const wbNames = wbCharacterCandidates().map(function (c) { return c.name; }).slice(0, 60);
-          for (let wi = 0; wi < wbNames.length; wi++) {
-            const nm = wbNames[wi];
-            if (nm && latestText.indexOf(nm) >= 0 && named.indexOf(nm) < 0) named.push(nm);
+          const wbCands = wbCharacterCandidates();
+          for (let wi = 0; wi < wbCands.length; wi++) {
+            const c = wbCands[wi];
+            const nm = c && c.name;
+            if (!nm) continue;
+            const hitName = latestText.indexOf(nm) >= 0;
+            const hitKey = !hitName && Array.isArray(c.keys) && c.keys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; });
+            if ((hitName || hitKey) && named.indexOf(nm) < 0) named.push(nm);
           }
         } catch (e) {}
       }
@@ -34184,10 +34744,9 @@ function openTimelineKeywordDialog(panel, onDone) {
           if (!tableEmpty && n !== cardName) entry.重要度 = '次要';
           statData.角色[n] = entry;
         }
-        /* 开局首建：先挂成「等主 AI 写档案」。
-           初见骰标记为已完成，免得 0 值骨架在这一步被掷出一个起点 ——
-           初始数值只认主 AI 写的那条 [建档|…]。 */
-        if (tableEmpty && awaitingBootstrap) {
+        /* 开局首建或后期新登场角色：统一挂成「等主 AI 用同一套建档提示词写初始档案」，
+           不靠随机初见骰乱定关系起点 —— 初始数值只认主 AI 写的那条 [建档|…]。 */
+        if ((tableEmpty && awaitingBootstrap) || !tableEmpty) {
           if (!entry._quota || typeof entry._quota !== 'object') entry._quota = JSON.parse(JSON.stringify(fresh._quota));
           entry._quota._开局待判定 = true;
           entry._quota._初见待结算 = false;
@@ -34197,6 +34756,9 @@ function openTimelineKeywordDialog(panel, onDone) {
         made.push(n);
       }
       if (!made.length) return null;
+      if (!tableEmpty) {
+        try { awaitingBootstrap = armBootstrapNewcomers(made); } catch (e) {}
+      }
       statData[MIGRATED_FLAG] = true;
 
       /* 先落盘，再结算初见。
@@ -34243,10 +34805,10 @@ function openTimelineKeywordDialog(panel, onDone) {
       try { console.log('[月相] 自动建档：' + made.join('、') + (awaitingBootstrap ? ' / 等主 AI 写初始档案' : '') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
       if (reason !== 'silent') {
         const fmTxt = firstMeetNotes.length ? ' · 初见 ' + firstMeetNotes.join('、') : '';
-        const waitTxt = (tableEmpty && awaitingBootstrap) ? ' · 开局关系由 AI 结合角色卡与你的设定判断，下一条回复里出档案' : '';
+        const waitTxt = awaitingBootstrap ? ' · 初始关系将由 AI 复用建档提示词在下一轮补齐' : '';
         toast(tableEmpty
           ? '已建好档案骨架' + waitTxt + fmTxt
-          : '新角色已入档：' + made.join('、') + fmTxt, 'info');
+          : '新登场角色已入档：' + made.join('、') + waitTxt + fmTxt, 'info');
       }
       try { refreshPanel(); } catch (e) {}
       /* 建档完成 → 扫一遍世界书看有没有现成的时间线。只在「这条聊天还一条都没有」

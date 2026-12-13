@@ -165,20 +165,40 @@ function setTimelineKeywords(list) {
   try { mainWin.localStorage.setItem(TIMELINE_KEYWORDS_KEY, JSON.stringify(list)); } catch (e) {}
 }
 
-// 全库扫描：不管是否启用，都找出来
-async function scanAllTimelineEntries() {
+// 优先从「已被激活的世界书」通过关键词匹配选出时间线条目，其余已启用 / 禁用书排在后面
+async function scanAllTimelineEntries(opts) {
+  opts = opts || {};
   const tag = getTimelineTag();
   const keywords = getTimelineKeywords();
-  const all = await _collectAllWorldbooks(true);
+  const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+  const rawAll = await _collectAllWorldbooks(opts.activeOnly ? false : true);
+  /* 把本轮真实激活的世界书条目置顶并合并，避免被未启用的大库淹没 */
+  const all = [];
+  const mergedKeys = Object.create(null);
+  const addPool = function(e, isActivated) {
+    if (!e || !e.content) return;
+    const k = String(e.bookName || '') + '||' + String(e.title || '') + '||' + String(e.content || '').slice(0, 60);
+    if (mergedKeys[k]) return;
+    mergedKeys[k] = true;
+    all.push(Object.assign({}, e, { activated: !!(isActivated || e.activated) }));
+  };
+  for (const ae of activeSnaps) addPool(ae, true);
+  for (const e of rawAll) addPool(e, false);
+
   const results = [];
   const seen = Object.create(null);
   const push = function(e, matchType, priority, extra) {
     const key = e.bookName + '||' + e.title;
     if (seen[key]) return;
     seen[key] = true;
+    const isAct = !!e.activated;
+    const isOn = !!(e.enabled !== false && e.bookEnabled !== false);
+    const activeTier = isAct ? 0 : (isOn ? 1 : 2);
     const item = {
       bookName: e.bookName, title: e.title, content: e.content,
-      enabled: e.enabled, bookEnabled: e.bookEnabled,
+      keys: Array.isArray(e.keys) ? e.keys : [],
+      enabled: e.enabled !== false, bookEnabled: e.bookEnabled !== false,
+      activated: isAct, activeTier: activeTier,
       matchType: matchType, priority: priority
     };
     if (extra) Object.assign(item, extra);
@@ -196,18 +216,21 @@ async function scanAllTimelineEntries() {
     if (t.indexOf('[Timeline]') === 0) push(e, 'prefix-timeline', 1);
     else if (t.indexOf('[WorldTimeline]') === 0) push(e, 'prefix-worldtimeline', 1);
   }
-  // ③ 关键词 / 时间模式
+  // ③ 关键词（标题 + 条目关键词 + 正文）/ 时间模式
   for (const e of all) {
     const t = String(e.title || '');
     if (t.indexOf('[Mode-') === 0 || t.indexOf('[Initvar]') === 0) continue;
     if (t.indexOf('[Timeline]') === 0 || t.indexOf('[WorldTimeline]') === 0) continue;
     const c = String(e.content || '');
+    const eKeys = Array.isArray(e.keys) ? e.keys : [];
     const titleHit = keywords.some(function(k) { return k && t.indexOf(k) >= 0; });
+    const keyHit = keywords.some(function(k) { return k && eKeys.some(function(ek) { return String(ek).indexOf(k) >= 0; }); });
     const contentHit = keywords.some(function(k) { return k && c.indexOf(k) >= 0; });
     const hasTime = TL_TIME_RE.test(c);
-    if (titleHit || contentHit || hasTime) push(e, 'keyword', 2, { titleHit: titleHit, contentHit: contentHit, hasTime: hasTime });
+    if (titleHit || keyHit || contentHit || hasTime) push(e, 'keyword', 2, { titleHit: titleHit, keyHit: keyHit, contentHit: contentHit, hasTime: hasTime });
   }
   results.sort(function(a, b) {
+    if (a.activeTier !== b.activeTier) return a.activeTier - b.activeTier;
     if (a.priority !== b.priority) return a.priority - b.priority;
     return (a.bookName + a.title).localeCompare(b.bookName + b.title);
   });
@@ -246,13 +269,16 @@ async function openScanTimelineDialog(panel) {
       'prefix-worldtimeline': '📌 [WorldTimeline]',
       'keyword': '🔍 关键词'
     })[e.matchType] || e.matchType;
-    const status = (e.enabled && e.bookEnabled)
-      ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
-      : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>';
+    const status = e.activated
+      ? '<span style="font-size:9.5px;color:#34d399;font-weight:600;">★ 已激活</span>'
+      : ((e.enabled && e.bookEnabled)
+        ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
+        : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>');
+    const preChecked = (e.activated || (e.enabled && e.bookEnabled)) ? ' checked' : '';
     const preview = String(e.content).replace(/</g, '&lt;');
     return '<div class="moon-tl-item" data-idx="' + idx + '" style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:6px;">' +
       '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">' +
-      '<input type="checkbox" class="moon-tl-check" data-idx="' + idx + '" checked style="margin-top:2px;flex-shrink:0;">' +
+      '<input type="checkbox" class="moon-tl-check" data-idx="' + idx + '"' + preChecked + ' style="margin-top:2px;flex-shrink:0;">' +
       '<div style="flex:1;min-width:0;">' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
           '<span style="font-size:12px;font-weight:600;color:#e2e8f0;">' + String(e.title || '(无标题)').replace(/</g, '&lt;') + '</span>' +
@@ -266,7 +292,7 @@ async function openScanTimelineDialog(panel) {
 
   const html =
     '<div style="font-size:11px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">' +
-      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（含禁用条目）。' +
+      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（已激活世界书优先排在最前并默认勾选）。' +
     '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
       '<button id="moon-tl-selectall" style="flex:1;min-width:70px;padding:6px;border-radius:7px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;">全选 / 全不选</button>' +

@@ -19,6 +19,29 @@
     trySubscribe('worldinfo_entries_loaded', function(lores) {
       try {
         if (!Array.isArray(lores)) return lores;
+        /* 记录本轮真正被酒馆激活的世界书条目，供新登场角色识别与时间线优先扫描使用 */
+        try {
+          const snap = [];
+          for (let li = 0; li < lores.length; li++) {
+            const le = lores[li];
+            if (!le || typeof le !== 'object') continue;
+            const lTitle = String(le.comment || le.name || le.title || '').trim();
+            const lContent = String(le.content || le.value || '');
+            let lKeys = [];
+            if (Array.isArray(le.key)) lKeys = le.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            else if (Array.isArray(le.keys)) lKeys = le.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            else if (typeof le.key === 'string') lKeys = le.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+            const lBook = String(le.world || le.bookName || le.book || '(已激活世界书)');
+            if (lTitle || lContent || lKeys.length) {
+              snap.push({
+                bookName: lBook, title: lTitle, comment: lTitle, content: lContent,
+                keys: lKeys, key: lKeys, constant: le.constant === true,
+                enabled: true, bookEnabled: true, activated: true
+              });
+            }
+          }
+          if (mainWin) mainWin.__moonActivatedWorldEntries = snap;
+        } catch (eSnap) {}
         const mode = getCurrentMode();
         const modeCap = mode.charAt(0).toUpperCase() + mode.slice(1);
         const targetPrefix = '[Mode-' + modeCap + ']';
@@ -261,12 +284,20 @@
     try {
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return false;
-      const src = found.msg.mes;
-      if (!CALC_TAG_LINE_RE.test(src)) return false;
+      let src = found.msg.mes;
+      let hit = 0;
+      /* 优先整块剥离统一状态块 <MoonPhase>...</MoonPhase>（含未闭合兜底与转义写法） */
+      if (typeof MOON_BLOCK_DETECT_RE !== 'undefined' && MOON_BLOCK_DETECT_RE.test(src)) {
+        src = src.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), function() { hit++; return ''; });
+      }
+      if (!CALC_TAG_LINE_RE.test(src)) {
+        if (!hit) return false;
+        found.msg.mes = src.replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
+        return true;
+      }
       const tagRe = new RegExp(CALC_TAG_STRIP_RE.source, 'gi');
       const lines = src.split(/\r?\n/);
       const kept = [];
-      let hit = 0;
       let prevWasTag = false;
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];

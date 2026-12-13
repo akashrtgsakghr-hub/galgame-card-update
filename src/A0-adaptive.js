@@ -119,8 +119,34 @@
     const src = String(text || '');
     if (!src) return names;
     try {
+      if (typeof parseMoonPhaseBlocks === 'function') {
+        const mb = parseMoonPhaseBlocks(src);
+        if (mb && mb.names && mb.names.length) {
+          for (let i = 0; i < mb.names.length; i++) push(mb.names[i]);
+        }
+      }
+    } catch (e) {}
+    try {
       const tags = extractAllSylveinaTags(src);
       for (let i = 0; i < tags.length; i++) push(tags[i] && tags[i].charName);
+    } catch (e) {}
+    try {
+      if (typeof extractAllJudgeTags === 'function') {
+        const jTags = extractAllJudgeTags(src);
+        for (let i = 0; i < jTags.length; i++) push(jTags[i] && jTags[i].charName);
+      }
+    } catch (e) {}
+    try {
+      if (typeof extractVoiceTags === 'function') {
+        const vTags = extractVoiceTags(src);
+        for (let i = 0; i < vTags.length; i++) push(vTags[i] && vTags[i].name);
+      }
+    } catch (e) {}
+    try {
+      if (typeof extractAllDimTags === 'function') {
+        const dTags = extractAllDimTags(src);
+        for (let i = 0; i < dTags.length; i++) push(dTags[i] && dTags[i].charName);
+      }
     } catch (e) {}
     try {
       const re = /角色\s*[.．]\s*([^\r\n=＝:：.．]{1,30}?)\s*[.．]/g;
@@ -215,11 +241,28 @@
       return out;
     }
     collectNamedCharsFromMessage(latestText).forEach(push);
-    if (!out.length) guessSpeakerNames(latestText).slice(0, 4).forEach(push);
+    if (!out.length) guessSpeakerNames(latestText).forEach(push);
     if (!out.length && typeof wbCharacterCandidates === 'function') {
-      try { wbCharacterCandidates().slice(0, 4).forEach(function (c) { push(c && c.name); }); } catch (e) {}
+      try { wbCharacterCandidates().forEach(function (c) { push(c && c.name); }); } catch (e) {}
     }
     return out;
+  }
+
+  /* 挂起新登场角色建档：与开局自动建档共用同一份挂起状态和提示词 */
+  function armBootstrapNewcomers(newNames) {
+    try {
+      if (getSettings().autoBootstrap === false) return false;
+      const clean = (Array.isArray(newNames) ? newNames : []).map(function (n) { return String(n || '').trim(); }).filter(function (n) {
+        return !!n && !isPlaceholderCharName(n);
+      });
+      if (!clean.length) return false;
+      const st = readBootstrapState();
+      const merged = st.pending && Array.isArray(st.names) ? st.names.slice() : [];
+      clean.forEach(function (n) { if (merged.indexOf(n) < 0) merged.push(n); });
+      writeBootstrapState({ pending: true, names: merged, rounds: st.pending ? st.rounds : 0, at: st.at || Date.now(), mode: 'newcomer' });
+      try { console.log('[月相] 已经挂起新登场角色建档，下轮复用开局建档提示词：' + merged.join('、')); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
 
   /* 什么时候该挂起建档：开着自动建档、表里还没有真档案、且不在 pending。
@@ -239,14 +282,13 @@
       if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
       const names = resolveBootstrapNames(true);
       if (!names.length) return false;
-      writeBootstrapState({ pending: true, names: names.slice(0, 6), rounds: 0, at: Date.now() });
+      writeBootstrapState({ pending: true, names: names, rounds: 0, at: Date.now() });
       try { console.log('[月相] 已经挂起开局建档，等待主 AI 在回复里输出档案：' + names.join('、')); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
 
-  /* 每一轮生成前注入。文本要写成「命令」而不是「说明」——
-     模型在同一个 prompt 里同时看到演绎规则和这一段，越靠后越容易被执行。 */
+  /* 每一轮生成前注入。开局建档与后期新登场角色建档复用完全相同的提示词与数值尺度。 */
   function injectBootstrapPrompt() {
     const key = PROMPT_KEY + '_bootstrap';
     try {
@@ -254,13 +296,27 @@
       armBootstrapIfNeeded('inject');
       const st = readBootstrapState();
       if (!st.pending) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const names = st.names.slice(0, 6);
+      const names = st.names.filter(Boolean);
       if (!names.length) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const multi = getCardMode() === 'multi';
+      const multi = getCardMode() === 'multi' || names.length > 1;
+      let hasExistingDone = false;
+      try {
+        const d = readMvuLatest();
+        const cs = (d && d.stat_data && d.stat_data.角色) || {};
+        hasExistingDone = Object.keys(cs).some(function (k) {
+          const c = cs[k];
+          return c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true);
+        });
+      } catch (e) {}
       const lines = [];
       lines.push('═══════════════════════════════════');
-      lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
-      lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      if (hasExistingDone) {
+        lines.push('【月相系统 · 新登场角色建档（本轮一次，必须执行）】');
+        lines.push('有新登场角色尚未完成初始档案。你照常写正文，同时在正文之后把下列新角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      } else {
+        lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
+        lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      }
       lines.push('');
       lines.push('【只能依据已经发生的事实】角色卡的人设与场景、玩家的 persona、开场白、已有对话。');
       lines.push('· 角色卡里写的后期感情、终态关系只是潜在方向，不得当作开局起点，也不得提前显现。');
@@ -275,10 +331,16 @@
       lines.push('· 有明确冲突、厌恶、背叛 → 给负值。');
       lines.push('· 肉体值只按已写明的身体接触事实给，没有就 0。');
       lines.push('');
-      lines.push('【输出格式】正文写完之后，每个角色单独一行，不要放进代码块：');
-      lines.push('[建档|角色名|好感度|肉体值|情绪|心声|依据]');
-      lines.push('例：[建档|' + names[0] + '|3|0|😐|这人刚才那句话有点意思。|仅开场白初见，无相处史]');
-      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（每个一行，一人一条）' : ''));
+      lines.push('【输出格式】正文写完之后，把每个要建档的角色按同一模板放进 <MoonPhase>...</MoonPhase> 块里（有几个角色写几段，不要放进代码块）：');
+      lines.push('<MoonPhase>');
+      lines.push('[角色|' + names[0] + ']');
+      lines.push('建档=3|0|仅开场白初见，无相处史');
+      lines.push('在场=是');
+      lines.push('情绪=😐');
+      lines.push('心声=这人刚才那句话有点意思。');
+      lines.push('</MoonPhase>');
+      lines.push('（也兼容单行格式：[建档|角色名|好感度|肉体值|情绪|心声|依据]）');
+      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（按上面 [角色|名字] 模板每人一段）' : ''));
       lines.push('· 角色名用角色卡里的本名，别写「角色名称」「角色1」这类占位词；玩家 / {{user}} 不建。');
       lines.push('· 情绪只放一个 emoji；心声 15~30 字、第一人称；依据 ≤40 字，引用原文或写「仅开场白初见」。');
       lines.push('· 这几行脚本会自己收走，玩家看不到，所以不要写进叙事里，也不要复述数值。');
@@ -298,7 +360,8 @@
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
       const raw = String(found.msg.mes);
-      if (!/建档\s*[|｜]/.test(raw)) return 0;
+      const hasMoonBoot = (typeof parseMoonPhaseBlocks === 'function') && parseMoonPhaseBlocks(raw).bootstraps.length > 0;
+      if (!hasMoonBoot && !/建档\s*[|｜\u4e28\u2223]/.test(raw)) return 0;
       const tags = extractAllBootstrapTags(raw);
       if (!tags.length) return 0;
 
@@ -308,6 +371,7 @@
       if (!statData.角色 || typeof statData.角色 !== 'object') statData.角色 = {};
       const now = String((statData.世界 && statData.世界.时间) || '2000年01月01日 · 星期六 · 00:00');
       const fresh = buildAutoBootstrapEntry(now);
+      const hadCharsBefore = !isCharsTableEmpty(statData.角色);
       const made = [];
       for (let i = 0; i < tags.length; i++) {
         const t = tags[i];
@@ -317,11 +381,13 @@
         let entry = statData.角色[n];
         if (!entry || typeof entry !== 'object') {
           entry = JSON.parse(JSON.stringify(fresh));
+          if (hadCharsBefore) entry.重要度 = '次要';
           statData.角色[n] = entry;
         } else if (isCharSkeleton(entry)) {
           entry = fillSkeletonEntry(entry, fresh);
           statData.角色[n] = entry;
         }
+        entry.在场 = true;
         entry.好感度 = clampAffection(t.E);
         entry.阶段值 = getRStageFromE(entry.好感度).r;
         entry.肉体值 = Math.max(0, Number(t.P) || 0);
@@ -388,7 +454,25 @@
     const st = readBootstrapState();
     if (!st.pending) return false;
     if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
+    const pendingNames = (st.names || []).slice();
     clearBootstrapPending();
+    try {
+      const data = readMvuLatest();
+      const sd = data && data.stat_data;
+      if (sd && sd.角色 && pendingNames.length) {
+        let touched = false;
+        for (let i = 0; i < pendingNames.length; i++) {
+          const k = (typeof _findCharKey === 'function') ? (_findCharKey(sd.角色, pendingNames[i]) || pendingNames[i]) : pendingNames[i];
+          const ch = sd.角色[k];
+          if (ch && ch._quota && ch._quota._开局待判定 === true) {
+            ch._quota._开局待判定 = false;
+            ch._quota._开局来源 = '超时兜底';
+            touched = true;
+          }
+        }
+        if (touched) await writeMvuLatest(sd);
+      }
+    } catch (e) {}
     try { await autoBootstrapCharacter('fallback'); } catch (e) {}
     return true;
   }
@@ -467,15 +551,43 @@
       const latestTagMsg = getLatestAiMessage();
       const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
       const named = collectNamedCharsFromMessage(latestText);
-      /* 多人卡的关键词触发：世界书里认出来的角色，只要这一轮正文点到名，就当他要出场。
-         以前只认 Sylveina 标签 / 后台变量，模型漏写一轮，这个人就永远进不了档；
-         世界书条目本身就是触发器，比等模型写标签稳。 */
+      /* 关键词触发新登场角色：先查本轮已激活的世界书条目，再查全部世界书候选（取消 60 人截断）。
+         只要正文里点到角色名或它的关键词，就认出他本轮出场了，不再等 AI 写老标签。 */
+      if (mode === 'multi' || !tableEmpty) {
+        try {
+          const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+          for (let ai = 0; ai < activeSnaps.length; ai++) {
+            const ae = activeSnaps[ai];
+            if (!ae) continue;
+            const aKeys = Array.isArray(ae.keys) ? ae.keys : [];
+            const aContent = String(ae.content || '');
+            const aTitle = String(ae.title || ae.comment || '');
+            const looksLikeChar = /角色|人物|登场|性格|外貌|好感|NPC/i.test(aTitle + aContent.slice(0, 400)) || /[他她]/.test(aContent.slice(0, 500));
+            const cName = (typeof wbNameLike === 'function') ? wbNameLike(aTitle) : '';
+            if (cName && (latestText.indexOf(cName) >= 0 || aKeys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; }))) {
+              if (named.indexOf(cName) < 0) named.push(cName);
+            } else if (looksLikeChar && typeof wbNameLike === 'function') {
+              for (let ki = 0; ki < aKeys.length; ki++) {
+                const kn = wbNameLike(aKeys[ki]);
+                if (kn && latestText.indexOf(kn) >= 0 && aContent.indexOf(kn) >= 0 && named.indexOf(kn) < 0) {
+                  named.push(kn);
+                  break;
+                }
+              }
+            }
+          }
+        } catch (e) {}
+      }
       if (mode === 'multi' && typeof wbCharacterCandidates === 'function') {
         try {
-          const wbNames = wbCharacterCandidates().map(function (c) { return c.name; }).slice(0, 60);
-          for (let wi = 0; wi < wbNames.length; wi++) {
-            const nm = wbNames[wi];
-            if (nm && latestText.indexOf(nm) >= 0 && named.indexOf(nm) < 0) named.push(nm);
+          const wbCands = wbCharacterCandidates();
+          for (let wi = 0; wi < wbCands.length; wi++) {
+            const c = wbCands[wi];
+            const nm = c && c.name;
+            if (!nm) continue;
+            const hitName = latestText.indexOf(nm) >= 0;
+            const hitKey = !hitName && Array.isArray(c.keys) && c.keys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; });
+            if ((hitName || hitKey) && named.indexOf(nm) < 0) named.push(nm);
           }
         } catch (e) {}
       }
@@ -580,10 +692,9 @@
           if (!tableEmpty && n !== cardName) entry.重要度 = '次要';
           statData.角色[n] = entry;
         }
-        /* 开局首建：先挂成「等主 AI 写档案」。
-           初见骰标记为已完成，免得 0 值骨架在这一步被掷出一个起点 ——
-           初始数值只认主 AI 写的那条 [建档|…]。 */
-        if (tableEmpty && awaitingBootstrap) {
+        /* 开局首建或后期新登场角色：统一挂成「等主 AI 用同一套建档提示词写初始档案」，
+           不靠随机初见骰乱定关系起点 —— 初始数值只认主 AI 写的那条 [建档|…]。 */
+        if ((tableEmpty && awaitingBootstrap) || !tableEmpty) {
           if (!entry._quota || typeof entry._quota !== 'object') entry._quota = JSON.parse(JSON.stringify(fresh._quota));
           entry._quota._开局待判定 = true;
           entry._quota._初见待结算 = false;
@@ -593,6 +704,9 @@
         made.push(n);
       }
       if (!made.length) return null;
+      if (!tableEmpty) {
+        try { awaitingBootstrap = armBootstrapNewcomers(made); } catch (e) {}
+      }
       statData[MIGRATED_FLAG] = true;
 
       /* 先落盘，再结算初见。
@@ -639,10 +753,10 @@
       try { console.log('[月相] 自动建档：' + made.join('、') + (awaitingBootstrap ? ' / 等主 AI 写初始档案' : '') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
       if (reason !== 'silent') {
         const fmTxt = firstMeetNotes.length ? ' · 初见 ' + firstMeetNotes.join('、') : '';
-        const waitTxt = (tableEmpty && awaitingBootstrap) ? ' · 开局关系由 AI 结合角色卡与你的设定判断，下一条回复里出档案' : '';
+        const waitTxt = awaitingBootstrap ? ' · 初始关系将由 AI 复用建档提示词在下一轮补齐' : '';
         toast(tableEmpty
           ? '已建好档案骨架' + waitTxt + fmTxt
-          : '新角色已入档：' + made.join('、') + fmTxt, 'info');
+          : '新登场角色已入档：' + made.join('、') + waitTxt + fmTxt, 'info');
       }
       try { refreshPanel(); } catch (e) {}
       /* 建档完成 → 扫一遍世界书看有没有现成的时间线。只在「这条聊天还一条都没有」

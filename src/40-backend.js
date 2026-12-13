@@ -157,6 +157,28 @@
       });
     }
     _applyBackendVarLines(text, statData, out.applied);
+    /* 统一大标签 <MoonPhase>...</MoonPhase>：同步世界字段、在场/情绪/服饰与心声
+       注意：这里不立刻从 mes 剥掉整个 <MoonPhase> 块，因为 600ms 后的 runMoonCalculation 还要读里面的判定/肉体/嫉妒；
+       DOM 渲染层和 stripSylveinaTagsFromMessage 会立刻隐藏并在结算后彻底删干净。 */
+    try {
+      if (typeof parseMoonPhaseBlocks === 'function') {
+        const mb = parseMoonPhaseBlocks(text);
+        if (mb && mb.hasBlock) {
+          if (mb.backendLines.length) _applyBackendVarLines(mb.backendLines.join('\n'), statData, out.applied);
+          if (mb.voices.length && statData.角色) {
+            mb.voices.forEach(function(vObj) {
+              const key = _findCharKey(statData.角色, String(vObj.name || '').trim()) || '';
+              const ch = key ? statData.角色[key] : null;
+              const v = String(vObj.text || '').trim();
+              if (!ch || !v) return;
+              const prev = String(ch.心声 == null ? '' : ch.心声);
+              ch.心声 = v;
+              out.applied.push(key + (prev === v ? '.心声重复' : '.心声'));
+            });
+          }
+        }
+      }
+    } catch (e) {}
     /* [心声|角色名|内容]：先收进角色档，再从正文里删掉（玩家不该看到标签本身）。
        名字解析走和「角色.X.心声=」同一条 _findCharKey（全半角 / 空格 / 括号后缀都会归一化）。
        以前这里直接用 statData.角色[nm] 做精确匹配 —— 档案是按卡名建的（「长谷川 茗」），

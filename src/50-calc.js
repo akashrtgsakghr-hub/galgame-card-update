@@ -185,6 +185,7 @@
         if (!ch._quota) ch._quota = {};
         if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
+        const oldEBeforeTurn = Number(ch.好感度) || 0;
 
         try {
           /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
@@ -365,6 +366,19 @@
         if (gateLog) gateLogs.push(gateLog);
         syncStageWithAffection(ch);
         try { computePlayerConfession(ch, mode, currentTime); } catch (e) {}
+        /* 兜底捕捉非判定路径的好感变化（如突破失败惩罚、debuff 扣分、初见补掷等），确保增减必弹窗 */
+        try {
+          const finalEAfterTurn = Number(ch.好感度) || 0;
+          const totalEDiff = roundCent(finalEAfterTurn - oldEBeforeTurn);
+          const alreadyLoggedE = changedChars.some(function(item) { return item.name === name && item.field === '好感度'; });
+          if (totalEDiff !== 0 && !alreadyLoggedE) {
+            const stInfo = getRStageFromE(finalEAfterTurn);
+            changedChars.push({
+              name: name, field: '好感度', delta: totalEDiff, newValue: finalEAfterTurn,
+              reason: stInfo ? stInfo.name : ''
+            });
+          }
+        } catch (e) {}
 
         const newRAfterTurn = Number(ch.阶段值) || 0;
         if (newRAfterTurn !== oldRBeforeTurn) {
@@ -423,17 +437,18 @@
       if (eventLogs.length) { try { injectGateNotice(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })); } catch (e) {} }
       if (changedChars.length) {
         try {
-          /* 转折那一条带上 AI 给的理由 —— 玩家得看得见「这 18 分是为什么加的」，
-             否则跟以前一样像黑箱。 */
           const msg = changedChars.map(function(c) {
-            /* 事件计分一回合是 2.8、1.56 这种，直接拼会带出 2.8000000000000003 */
             const d = Math.round((Number(c.delta) || 0) * 100) / 100;
             const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
             return c.name + ' ' + c.field + ' ' + (d >= 0 ? '+' : '') + d + ' → ' + nv
               + (c.reason ? '（' + c.reason + '）' : '');
           }).join('；');
           console.log('[Doki] 数值更新：', msg);
-          toast('数值更新：' + msg, 'info');
+          if (typeof toastAffectionChanges === 'function') {
+            toastAffectionChanges(changedChars);
+          } else {
+            toast('数值更新：' + msg, 'info');
+          }
         } catch (e) {}
       }
       /* 攻略模式：五条挂点，全部包在 try 里 —— 这一段坏掉不许影响主结算。 */

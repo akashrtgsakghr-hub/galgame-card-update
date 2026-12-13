@@ -333,6 +333,9 @@
 }
 #moon-phase-panel .mp-head .mp-badge {
   align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 3px 7px !important;
   border-radius: 2px !important;
   border: 2px solid var(--k-border) !important;
@@ -341,6 +344,27 @@
   font: 600 9.5px/1.25 var(--k-font-pixel) !important;
   box-shadow: 2px 2px 0 var(--k-shadow) !important;
   white-space: nowrap;
+  cursor: pointer;
+}
+#moon-phase-panel .mp-head .mp-badge:hover {
+  border-color: var(--k-accent) !important;
+  background: #312336 !important;
+}
+#moon-phase-panel .mp-head .mp-badge.has-update {
+  border-color: var(--k-accent) !important;
+  background: #382334 !important;
+  color: #f8e8f1 !important;
+}
+#moon-phase-panel .mp-head .mp-badge-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #d483b2;
+  color: #1c131d;
+  font: 600 8.5px/1.1 var(--k-font-pixel);
+  letter-spacing: 0;
 }
 #moon-phase-panel .mp-head .mp-close {
   width: 36px !important;
@@ -1387,32 +1411,80 @@
     border-radius: 0 !important; border-width: 2px !important; outline: 0 !important; box-shadow: none !important;
     box-sizing: border-box !important;
   }
-  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 7px) 10px 8px !important; }
+  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 5px) 10px 6px !important; gap: 6px !important; }
   #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
   #moon-phase-mask .mp-os-nav { display: none !important; }
-  #moon-phase-mask .mp-os-main { padding: 8px 9px 10px; }
-  #moon-phase-mask .mp-lcd-card,
-  #moon-phase-mask .mp-lcd-screen,
-  #moon-phase-mask .mp-console-bezel { max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
-  #moon-phase-mask .mp-head .mp-title { font-size: 11.5px !important; }
-  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 9px !important; }
+  #moon-phase-mask .mp-os-main { padding: 6px 8px 10px !important; }
+  #moon-phase-mask .mp-head .mp-title { font-size: 11px !important; }
+  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 8.5px !important; }
   #moon-phase-mask .mp-head .mp-badge { padding: 2px 5px !important; font-size: 8.5px !important; }
-  #moon-phase-mask .mp-head .mp-close { width: 32px !important; height: 32px !important; flex: 0 0 32px !important; }
+  #moon-phase-mask .mp-head .mp-close { width: 30px !important; height: 30px !important; flex: 0 0 30px !important; }
+
+  /* 顶部 3 模式卡带条瘦身 */
+  #moon-phase-mask .mp-display-mode-switch { gap: 4px !important; margin: 0 0 6px !important; padding: 3px !important; }
+  #moon-phase-mask .mp-display-mode-switch button { min-height: 30px !important; padding: 4px 5px !important; font-size: 10.5px !important; }
+  #moon-phase-mask .mp-display-mode-switch button small { display: none !important; }
+
+  /* 顶部提示条瘦身：已就绪时收成单行，不再吃掉 140px 屏幕高度 */
+  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; margin: 0 0 6px !important; padding: 6px 9px !important; }
+  #moon-phase-mask .mp-guide-cta { width: 100%; min-height: 32px !important; padding: 5px 10px !important; }
+  #moon-phase-mask .mp-guide.is-ok { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-desc { display: none !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-main { gap: 4px 6px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-title { font-size: 10.5px !important; }
+  #moon-phase-mask .mp-guide.is-ok .mp-guide-cta { width: auto !important; min-height: 30px !important; padding: 4px 10px !important; font-size: 10px !important; }
+
+  /* 掌机屏紧凑化：去掉桌面键盘提示，菜单保留双列节省纵向空间 */
+  #moon-phase-mask #moon-phase-panel .mp-lcd-card {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 6px 8px 8px !important; margin-bottom: 7px !important; border-radius: 6px 6px 14px 6px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-console-bezel {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 0 2px 4px !important; margin-bottom: 5px !important; font-size: 8.5px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen {
+    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
+    padding: 7px 8px !important;
+  }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-head { margin-bottom: 5px !important; padding: 3px 6px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs { margin-bottom: 5px !important; padding-bottom: 5px !important; gap: 3px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs button { min-height: 26px !important; padding: 3px 2px !important; font-size: 10px !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot,
+  #moon-phase-mask #moon-phase-panel .mp-lcd-foot-hint { display: none !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-nav { margin-top: 6px !important; padding-top: 5px !important; }
   #moon-phase-mask .mp-grid { grid-template-columns: 1fr !important; }
-  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: 1fr !important; gap: 4px !important; }
-  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: 1fr !important; }
-  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; }
-  #moon-phase-mask .mp-guide-cta { width: 100%; }
+  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
+  #moon-phase-mask .mp-lcd-screen .mp-menu-card { min-height: 36px !important; padding: 5px 6px !important; }
+  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; gap: 4px !important; }
+
+  /* 手机端收起重复占屏的实体十字键与 AB 叠层，改为轻薄一行「说明书 / AI 钥匙」快捷条 */
+  #moon-phase-mask .mp-console-cluster {
+    display: flex !important; gap: 8px !important; padding: 6px 8px !important; margin-bottom: 7px !important;
+    justify-content: center !important; align-items: center !important;
+  }
+  #moon-phase-mask .mp-dpad-wrap,
+  #moon-phase-mask .mp-action-cluster,
+  #moon-phase-mask .mp-pill-labels,
+  #moon-phase-mask .mp-ctrl-hint,
+  #moon-phase-mask .mp-speaker-grill { display: none !important; }
+  #moon-phase-mask .mp-center-pills { flex: 1 1 100% !important; width: 100% !important; gap: 0 !important; }
+  #moon-phase-mask .mp-pill-row { display: flex !important; width: 100% !important; gap: 8px !important; }
+  #moon-phase-mask .mp-select-key,
+  #moon-phase-mask .mp-start-key {
+    flex: 1 1 0 !important; width: 50% !important; min-width: 0 !important; min-height: 30px !important;
+    padding: 4px 10px !important; font-size: 10.5px !important; transform: none !important;
+  }
 
   #moon-phase-mask .mp-os-bottom-nav {
     flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px; padding: 5px 5px calc(env(safe-area-inset-bottom, 0px) + 5px);
-    border-top: 3px solid var(--k-border-soft); background: #141017;
+    gap: 4px; padding: 4px 5px calc(env(safe-area-inset-bottom, 0px) + 4px);
+    border-top: 2px solid var(--k-border-soft); background: #141017;
   }
   #moon-phase-mask .mp-os-btab {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    min-height: 46px; padding: 4px 2px; border: 2px solid #302435; border-radius: 2px;
-    background: #1b1520; color: var(--k-fg-3); font: 600 9.5px/1.1 var(--k-font-pixel);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 42px; padding: 3px 2px; border: 2px solid #302435; border-radius: 2px;
+    background: #1b1520; color: var(--k-fg-3); font: 600 9px/1.1 var(--k-font-pixel);
     cursor: pointer; box-shadow: 2px 2px 0 var(--k-shadow); touch-action: manipulation;
   }
   #moon-phase-mask .mp-os-btab.active {
@@ -1421,25 +1493,11 @@
     box-shadow: inset 0 3px 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
   }
   #moon-phase-mask .mp-os-btab-ico { display: inline-flex; color: var(--k-accent); }
-
-  /* 窄屏完整保留紧凑实体掌机操控区 */
-  #moon-phase-mask .mp-console-cluster { gap: 6px !important; padding: 9px 10px !important; }
-  #moon-phase-mask .mp-dpad { width: 63px !important; height: 63px !important; flex: 0 0 63px !important; }
-  #moon-phase-mask .mp-dpad-center { top: 21px !important; left: 21px !important; width: 21px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-center::after { top: 5px !important; left: 5px !important; width: 11px !important; height: 11px !important; }
-  #moon-phase-mask .mp-dpad-up { top: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
-  #moon-phase-mask .mp-dpad-down { bottom: 0 !important; left: 21px !important; width: 21px !important; height: 23px !important; }
-  #moon-phase-mask .mp-dpad-left { left: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-right { right: 0 !important; top: 21px !important; width: 23px !important; height: 21px !important; }
-  #moon-phase-mask .mp-dpad-btn { font-size: 8.5px !important; }
-  #moon-phase-mask .mp-ctrl-hint { display: none; }
-  #moon-phase-mask .mp-pill-row { gap: 7px !important; }
-  #moon-phase-mask .mp-select-key, #moon-phase-mask .mp-start-key { min-width: 50px !important; min-height: 24px !important; padding: 3px 8px !important; font-size: 8.5px !important; }
-  #moon-phase-mask .mp-pill-labels { gap: 7px !important; font-size: 8px !important; }
-  #moon-phase-mask .mp-pill-labels span { min-width: 48px !important; }
-  #moon-phase-mask .mp-action-cluster { gap: 8px !important; }
-  #moon-phase-mask .mp-round-btn { width: 32px !important; height: 32px !important; min-width: 32px !important; font-size: 11px !important; }
-  #moon-phase-mask .mp-speaker-grill { display: none !important; }
+  #moon-modal-mask.mp-pixel-modal > div {
+    width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px) !important;
+    max-height: 88dvh !important; overflow-y: auto !important; box-sizing: border-box !important;
+    padding: 12px !important;
+  }
 }
 
 @media (min-width: 680px) and (max-height: 860px) {

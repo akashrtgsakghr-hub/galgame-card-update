@@ -114,13 +114,19 @@ async function _collectAllWorldbooks(includeDisabled) {
         if (!includeDisabled && entryDisabled) continue;
         const content = String(e.content || e.value || '');
         if (!content) continue;
+        let eKeys = [];
+        if (Array.isArray(e.key)) eKeys = e.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (Array.isArray(e.keys)) eKeys = e.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (typeof e.key === 'string') eKeys = e.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
         all.push({
           bookName: String(book.name || book.comment || ''),
           title: String(e.comment || e.key || e.name || '').trim(),
+          keys: eKeys,
           content: content,
           constant: e.constant === true,
           enabled: !entryDisabled,
-          bookEnabled: !bookDisabled
+          bookEnabled: !bookDisabled,
+          activated: false
         });
       }
     }
@@ -138,7 +144,11 @@ async function _collectAllWorldbooks(includeDisabled) {
         if (e.disable === true || e.enabled === false) continue;
         const content = String(e.content || e.value || '');
         if (!content) continue;
-        all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), content: content, constant: e.constant === true });
+        let eKeys = [];
+        if (Array.isArray(e.key)) eKeys = e.key.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (Array.isArray(e.keys)) eKeys = e.keys.map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        else if (typeof e.key === 'string') eKeys = e.key.split(/[,，、;；\n]/).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+        all.push({ bookName: bookName, title: String(e.comment || e.key || e.name || '').trim(), keys: eKeys, content: content, constant: e.constant === true, enabled: true, bookEnabled: true, activated: false });
       }
     }
     try { wbAppendOwnBooks(all, includeDisabled); } catch (e) {}

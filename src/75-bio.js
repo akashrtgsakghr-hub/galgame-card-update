@@ -733,8 +733,8 @@ async function readHeadWithLimit(res, limitBytes) {
       if (value && value.byteLength) {
         bytes += value.byteLength;
         buf += dec.decode(value, { stream: true });
-        // 已经看到版本号，或者读够了，就不再往下拉
-        if (/MOON_FORMULA_VERSION\s*=/.test(buf) || bytes >= limit) break;
+        // 读到版本号 + 完整公告（DEFAULT_UPDATE_URL 紧跟在 MOON_FORMULA_CHANGELOG 之后），或者读够了，就不再往下拉
+        if ((/MOON_FORMULA_VERSION\s*=/.test(buf) && (/DEFAULT_UPDATE_URL\s*=/.test(buf) || /MOON_FORMULA_CHANGELOG\s*=\s*"(?:\\.|[^"\\])*"\s*;/.test(buf))) || bytes >= limit) break;
       }
     }
   } finally {
@@ -896,9 +896,16 @@ async function checkForUpdates(silent) {
       if (m) remoteVersion = m[1];
     }
     if (!remoteInfo) {
-      const changelogMatch = text.match(/MOON_FORMULA_CHANGELOG\s*=\s*("(?:\\.|[^"\\])*")/);
-      if (changelogMatch) {
-        try { remoteInfo = JSON.parse(changelogMatch[1]); } catch (e) {}
+      /* 支持单行与多行 "+" 拼接的 MOON_FORMULA_CHANGELOG，保证拉取完整更新公告而非只截第一行 */
+      const blockMatch = text.match(/MOON_FORMULA_CHANGELOG\s*=\s*([\s\S]*?);/);
+      if (blockMatch && blockMatch[1]) {
+        const parts = [];
+        const strRe = /"(?:\\.|[^"\\])*"/g;
+        let sm;
+        while ((sm = strRe.exec(blockMatch[1])) !== null) {
+          try { parts.push(JSON.parse(sm[0])); } catch (e) {}
+        }
+        if (parts.length) remoteInfo = parts.join('');
       }
     }
     if (!remoteVersion) {
@@ -1012,21 +1019,34 @@ function showUpdateStaleDialog(remoteVersion, got) {
       } });
 }
 
+let _lastAutoUpdateCheckAt = 0;
+function maybeAutoCheckUpdates() {
+  try {
+    if (_cachedUpdateInfo) return;
+    const cfg = getUpdateConfig();
+    if (!cfg || !cfg.autoCheck || !cfg.url) return;
+    const now = Date.now();
+    if (now - _lastAutoUpdateCheckAt < 10 * 60 * 1000) return;
+    _lastAutoUpdateCheckAt = now;
+    checkForUpdates(true);
+  } catch (e) {}
+}
+
 function showUpdateAvailableDialog(remote) {
   const html =
     '<div style="font-size:12px;color:#cbd5e1;line-height:1.8;margin-bottom:10px;">' +
-      '发现新版本：<b style="color:#fde047;">v' + remote.version + '</b><br>' +
-      '当前版本：<span style="color:#94a3b8;">v' + MOON_FORMULA_VERSION + '</span>' +
-      (remote.sourceLabel ? '<br><span style="font-size:10.5px;color:#64748b;">线路：' + _updEsc(remote.sourceLabel) + (remote.switched ? '（默认线路不通，已自动切换）' : '') + '</span>' : '') +
+      '发现新版本：<b style="color:#fde047;">v' + _updEsc(remote.version) + '</b>　<span style="color:#94a3b8;font-size:11px;">（当前 v' + _updEsc(MOON_FORMULA_VERSION) + '）</span>' +
+      (remote.sourceLabel ? '<br><span style="font-size:10.5px;color:#64748b;">更新线路：' + _updEsc(remote.sourceLabel) + (remote.switched ? '（默认线路不通，已自动切换）' : '') + '</span>' : '') +
     '</div>' +
     (remote.info
-      ? '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;line-height:1.7;max-height:240px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
-      : '') +
-    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「✅ 确定更新」后，脚本会自动下载新版本并写入，然后刷新页面。<br>直连下载不通会自动换国内镜像；若连写入也失败，会降级为「复制到剪贴板 + 提示手动替换」。</div>';
-  showModalDialogCancelable('🔄 发现新版本 v' + remote.version, html,
+      ? '<div style="font-size:11px;font-weight:600;color:#ebd0df;margin-bottom:5px;">📢 v' + _updEsc(remote.version) + ' 最新更新公告</div>' +
+        '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.18);border-radius:9px;font-size:11px;color:#cbd5e1;line-height:1.75;max-height:260px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
+      : '<div style="padding:9px 11px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;margin-bottom:10px;">远端暂未附带公告正文，可以直接一键更新体验最新改动。</div>') +
+    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后刷新页面即可生效（原有存档与设置不受影响）。</div>';
+  showModalDialogCancelable('✨ 发现新版本 v' + remote.version, html,
     function() { doAutoUpdate(remote); },
     function() { toast('已取消更新', 'info'); },
-    { confirmText: '✅ 确定更新', cancelText: '稍后再说' });
+    { confirmText: '🚀 一键更新', cancelText: '稍后再说' });
 }
 
 function showUpdateAnnouncementOnce() {

@@ -80,7 +80,176 @@
      两端的定界符也只认方括号类：以前把 ） 也算成合法闭合符，
      于是模型漏写 ] 而内容里又刚好有个 ） 时，正则就把半个标签当完整标签吃掉，
      剩下的「后面还有正文」接在括号后面 —— 玩家看到半句标签。现在漏写 ] 就整行留着。 */
-  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d\r\n]+)[|\uff5c]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
+  const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d\r\n]+)[|\uff5c\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
+
+  /* ── 统一大标签状态块：<MoonPhase>...</MoonPhase> ──────────────────────
+     把原本分散在正文末尾的多条零碎标签（时间/地点/在场/情绪/心声/判定/肉体/嫉妒/建档）
+     合并成上下一对标签包裹的统一状态块；多角色只需重复同一套 [角色|名字] 模板，无人数上限。
+     所有旧版零碎标签仍完全兼容，不影响老存档与旧测试。 */
+  const MOON_BLOCK_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;)|$)/gi;
+  const MOON_BLOCK_DETECT_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)/i;
+
+  function _parseMoonDimLine(charName, dim, label, rawVal) {
+    const v = String(rawVal || '').trim();
+    if (!v || /^(?:0|\+0|-0|无|不变|无变化|none|-)$/i.test(v)) return null;
+    if (/[|｜\u4e28\u2223]/.test(v)) {
+      const p = parseSylveinaBody((charName ? charName + '|' : '') + v, '[' + label + '|' + v + ']');
+      if (!p) return null;
+      p.dimension = dim;
+      p.dimLabel = label;
+      return p;
+    }
+    const m = v.match(/^([+\-＋－−—]?)\s*(\d+(?:\.\d+)?)$/);
+    if (!m) return null;
+    const num = parseFloat(m[2]);
+    if (!isFinite(num) || num === 0) return null;
+    const isNeg = m[1] === '-' || m[1] === '－' || m[1] === '−' || m[1] === '—';
+    return {
+      charName: charName || '',
+      eventType: '日常',
+      level: 'L',
+      direction: isNeg ? '负向' : '正向',
+      sign: isNeg ? '-' : '+',
+      baseValue: num,
+      dimension: dim,
+      dimLabel: label,
+      fullMatch: label + '=' + v
+    };
+  }
+
+  function parseMoonPhaseBlocks(mes) {
+    const res = {
+      hasBlock: false,
+      world: {},
+      names: [],
+      voices: [],
+      judges: [],
+      dims: [],
+      bootstraps: [],
+      events: [],
+      backendLines: []
+    };
+    if (!mes || typeof mes !== 'string' || !MOON_BLOCK_DETECT_RE.test(mes)) return res;
+    const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
+    let m;
+    while ((m = re.exec(mes)) !== null) {
+      res.hasBlock = true;
+      const body = String(m[1] || '');
+      const lines = body.split(/\r?\n/);
+      let curChar = null;
+      const flushCharBoot = function(ctx) {
+        if (!ctx || !ctx.bootRaw) return;
+        const parts = ctx.bootRaw.split(/[|｜\u4e28\u2223]/).map(function(x) { return x.trim(); });
+        const nums = []; const texts = [];
+        for (let i = 0; i < parts.length; i++) {
+          const pp = parts[i];
+          const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
+          if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
+          if (pp) texts.push(pp);
+        }
+        if (nums.length) {
+          let emo = '', voi = '', basis = '';
+          if (texts.length === 1) {
+            basis = texts[0];
+          } else if (texts.length === 2) {
+            if (texts[0].length <= 8 && !/[，。！？,.!?]/.test(texts[0])) { emo = texts[0]; basis = texts[1]; }
+            else { voi = texts[0]; basis = texts[1]; }
+          } else if (texts.length >= 3) {
+            emo = texts[0]; voi = texts[1]; basis = texts.slice(2).join(' ');
+          }
+          res.bootstraps.push({
+            charName: ctx.name,
+            E: nums[0],
+            P: nums.length > 1 ? nums[1] : 0,
+            emoji: emo || ctx.emoji || '',
+            voice: voi || ctx.voice || '',
+            basis: basis,
+            index: m.index,
+            end: re.lastIndex,
+            fullMatch: m[0]
+          });
+        }
+        ctx.bootRaw = '';
+      };
+
+      for (let li = 0; li < lines.length; li++) {
+        const rawLine = String(lines[li] || '').trim();
+        if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
+
+        let headerName = '';
+        const hm1 = rawLine.match(/^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d]+?)[\]\u3015\u3011\uff3d]$/);
+        const hm2 = !hm1 && rawLine.match(/^[\[\u3014\u3010\uff3b]\s*([^|｜\u4e28\u2223\]\u3015\u3011\uff3d:：=＝]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/);
+        const hm3 = (!hm1 && !hm2) && rawLine.match(/^#{2,4}\s*(?:角色\s*[:：|｜]\s*)?([^\r\n]{1,24})$/);
+        if (hm1) headerName = String(hm1[1] || '').trim();
+        else if (hm2 && !/^(?:世界|环境|全局|说明|格式|备注|事件|判定|心声|肉体|嫉妒|建档|转折|Sylveina)$/i.test(String(hm2[1] || '').trim())) {
+          headerName = String(hm2[1] || '').trim();
+        } else if (hm3 && !/^(?:世界|环境|全局|说明|格式|备注)/i.test(String(hm3[1] || '').trim())) {
+          headerName = String(hm3[1] || '').trim();
+        }
+        if (headerName) {
+          if (curChar) flushCharBoot(curChar);
+          curChar = { name: headerName, emoji: '', voice: '', bootRaw: '' };
+          if (res.names.indexOf(headerName) < 0) res.names.push(headerName);
+          continue;
+        }
+
+        if (/^[\[\u3014\u3010\uff3b]\s*(?:判定|心声|肉体|嫉妒|建档|事件|Sylveina)\s*[|｜\u4e28\u2223]/i.test(rawLine)) {
+          continue;
+        }
+        if (/^(?:世界|角色)\s*[.．]/.test(rawLine)) {
+          res.backendLines.push(rawLine);
+          continue;
+        }
+
+        const kv = rawLine.match(/^([^\s=＝:：]{1,12})\s*[=＝:：]\s*([\s\S]*)$/);
+        if (!kv) continue;
+        const k = String(kv[1] || '').trim();
+        const val = String(kv[2] || '').trim();
+        if (!val) continue;
+
+        if (!curChar && /^(?:时间|世界时间|日期)$/.test(k)) { res.world.时间 = val; res.backendLines.push('世界.时间=' + val); continue; }
+        if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
+        if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
+        if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
+        if (!curChar && /^(?:事件)$/.test(k)) {
+          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
+          evs.forEach(function(e) { res.events.push(e); });
+          continue;
+        }
+        if (!curChar) continue;
+
+        const cn = curChar.name;
+        if (/^(?:在场|出场)$/.test(k)) {
+          const away = /^(?:否|不在场|离场|不在|缺席|false|0|no|off)$/i.test(val);
+          res.backendLines.push('角色.' + cn + '.在场=' + (away ? 'false' : 'true'));
+        } else if (/^(?:情绪|神情|心情)$/.test(k)) {
+          curChar.emoji = val;
+          res.backendLines.push('角色.' + cn + '.情绪=' + val);
+        } else if (/^(?:服饰|装束|衣着|穿着)$/.test(k)) {
+          res.backendLines.push('角色.' + cn + '.服饰=' + val);
+        } else if (/^(?:心声|内心|内心话)$/.test(k)) {
+          curChar.voice = val;
+          res.voices.push({ name: cn, text: val, fullMatch: rawLine, index: m.index, end: re.lastIndex });
+        } else if (/^(?:判定|好感判定|好感)$/.test(k)) {
+          const jList = _parseJudgeTagFromString('[判定|' + cn + '|' + val + ']', m.index, re.lastIndex);
+          jList.forEach(function(j) { res.judges.push(j); });
+        } else if (/^(?:肉体|欲望|肉体值|亲密)$/.test(k)) {
+          const d = _parseMoonDimLine(cn, 'P', '肉体', val);
+          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
+        } else if (/^(?:嫉妒|醋意|暗涌|嫉妒值)$/.test(k)) {
+          const d = _parseMoonDimLine(cn, 'I', '嫉妒', val);
+          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
+        } else if (/^(?:建档|初始建档)$/.test(k)) {
+          curChar.bootRaw = val;
+        } else if (/^(?:事件)$/.test(k)) {
+          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
+          evs.forEach(function(e) { res.events.push(e); });
+        }
+      }
+      if (curChar) flushCharBoot(curChar);
+    }
+    return res;
+  }
 
   function extractVoiceTags(mes) {
     const out = [];
@@ -94,6 +263,10 @@
       if (!name || !value) continue;
       out.push({ name: name, text: value, fullMatch: m[0], index: m.index, end: re.lastIndex });
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.voices.length) blk.voices.forEach(function(v) { out.push(v); });
+    } catch (e) {}
     return out;
   }
 
@@ -144,6 +317,10 @@
       parsed.end = re.lastIndex;
       out.push(parsed);
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.dims.length) blk.dims.forEach(function(d) { out.push(d); });
+    } catch (e) {}
     return out;
   }
 
@@ -238,14 +415,12 @@
     return '平';
   }
 
-  function extractAllEventTags(mes) {
+  function _parseEventTagFromString(text, overrideIdx, overrideEnd) {
     const out = [];
-    if (!mes) return out;
-    const text = String(mes);
     const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
     let m;
     while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
       if (!parts.length) continue;
       let name = '', type = '', rounds = 0, mood = '';
       for (let i = 0; i < parts.length; i++) {
@@ -257,15 +432,26 @@
         if (!mood) mood = normalizeEventMood(p);
       }
       name = String(name || '').replace(/\s+/g, ' ').trim();
-      if (!name || name.length > 24) continue;           // 没名字就没法续接，直接丢
+      if (!name || name.length > 24) continue;
       out.push({
         name: name,
         type: type || '日常',
         rounds: rounds,
         mood: mood || '平',
-        index: m.index, end: re.lastIndex, fullMatch: m[0]
+        index: overrideIdx != null ? overrideIdx : m.index, end: overrideEnd != null ? overrideEnd : re.lastIndex, fullMatch: m[0]
       });
     }
+    return out;
+  }
+
+  function extractAllEventTags(mes) {
+    if (!mes) return [];
+    const text = String(mes);
+    const out = _parseEventTagFromString(text);
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.events.length) blk.events.forEach(function(ev) { out.push(ev); });
+    } catch (e) {}
     return out;
   }
 
@@ -303,10 +489,10 @@
        格式（脚本收走后玩家看不到）：
          [建档|角色名|好感度|肉体值|情绪|心声|依据]
        数值只作初始值，之后一律由判定标签推进 —— 这条只负责「开局第一笔」。 */
-  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
 
   function parseBootstrapTagBody(body) {
-    const parts = String(body || '').split(/[|｜]/).map(function (s) { return String(s).trim(); });
+    const parts = String(body || '').split(/[|｜\u4e28\u2223]/).map(function (s) { return String(s).trim(); });
     if (parts.length < 3) return null;
     const name = String(parts[0] || '').replace(/^[\s"'「『【]+|[\s"'」』】]+$/g, '').trim();
     if (!name) return null;
@@ -354,10 +540,14 @@
       parsed.fullMatch = m[0];
       out.push(parsed);
     }
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.bootstraps.length) blk.bootstraps.forEach(function(b) { out.push(b); });
+    } catch (e) {}
     return out;
   }
 
-  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
   const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
@@ -366,14 +556,12 @@
     return JUDGE_DIRS[s] || JUDGE_DIRS[s.replace(/[^正负无向变化增加减少升降不持平均]/g, '')] || '';
   }
 
-  function extractAllJudgeTags(mes) {
+  function _parseJudgeTagFromString(text, overrideIdx, overrideEnd) {
     const out = [];
-    if (!mes) return out;
-    const text = String(mes);
     const re = new RegExp(JUDGE_TAG_GLOBAL_RE.source, 'gi');
     let m;
     while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
       if (!parts.length) continue;
       let charName = '', type = '', mood = '', dir = '', degree = '', why = '';
       for (let i = 0; i < parts.length; i++) {
@@ -382,21 +570,34 @@
         if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
         if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
         if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
-        if (!charName && (type || dir || degree || mood)) { why = p; continue; }   // 前面的类别字段后面的都算依据
+        if (!charName && (type || dir || degree || mood)) { why = p; continue; }
         if (!charName) { charName = p; continue; }
         why = why ? (why + ' ' + p) : p;
       }
-      if (!dir) continue;                                  // 没有方向就不结算
+      if (!dir) continue;
       why = String(why || '').replace(/\s+/g, ' ').trim();
-      if (dir !== '无' && why.length < 4) continue;          // 没依据不许加分，也不许扣分
+      if (dir !== '无' && why.length < 4) continue;
       if (dir === '无') degree = '普通';
       if (!degree) degree = '普通';
       out.push({
         charName: charName, type: type || '日常', mood: mood || '平',
         dir: dir, degree: degree, why: why.slice(0, 60),
-        index: m.index, end: re.lastIndex, fullMatch: m[0]
+        index: overrideIdx != null ? overrideIdx : m.index,
+        end: overrideEnd != null ? overrideEnd : re.lastIndex,
+        fullMatch: m[0]
       });
     }
+    return out;
+  }
+
+  function extractAllJudgeTags(mes) {
+    if (!mes) return [];
+    const text = String(mes);
+    const out = _parseJudgeTagFromString(text);
+    try {
+      const blk = parseMoonPhaseBlocks(text);
+      if (blk.judges.length) blk.judges.forEach(function(j) { out.push(j); });
+    } catch (e) {}
     return out;
   }
 

@@ -478,10 +478,10 @@
          一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
          标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
          排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
-      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       /* 老版本那种用圆括号包起来的 Sylveina 标签 */
-      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
-      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c]([^|\uff5c\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
+      const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜\u4e28\u2223][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
       const state = loadLocalState();
       const chars = (state && state.stat_data && state.stat_data.角色) || {};
       /* 扫最近 12 条，不只 6 条：多人卡一屏里可能连着好几轮都没剥干净，
@@ -496,10 +496,23 @@
             if (legacy[k].parentNode) legacy[k].parentNode.removeChild(legacy[k]);
           }
         } catch (e) {}
+        /* 统一大标签 <MoonPhase>...</MoonPhase>：若酒馆把它当成自定义 HTML 节点解析了，直接删掉 DOM 节点 */
+        try {
+          const moonNodes = el.querySelectorAll('moonphase, moonstatus, .mp-moon-block');
+          for (let mk = 0; mk < moonNodes.length; mk++) {
+            if (moonNodes[mk].parentNode) moonNodes[mk].parentNode.removeChild(moonNodes[mk]);
+          }
+        } catch (e) {}
         const textSample = el.textContent || '';
-        if (!/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜]/i.test(textSample)) continue;
+        const htmlSample = el.innerHTML || '';
+        const hasMoonBlock = (typeof MOON_BLOCK_DETECT_RE !== 'undefined') && (MOON_BLOCK_DETECT_RE.test(textSample) || MOON_BLOCK_DETECT_RE.test(htmlSample));
+        if (!hasMoonBlock && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
-        let stripped = rawHtml.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
+        let stripped = rawHtml;
+        if (hasMoonBlock && typeof MOON_BLOCK_RE !== 'undefined') {
+          stripped = stripped.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), '');
+        }
+        stripped = stripped.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
         /* 心声只清「已经入档」的角色 —— 跟 ingestBackendVariables 一条口径：
            名字对不上任何档案时原样留着，那可能是还没入档的新人，宁可让玩家
            看到一行怪东西，也别吞掉可能是伏笔的内容。 */
@@ -554,6 +567,8 @@
     } catch (e) {}
     sanitizeSylveinaRegexTail();
     beautifySylveinaTagsInDom();
+    /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补一次延迟清洗避免 [心声|…] 重新露出来 */
+    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
     setTimeout(function() {

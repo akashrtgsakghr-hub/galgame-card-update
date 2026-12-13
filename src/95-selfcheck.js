@@ -352,7 +352,7 @@
       '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
       '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
       '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
-      '<span class="mp-badge" style="cursor:pointer;' + (_cachedUpdateInfo ? 'border-color:rgba(244,114,208,.6);color:#ffb3e8;' : '') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? ' · 有新版' : '') + '</span>' +
+      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
       '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
       /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
       '<div class="mp-os-shell">' +
@@ -849,18 +849,20 @@
         }
       });
     }
+const _openVersionUpdate = function() {
+  if (_cachedUpdateInfo) {
+    showUpdateAvailableDialog(_cachedUpdateInfo);
+    return;
+  }
+  const cfg = getUpdateConfig();
+  if (!cfg.url) { openUpdateConfigDialog(panel); return; }
+  checkForUpdates(false);
+};
 const _badgeEl = panel.querySelector('#moon-version-badge');
-if (_badgeEl) {
-  _badgeEl.addEventListener('click', function() {
-    if (_cachedUpdateInfo) {
-      showUpdateAvailableDialog(_cachedUpdateInfo);
-      return;
-    }
-    const cfg = getUpdateConfig();
-    if (!cfg.url) { openUpdateConfigDialog(panel); return; }
-    checkForUpdates(false);
-  });
-}
+if (_badgeEl) _badgeEl.addEventListener('click', _openVersionUpdate);
+const _verPillEl = panel.querySelector('#moon-version-pill');
+if (_verPillEl) _verPillEl.addEventListener('click', _openVersionUpdate);
+try { if (typeof maybeAutoCheckUpdates === 'function') maybeAutoCheckUpdates(); } catch (e) {}
 
 bindClick('#moon-phase-update', function() {
   if (_cachedUpdateInfo) { showUpdateAvailableDialog(_cachedUpdateInfo); return; }

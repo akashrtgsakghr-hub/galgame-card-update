@@ -202,6 +202,54 @@
   function toast(msg, type) {
     try { const t = mainWin.toastr; if (t && t[type]) t[type](msg, '', { timeOut: 2600, positionClass: 'toast-top-center' }); } catch (e) {}
   }
+  /* 好感度 / 数值变化弹窗：直接调用酒馆原生 toastr，多角色竖排合在一条弹窗里，增减都会弹 */
+  function toastAffectionChanges(changes, opts) {
+    try {
+      const list = (Array.isArray(changes) ? changes : []).filter(function(c) {
+        return c && c.name && Number(c.delta) !== 0 && isFinite(Number(c.delta));
+      });
+      if (!list.length) return false;
+      const t = mainWin.toastr;
+      if (!t) return false;
+      const esc = function(s) {
+        return String(s == null ? '' : s)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      };
+      /* 好感度变化排在最前面，其余维度紧随其后 */
+      const ordered = list.slice().sort(function(a, b) {
+        const ae = (a.field === '好感度') ? 0 : 1;
+        const be = (b.field === '好感度') ? 0 : 1;
+        return ae - be;
+      });
+      const affOnly = ordered.filter(function(c) { return c.field === '好感度'; });
+      const judgePool = affOnly.length ? affOnly : ordered;
+      const hasUp = judgePool.some(function(c) { return Number(c.delta) > 0; });
+      const hasDown = judgePool.some(function(c) { return Number(c.delta) < 0; });
+      const toastType = (hasUp && !hasDown) ? 'success' : ((!hasUp && hasDown) ? 'warning' : 'info');
+      const lines = ordered.map(function(c) {
+        const d = Math.round((Number(c.delta) || 0) * 100) / 100;
+        const nv = Math.round((Number(c.newValue) || 0) * 100) / 100;
+        const arrow = d > 0 ? '▲' : '▼';
+        const sign = d > 0 ? '+' : '';
+        const fieldLabel = c.field || '好感度';
+        return arrow + ' ' + esc(c.name) + ' ' + esc(fieldLabel) + ' ' + sign + d + ' → ' + nv
+          + (c.reason ? '（' + esc(c.reason) + '）' : '');
+      });
+      const title = (opts && opts.title) || (affOnly.length ? '好感度变化' : '数值更新');
+      const bodyHtml = lines.join('<br>');
+      const fn = t[toastType] || t.info;
+      if (typeof fn === 'function') {
+        fn.call(t, bodyHtml, title, {
+          timeOut: lines.length > 1 ? 4200 : 3200,
+          positionClass: 'toast-top-center',
+          escapeHtml: false
+        });
+        return true;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
   function getAdaptModelPref() {
     try {
       const v = mainWin.localStorage.getItem(ADAPT_MODEL_PREF_KEY) || '';

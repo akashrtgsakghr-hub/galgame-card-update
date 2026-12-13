@@ -4362,9 +4362,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
     if (bodyEl) mesText = bodyEl.textContent || '';
   }
 
-  var validCharKeys = Object.keys(charsData).filter(function(k) {
+  var allValidCharKeys = Object.keys(charsData).filter(function(k) {
     return k && k !== 'You' && k !== '你' && k !== 'User' && k.toLowerCase() !== 'guest' && !isBlacklisted(k) && !/^\d+$/.test(k);
   });
+  var presentCharKeys = allValidCharKeys.filter(function(k) {
+    return charsData[k] && charsData[k]['在场'] !== false;
+  });
+  var validCharKeys = presentCharKeys.length ? presentCharKeys : allValidCharKeys;
 
   var primaryName = '';
 
@@ -4689,10 +4693,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     });
   }
 
-  Object.keys(charsData).forEach(function (name) {
+  validCharKeys.forEach(function (name) {
     if (name === primaryName) return;
-    if (isBlacklisted(name)) return;
-    if (/^\d+$/.test(name)) return;
     var c = charsData[name] || {};
     var imp = clean(c['重要度'], '次要');
     if (IMP_ORDER[imp] == null) imp = '次要';
@@ -4710,7 +4712,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '嫉妒值': cleanNum(c['嫉妒值']),
         '情绪': clean(c['情绪'], '😐'),
         '心声': clean(c['心声'], '……'),
-        '在场': c['在场'] === true,
+        '在场': c['在场'] !== false,
         '重要度': imp
       },
       isHero: false
@@ -5224,7 +5226,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const leadName = prophetPickLead(names, chars);
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const leadName = prophetPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
     const leadHeadlinePreview = leadName + ' · ' + prophetStageOf(getRStageFromE(Number(lead.好感度) || 0).r).head;
     const foldWithPreview = '<button type="button" class="mpp-fold" aria-expanded="' + (keepOpen ? 'true' : 'false') + '">' +
@@ -5233,11 +5237,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<span class="mpp-fold-sub">' + skinEsc(leadHeadlinePreview) + '</span>' +
       '<span class="mpp-fold-hint"><span class="mpp-fold-closed">展开今日头版</span><span class="mpp-fold-open">收起</span></span>' +
       '</button>';
-    /* 多人卡：所有人都在「本市简讯」里出现，不在场的也要给数值 ——
-       以前直接丢掉不在场角色，5 个人的卡只看得到 2 个。 */
-    const others = names.filter(function(n) {
+    /* 楼内头版只显示在场角色，不设人数上限；离场人物可点完整特刊查看 */
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -5688,11 +5691,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const leadName = dibaoPickLead(names, chars);
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const leadName = dibaoPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
-    const others = names.filter(function(n) {
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -5837,10 +5842,14 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    /* 主角：在场且好感最高的那个 */
-    let leadName = names[0];
+    /* 只显示在场角色、不设人数上限；若全员离场则兜底保留主角一张防止空屏 */
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+
+    /* 主角：在场且重要度/好感最高的那个 */
+    let leadName = visibleNames[0];
     let best = -Infinity;
-    names.forEach(function(n) {
+    visibleNames.forEach(function(n) {
       const c = chars[n] || {};
       const e = Number(c.好感度);
       /* 先看档案里标了「主要」的那个，再比在场，最后比好感 */
@@ -5855,9 +5864,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const affection = clNum(lead.好感度);
     const affectionPct = Math.max(0, Math.min(100, Number(lead.好感度) || 0));
 
-    const others = names.filter(function(n) {
+    const others = visibleNames.filter(function(n) {
       return n !== leadName;
-    }).slice(0, 8).map(function(n) {
+    }).map(function(n) {
       const c = chars[n] || {};
       return {
         name: n,
@@ -6103,10 +6112,11 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    const keys = Object.keys(chars).filter(function(k) {
-      /* 多人卡里不在场的角色也要有卡 —— 玩家需要看到全员数值，而不是只剩在场那两三个 */
+    const allKeys = Object.keys(chars).filter(function(k) {
       return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && (typeof chars[k] === 'object');
     });
+    const presentKeys = allKeys.filter(function(k) { return chars[k].在场 !== false; });
+    const keys = presentKeys.length ? presentKeys : allKeys.slice(0, 1);
 
     if (!keys.length) {
       deck.innerHTML = '<div class="card-stage"><div class="card-washi"><div class="washi-inner-box empty-card">NO CARDS PRESENT</div></div></div>';
