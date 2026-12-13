@@ -35,17 +35,13 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.9';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.9 机制升级：彻底修好大标签外露 + 全新正式建档核验 + 角色档案改绿灯按需触发 + 隐藏具体数字只给阶段定义 + 肉体/嫉妒双封顶 100】\n" +
+  const MOON_FORMULA_VERSION = '5.21.10';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.10 小优化：一键更新完成后自动刷新页面，无需手动刷新】\n" +
     "\n" +
-    "这一版重点修掉了大标签在酒馆里偶尔露出来的问题，同时把建档思路、角色注入方式和肉体/嫉妒上限全部理顺，老存档直接接着玩，不用重开。\n" +
+    "这一版只做了一项顺手小改进，老存档直接接着玩，不用重开。\n" +
     "\n" +
-    "- **彻底修好状态大标签露在气泡里**：把大标签外壳从容易被酒馆安全过滤吃掉的尖括号换成了稳妥的方括号，并补上孤立文本兜底清理；以后聊天气泡里只留干干净净的故事正文和渲染好的状态卡，不再露出一大串后台字样。\n" +
-    "- **重写正式建档思路，每轮自动看有没有新人物**：废掉以前容易乱拍高分的简短建档提示，换上全新的分步核验流程——AI 每轮先检查有没有新人物登场，没有就直接跳过不建档；有新人就在当轮先查清共处史、把角色性格热情和单次帮忙从真实关系里剥开、走完自检再给初始关系，初见不再动不动给到 50 多分，而且已建好档案的老角色绝不会被误覆盖。\n" +
-    "- **世界书反向宽松自动建档**：只要酒馆本轮把某个人物绿灯条目激活进了上下文，就算正文里只叫了昵称、没写全名，脚本也会自动帮Ta建档；常驻蓝灯条目则要最近真的提到Ta才入档，地图、忍术、时间线这类非人物词条会自动跳过。\n" +
-    "- **角色档案与小抄改成「绿灯按需触发」，彻底省字数不串戏**：脚本里存着的角色档案、关系资料和角色小抄不再每轮全员一股脑塞给 AI——最近几轮提到谁（正名、简称、世界书激活都算），就只注入谁的资料，没提到的不在场角色零占用。\n" +
-    "- **不再把具体数字发给 AI，只发阶段与定义**：玩家自己在面板和状态卡里照样看精确数字，但发给 AI 的提示里不再带任何具体分值，只告诉 AI 当前的关系阶段、欲望阶段和嫉妒阶段以及对应含义，演出更自然、不瞎报数。\n" +
-    "- **肉体值与嫉妒值规则收紧**：肉体值和嫉妒值统一封顶 100（最低 0）；嫉妒值单轮最多加 5 点，没触发吃醋的回合默认每轮自然回落 0.5 点，慢慢退潮不再一直卡死高位。";
+    "- **一键更新完成后自动刷新页面**：点「一键更新」把新版写进酒馆后，会自动触发一次整页刷新让新版直接生效，不用再手动点浏览器刷新按钮。\n" +
+    "- **修掉以前容易漏刷的坑**：以前酒馆助手重载脚本时会把脚本内的刷新倒计时清掉，同一标签页连续升级也会被旧标记拦住；现在改由宿主页面接管单次自动刷新，并按新版本号独立记账，只刷一次、既不漏刷也不会反复刷。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -7332,7 +7328,7 @@ function showUpdateAvailableDialog(remote) {
       ? '<div style="font-size:11px;font-weight:600;color:#ebd0df;margin-bottom:5px;">📢 v' + _updEsc(remote.version) + ' 最新更新公告</div>' +
         '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.18);border-radius:9px;font-size:11px;color:#cbd5e1;line-height:1.75;max-height:260px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
       : '<div style="padding:9px 11px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;margin-bottom:10px;">远端暂未附带公告正文，可以直接一键更新体验最新改动。</div>') +
-    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后刷新页面即可生效（原有存档与设置不受影响）。</div>';
+    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后会自动刷新页面生效，无需手动刷新（原有存档与设置不受影响）。</div>';
   showModalDialogCancelable('✨ 发现新版本 v' + remote.version, html,
     function() { doAutoUpdate(remote); },
     function() { toast('已取消更新', 'info'); },
@@ -7438,6 +7434,13 @@ async function doAutoUpdate(remote) {
   }
 
   showLoadingDialog('正在写入更新…');
+  /* 先在宿主 localStorage 记一笔「更新完成待自动刷新」：
+     酒馆助手改写脚本树时可能当场销毁当前 iframe，导致 iframe 内的定时器来不及执行；
+     新脚本加载后读到这笔标记也能自动补刷一次，确保无需手动刷新。 */
+  try {
+    const lsPre = (mainWin && mainWin.localStorage) || localStorage;
+    if (lsPre) lsPre.setItem(AUTORELOAD_KEY, String(remote.version || '1'));
+  } catch (e) {}
   let okTH = false;
   try { okTH = await tryApplyUpdateViaTavernHelper(code); } catch (e) { _autoUpdateScriptWriteDiagnostic = '酒馆助手脚本写入接口报错：' + String(e && e.message || e); try { console.warn('[Moon] TavernHelper 脚本更新接口失败:', e); } catch (e2) {} }
   const okLS = okTH ? false : tryApplyUpdateToStorage(code);
@@ -7447,15 +7450,41 @@ async function doAutoUpdate(remote) {
 
   if (okTH || okLS || okIDB) {
     _cachedUpdateInfo = null;
-    toast('更新成功，即将刷新页面...', 'success');
-    setTimeout(function() {
+    toast('已更新至 v' + String(remote.version || '') + '，即将自动刷新页面…', 'success');
+    /* 定时器挂在宿主窗口 mainWin 上（不挂在脚本 iframe 上），防止酒馆助手重载脚本 iframe 时把刷新定时器一起清掉；
+       同时写好新版刷新闸门并清掉待刷标记，避免刷新后新版本再二次刷新。 */
+    try {
+      const lsDone = (mainWin && mainWin.localStorage) || localStorage;
+      if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
+      const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
+      if (ssDone && remote.version) ssDone.setItem('moon_phase_reload_gate_version_' + String(remote.version), '1');
+    } catch (e) {}
+    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostSetTimeout(function() {
       try {
-        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') mainWin.location.reload();
-        else location.reload();
-      } catch (e) { try { location.reload(); } catch (e2) {} }
-    }, 1200);
+        if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
+          mainWin.top.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') {
+          mainWin.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try { location.reload(); } catch (e2) {}
+    }, 650);
     return;
   }
+
+  /* 写入失败时撤回待刷标记，避免下一次加载误刷 */
+  try {
+    const lsFail = (mainWin && mainWin.localStorage) || localStorage;
+    if (lsFail) lsFail.removeItem(AUTORELOAD_KEY);
+  } catch (e) {}
 
   // 降级：复制到剪贴板
   let copied = false;
@@ -34706,11 +34735,23 @@ async function applyAdaptiveOpening(charName, values) {
       if (ss.getItem(key) !== '1') return false;
     } catch (e) { return false; }
     _mpReloading = true;
-    setTimeout(function() {
+    const hostTimer = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostTimer(function() {
       try {
-        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') mainWin.location.reload();
-        else location.reload();
-      } catch (e) { try { location.reload(); } catch (e2) {} }
+        if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
+          mainWin.top.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') {
+          mainWin.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try { location.reload(); } catch (e2) {}
     }, 500);
     return true;
   }
@@ -34856,18 +34897,26 @@ try { resetRoundInjectedText(); injectGlossaryPrompt(); } catch (e) {}
 // 判断是否需要刷新
 let _needAutoReload = false;
 let _isFirstBoot = false;
+let _fromAutoUpdate = false;
 try {
   const ls = mainWin.localStorage || localStorage;
   const lastRunVer = ls.getItem(LAST_RUN_VERSION_KEY) || '';
-  // 版本变化 → 刷新一次
+  const pendingReloadVer = ls.getItem(AUTORELOAD_KEY) || '';
+  if (pendingReloadVer) {
+    _needAutoReload = true;
+    _fromAutoUpdate = true;
+    ls.removeItem(AUTORELOAD_KEY);
+  }
+  // 版本变化 → 自动刷新一次（按目标版本号独立记闸，同一标签页连续多次升级也能正常刷）
   if (lastRunVer && lastRunVer !== MOON_FORMULA_VERSION) _needAutoReload = true;
   ls.setItem(LAST_RUN_VERSION_KEY, MOON_FORMULA_VERSION);
   _isFirstBoot = (ls.getItem(FIRST_RUN_KEY) !== '1');
 } catch (e) { _isFirstBoot = true; }
 
-if (_needAutoReload && !_isFirstBoot && getSettings().autoReload !== false) {
-  // 版本更新后最多刷新一次；普通挂载不再追加第二次刷新。
-  setTimeout(function() { safeReloadOnce('version'); }, 900);
+if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoReload !== false)) {
+  // 版本更新后最多自动刷新一次；普通挂载不再追加第二次刷新。
+  try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
+  setTimeout(function() { safeReloadOnce('version_' + MOON_FORMULA_VERSION); }, 650);
 } else if (_isFirstBoot) {
   // 首次导入检测流程：同样先挂载魔棒菜单，避免初始化中断后按钮彻底丢失
   setTimeout(injectMenuEntry, 300);

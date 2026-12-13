@@ -1053,7 +1053,7 @@ function showUpdateAvailableDialog(remote) {
       ? '<div style="font-size:11px;font-weight:600;color:#ebd0df;margin-bottom:5px;">📢 v' + _updEsc(remote.version) + ' 最新更新公告</div>' +
         '<div style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.18);border-radius:9px;font-size:11px;color:#cbd5e1;line-height:1.75;max-height:260px;overflow-y:auto;margin-bottom:10px;white-space:pre-wrap;">' + String(remote.info).replace(/</g, '&lt;') + '</div>'
       : '<div style="padding:9px 11px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;font-size:11px;color:#94a3b8;margin-bottom:10px;">远端暂未附带公告正文，可以直接一键更新体验最新改动。</div>') +
-    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后刷新页面即可生效（原有存档与设置不受影响）。</div>';
+    '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">点「🚀 一键更新」会自动下载新版并覆盖写入，完成后会自动刷新页面生效，无需手动刷新（原有存档与设置不受影响）。</div>';
   showModalDialogCancelable('✨ 发现新版本 v' + remote.version, html,
     function() { doAutoUpdate(remote); },
     function() { toast('已取消更新', 'info'); },
@@ -1159,6 +1159,13 @@ async function doAutoUpdate(remote) {
   }
 
   showLoadingDialog('正在写入更新…');
+  /* 先在宿主 localStorage 记一笔「更新完成待自动刷新」：
+     酒馆助手改写脚本树时可能当场销毁当前 iframe，导致 iframe 内的定时器来不及执行；
+     新脚本加载后读到这笔标记也能自动补刷一次，确保无需手动刷新。 */
+  try {
+    const lsPre = (mainWin && mainWin.localStorage) || localStorage;
+    if (lsPre) lsPre.setItem(AUTORELOAD_KEY, String(remote.version || '1'));
+  } catch (e) {}
   let okTH = false;
   try { okTH = await tryApplyUpdateViaTavernHelper(code); } catch (e) { _autoUpdateScriptWriteDiagnostic = '酒馆助手脚本写入接口报错：' + String(e && e.message || e); try { console.warn('[Moon] TavernHelper 脚本更新接口失败:', e); } catch (e2) {} }
   const okLS = okTH ? false : tryApplyUpdateToStorage(code);
@@ -1168,15 +1175,41 @@ async function doAutoUpdate(remote) {
 
   if (okTH || okLS || okIDB) {
     _cachedUpdateInfo = null;
-    toast('更新成功，即将刷新页面...', 'success');
-    setTimeout(function() {
+    toast('已更新至 v' + String(remote.version || '') + '，即将自动刷新页面…', 'success');
+    /* 定时器挂在宿主窗口 mainWin 上（不挂在脚本 iframe 上），防止酒馆助手重载脚本 iframe 时把刷新定时器一起清掉；
+       同时写好新版刷新闸门并清掉待刷标记，避免刷新后新版本再二次刷新。 */
+    try {
+      const lsDone = (mainWin && mainWin.localStorage) || localStorage;
+      if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
+      const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
+      if (ssDone && remote.version) ssDone.setItem('moon_phase_reload_gate_version_' + String(remote.version), '1');
+    } catch (e) {}
+    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostSetTimeout(function() {
       try {
-        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') mainWin.location.reload();
-        else location.reload();
-      } catch (e) { try { location.reload(); } catch (e2) {} }
-    }, 1200);
+        if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
+          mainWin.top.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') {
+          mainWin.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try { location.reload(); } catch (e2) {}
+    }, 650);
     return;
   }
+
+  /* 写入失败时撤回待刷标记，避免下一次加载误刷 */
+  try {
+    const lsFail = (mainWin && mainWin.localStorage) || localStorage;
+    if (lsFail) lsFail.removeItem(AUTORELOAD_KEY);
+  } catch (e) {}
 
   // 降级：复制到剪贴板
   let copied = false;

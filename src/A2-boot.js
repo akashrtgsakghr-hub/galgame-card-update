@@ -112,11 +112,23 @@
       if (ss.getItem(key) !== '1') return false;
     } catch (e) { return false; }
     _mpReloading = true;
-    setTimeout(function() {
+    const hostTimer = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostTimer(function() {
       try {
-        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') mainWin.location.reload();
-        else location.reload();
-      } catch (e) { try { location.reload(); } catch (e2) {} }
+        if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
+          mainWin.top.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (mainWin && mainWin.location && typeof mainWin.location.reload === 'function') {
+          mainWin.location.reload();
+          return;
+        }
+      } catch (e) {}
+      try { location.reload(); } catch (e2) {}
     }, 500);
     return true;
   }
@@ -262,18 +274,26 @@ try { resetRoundInjectedText(); injectGlossaryPrompt(); } catch (e) {}
 // 判断是否需要刷新
 let _needAutoReload = false;
 let _isFirstBoot = false;
+let _fromAutoUpdate = false;
 try {
   const ls = mainWin.localStorage || localStorage;
   const lastRunVer = ls.getItem(LAST_RUN_VERSION_KEY) || '';
-  // 版本变化 → 刷新一次
+  const pendingReloadVer = ls.getItem(AUTORELOAD_KEY) || '';
+  if (pendingReloadVer) {
+    _needAutoReload = true;
+    _fromAutoUpdate = true;
+    ls.removeItem(AUTORELOAD_KEY);
+  }
+  // 版本变化 → 自动刷新一次（按目标版本号独立记闸，同一标签页连续多次升级也能正常刷）
   if (lastRunVer && lastRunVer !== MOON_FORMULA_VERSION) _needAutoReload = true;
   ls.setItem(LAST_RUN_VERSION_KEY, MOON_FORMULA_VERSION);
   _isFirstBoot = (ls.getItem(FIRST_RUN_KEY) !== '1');
 } catch (e) { _isFirstBoot = true; }
 
-if (_needAutoReload && !_isFirstBoot && getSettings().autoReload !== false) {
-  // 版本更新后最多刷新一次；普通挂载不再追加第二次刷新。
-  setTimeout(function() { safeReloadOnce('version'); }, 900);
+if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoReload !== false)) {
+  // 版本更新后最多自动刷新一次；普通挂载不再追加第二次刷新。
+  try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
+  setTimeout(function() { safeReloadOnce('version_' + MOON_FORMULA_VERSION); }, 650);
 } else if (_isFirstBoot) {
   // 首次导入检测流程：同样先挂载魔棒菜单，避免初始化中断后按钮彻底丢失
   setTimeout(injectMenuEntry, 300);
