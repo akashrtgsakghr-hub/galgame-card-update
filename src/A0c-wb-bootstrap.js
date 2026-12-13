@@ -111,6 +111,7 @@
   /* 每轮 AI 回复都可能问一次候选，世界书几百条时别每次都全扫一遍。
      键带上排除名单，玩家删/恢复人之后立刻失效。 */
   let wbCandCache = { key: '', at: 0, list: null };
+  function clearWbCandCache() { wbCandCache = { key: '', at: 0, list: null }; }
 
   function wbCharacterCandidates() {
     const cacheKey = moonBlockedNames().join('|') + '#' + wbBooksRaw().length;

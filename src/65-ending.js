@@ -544,7 +544,18 @@
     injectFanficEnhanceNotice();
     // ⓪ 对面已经回过话、但还没有档案 → 先立一份 0 值档案
     //    （必须先于 ①：否则后台变量和后面的掷骰都找不到角色，整轮被跳过）
-    try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
+    //    开局走 A0d 的三段式（分类 → 认人 → 建档）；已经玩起来的聊天仍走原来的增量补人。
+    try {
+      const useAutoWb = (typeof runAutoWorldbookBootstrap === 'function')
+        && (typeof autoWbBlockingInject === 'function') && autoWbBlockingInject();
+      if (useAutoWb) {
+        /* 不 await：三段式可能要连问三次模型，别把这一轮的收尾（后台变量、标签清洗、
+           状态卡刷新）全堵在后面几十秒。建档落盘后自己会 toast + 刷面板。 */
+        Promise.resolve(runAutoWorldbookBootstrap('first-reply')).catch(function() {});
+      } else {
+        await autoBootstrapCharacter('first-reply');
+      }
+    } catch (e) {}
     /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
        先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
     try { await tickBootstrapAfterReply(); } catch (e) {}

@@ -410,6 +410,9 @@
       if (st.pending) return true;
       const tableEmpty = isCharsTableEmpty(statData.角色);
       if (!tableEmpty) return false;
+      /* 开局建档现在默认走 A0d 的三段式（分类 → 认人 → 建档）。
+         新流程要接管时，这里不再挂起注入式，避免两套同时向主 API 要档案。 */
+      if (typeof autoWbShouldHandle === 'function' && autoWbShouldHandle()) return false;
       /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
       if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
       const names = resolveBootstrapNames(true);
@@ -428,6 +431,8 @@
     const key = PROMPT_KEY + '_bootstrap';
     try {
       if (getSettings().autoBootstrap === false) { callSetPrompt(key, '', 0, 1, false); return false; }
+      /* 新流程（A0d）在跑或即将跑：这一段旧建档指令先撤掉 */
+      if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) { callSetPrompt(key, '', 0, 1, false); return false; }
       armBootstrapIfNeeded('inject');
       const st = readBootstrapState();
       const pendingNames = st.pending ? st.names.filter(Boolean) : [];
@@ -706,6 +711,8 @@
         isAdaptiveFlowRunning = false;
       }
       if (getSettings().autoBootstrap === false) return null;
+      /* 开局建档交给 A0d 的三段式：这里让路，避免和它抢同一份空表 */
+      if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) return null;
       if (countAiReplies() < AUTO_BOOTSTRAP_MIN_REPLIES) return null;
       try { if (getStorage() && getStorage().getItem(PENDING_MIGRATION_KEY)) return null; } catch (e) {}
 
@@ -1310,7 +1317,7 @@ async function applyAdaptiveOpening(charName, values) {
     const ok = await writeMvuLatest(statData);
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
-    if (ok) { toast('多人卡批量建档完成：' + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast('建档完成：' + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }
 

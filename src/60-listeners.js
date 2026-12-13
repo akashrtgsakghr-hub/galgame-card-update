@@ -197,7 +197,24 @@
       setTimeout(function() { beautifySylveinaTagsInDom(); }, 1000);
       /* 打开聊天就先挂起开局建档：这样玩家发出的第一句就带着建档指令，
          第一条回复里就有档案 —— 不必等一个回合才补。 */
-      setTimeout(function() { try { if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open'); } catch (e) {} }, 900);
+      setTimeout(function() {
+        try {
+          /* 先把这条聊天标记成「交给三段式」，旧的注入式建档才会让路 */
+          if (typeof armAutoWb === 'function') armAutoWb();
+          if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open');
+        } catch (e) {}
+      }, 900);
+      /* 开局自动建档（A0d 三段式）：只在「表里还没有真档案」时接管 ——
+         先让酒馆把这条聊天的状态读全，再拉世界书认人。 */
+      setTimeout(function() {
+        try {
+          if (typeof runAutoWorldbookBootstrap !== 'function') return;
+          if (typeof autoWbShouldHandle === 'function' && !autoWbShouldHandle()) return;
+          Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
+            try { console.warn('[月相] 开局自动建档失败：', e); } catch (ignore) {}
+          });
+        } catch (e) {}
+      }, 1600);
       setTimeout(function() {
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })
