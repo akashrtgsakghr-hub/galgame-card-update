@@ -218,21 +218,152 @@
   function isBootstrapPending() { return readBootstrapState().pending; }
   function clearBootstrapPending() { writeBootstrapState({ pending: false, names: [], rounds: 0, at: 0 }); }
 
-  /* 需要建档的角色名单：单人卡用卡名，多人卡用最近正文里点到名的人 + 世界书候选 */
+  /* ── 世界书反向宽松认人（绿灯激活即入场，蓝灯常驻须提及） ────────────
+     多人卡里每个人物条目往往靠关键词激活（绿灯）：既然酒馆本轮已经把该人物条目
+     激活进上下文，反过来就说明这名角色本轮已经登场或被触发，无需再苛求正文里一字不差
+     地出现条目全名（例如正文只写了「佐助」，激活的是「火影人物-宇智波佐助」）。
+     蓝灯（constant=true）每轮常驻，则要求正文/最近对话确实提到其正名或关键词，避免不在场
+     的全局背景人物被误拉进场。 */
+  const WB_NON_CHAR_TITLE_RE = /(?:世界观|背景设定|地图|地点|场景|建筑|村庄|隐村|城市|学院|学校|组织|势力|宗门|国家|忍术|技能|招式|魔法|功法|血继|瞳术|道具|物品|装备|武器|货币|经济|规则|系统|机制|指令|格式|时间线|年表|大事记|大纲|剧情|主线|支线|说明|指南|总览|目录|词条|术语|百科|状态栏|提示词|风格|文风|禁忌|前言|后记|附注|总结|摘要)/i;
+  const WB_EXPLICIT_CHAR_TITLE_RE = /(?:角色|人物|NPC|主角|配角|女主|男主|攻略|同伴|队友|导师|反派|登场)/i;
+  const WB_CHAR_CONTENT_CUE_RE = /(?:(?:性别|年龄|身高|生日|外貌|长相|性格|身份|职业|口癖|语气|称呼|喜好|厌恶|人际|关系|履历|羁绊|所属|血型|声优)\s*[:：]|(?:少年|少女|男子|女子|青年|女孩|男孩|女人|男人|女性|男性)|[他她](?:的|是|有|会|在|常|喜欢|讨厌))/;
+  const WB_GENERIC_SEGMENT_STOP = [
+    '火影人物', '主要角色', '次要角色', '登场人物', '登场角色', '人物设定', '角色设定',
+    '角色档案', '角色资料', '人物资料', '人物档案', '人物卡', '角色卡', '人物介绍', '角色介绍',
+    '男主', '女主', '主角', '配角', '反派', '路人', 'NPC', 'npc', '同伴', '队友', '老师', '导师',
+    '设定', '资料', '档案', '简介', '背景', '世界', '系统', '规则', '剧情', '开场', '状态', '备注',
+    '攻略对象', '可攻略', '主要人物', '次要人物', '核心角色', '配角档案'
+  ];
+
+  function _isPlausibleLooseCharName(seg) {
+    let v = String(seg || '').trim();
+    if (!v) return '';
+    v = v.replace(/^[【\[（(「『《<]+/, '').replace(/[】\]）)」』》>]+$/, '').trim();
+    if (v.length < 2 || v.length > 16) return '';
+    if (BOOTSTRAP_NAME_STOP.indexOf(v) >= 0) return '';
+    if (isPlaceholderCharName(v)) return '';
+    if (WB_GENERIC_SEGMENT_STOP.indexOf(v) >= 0) return '';
+    if (typeof WB_NAME_STOP !== 'undefined' && WB_NAME_STOP.indexOf(v) >= 0) return '';
+    if (/[0-9０-９。！？!?；;=＝]/.test(v)) return '';
+    if (WB_NON_CHAR_TITLE_RE.test(v)) return '';
+    if (/[的了是在和与及或之们个位名号岁年月日时分秒术村国城镇街馆殿宫楼阁山谷林海河湖岛院社会团队部组堂派教盟族榜表录册志图谱篇章卷]$/.test(v)) return '';
+    if (!/^[\u4e00-\u9fa5\u3040-\u30ffA-Za-z·・\s\-']{2,16}$/.test(v)) return '';
+    return v;
+  }
+
+  function _extractLooseCharNameFromEntry(entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    const title = String(entry.title || entry.comment || entry.name || '').trim();
+    const content = String(entry.content || entry.value || '');
+    const keys = Array.isArray(entry.keys) ? entry.keys : (Array.isArray(entry.key) ? entry.key : []);
+
+    /* 排除系统/月相内置条目 */
+    if (/^\[(?:Mode-|Initvar|Timeline|WorldTimeline)/i.test(title)) return '';
+    if (/^(?:MoonPhase|月相|Doki|Galgame)/i.test(title)) return '';
+
+    const explicitChar = WB_EXPLICIT_CHAR_TITLE_RE.test(title);
+    if (!explicitChar && WB_NON_CHAR_TITLE_RE.test(title)) return '';
+    const hasCharCue = explicitChar || WB_CHAR_CONTENT_CUE_RE.test(content.slice(0, 900));
+    if (!hasCharCue) return '';
+
+    /* 拆标题各段 + 关键词，优先取标题里的正式全名（支持「火影人物-宇智波佐助」「【角色】旗木卡卡西」等） */
+    const strippedTitle = title.replace(/^[【\[（(「『]\s*(?:角色|人物|NPC|主角|配角|女主|男主|攻略|主要|次要)\s*[】\]）)」』]\s*/i, '').trim();
+    const rawSegs = strippedTitle.split(/[\-—–_:：|｜/\\【】\[\]（）()「」『』《》,，、~～]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const titleCands = [];
+    for (let i = 0; i < rawSegs.length; i++) {
+      const ok = _isPlausibleLooseCharName(rawSegs[i]);
+      if (ok && titleCands.indexOf(ok) < 0) titleCands.push(ok);
+    }
+    const keyCands = [];
+    for (let i = 0; i < keys.length; i++) {
+      const ok = _isPlausibleLooseCharName(keys[i]);
+      if (ok && keyCands.indexOf(ok) < 0) keyCands.push(ok);
+    }
+
+    const scoreCand = function (cand, fromTitle) {
+      let sc = fromTitle ? 10 : 4;
+      if (content && content.indexOf(cand) >= 0) sc += 6;
+      if (keys.some(function (k) { return k && (k === cand || cand.indexOf(k) >= 0 || k.indexOf(cand) >= 0); })) sc += 4;
+      /* 优先选全名（如「宇智波佐助」优于简称「佐助」） */
+      sc += Math.min(6, cand.length);
+      return sc;
+    };
+
+    const pool = [];
+    titleCands.forEach(function (c) { pool.push({ name: c, score: scoreCand(c, true) }); });
+    if (!pool.length) {
+      keyCands.forEach(function (c) {
+        if (explicitChar || (content && content.indexOf(c) >= 0)) {
+          pool.push({ name: c, score: scoreCand(c, false) });
+        }
+      });
+    }
+    if (!pool.length) return '';
+    pool.sort(function (a, b) { return b.score - a.score; });
+    const best = pool[0].name;
+    try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(best)) return ''; } catch (e) {}
+    return best;
+  }
+
+  function extractCharNamesFromActivatedWorldbooks(recentText) {
+    const out = [];
+    const text = String(recentText || '');
+    const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+    for (let i = 0; i < activeSnaps.length; i++) {
+      const ae = activeSnaps[i];
+      if (!ae || typeof ae !== 'object') continue;
+      const candName = _extractLooseCharNameFromEntry(ae);
+      if (!candName) continue;
+      const keys = Array.isArray(ae.keys) ? ae.keys : (Array.isArray(ae.key) ? ae.key : []);
+      const isConstant = ae.constant === true;
+      if (isConstant) {
+        /* 蓝灯常驻条目：必须在本轮/最近对话里真实提到正名或关键词，避免不在场人物被拉进档 */
+        const hitText = !!text && (text.indexOf(candName) >= 0 || keys.some(function (k) { return k && k.length >= 2 && text.indexOf(k) >= 0; }));
+        if (!hitText) continue;
+      }
+      /* 绿灯关键词条目：酒馆既然本轮激活了它，反向即说明该人物已经出场/触发，直接收进名单 */
+      if (out.indexOf(candName) < 0) out.push(candName);
+    }
+    return out;
+  }
+
+  function _collectRecentChatTextForBootstrap(latestText, includeOpening) {
+    const parts = [];
+    if (latestText) parts.push(String(latestText));
+    try {
+      const ctx = getSTCtx();
+      if (ctx && Array.isArray(ctx.chat)) {
+        for (let i = ctx.chat.length - 1; i >= Math.max(0, ctx.chat.length - 4); i--) {
+          const m = ctx.chat[i];
+          if (m && !m.is_system && typeof m.mes === 'string' && m.mes) parts.push(m.mes);
+        }
+      }
+      if (includeOpening && ctx && ctx.characters && ctx.characterId != null) {
+        const ch = ctx.characters[ctx.characterId];
+        if (ch && ch.first_mes) parts.push(String(ch.first_mes));
+      }
+    } catch (e) {}
+    return parts.join('\n');
+  }
+
+  /* 需要建档的角色名单：单人卡用卡名，多人卡用最近正文里点到名的人 + 已激活世界书角色条目 */
   function resolveBootstrapNames(tableEmpty) {
     const out = [];
     const push = function (n) {
       const v = String(n == null ? '' : n).trim();
       if (!v || v.length > 20) return;
       if (isPlaceholderCharName(v)) return;
+      try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(v)) return; } catch (e) {}
       if (out.indexOf(v) >= 0) return;
       out.push(v);
     };
     const mode = getCardMode();
     const latestTagMsg = getLatestAiMessage();
     const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
+    const recentText = _collectRecentChatTextForBootstrap(latestText, tableEmpty);
     if (!tableEmpty) {
       collectNamedCharsFromMessage(latestText).forEach(push);
+      extractCharNamesFromActivatedWorldbooks(recentText).forEach(push);
       return out;
     }
     if (mode !== 'multi') {
@@ -241,6 +372,7 @@
       return out;
     }
     collectNamedCharsFromMessage(latestText).forEach(push);
+    extractCharNamesFromActivatedWorldbooks(recentText).forEach(push);
     if (!out.length) guessSpeakerNames(latestText).forEach(push);
     if (!out.length && typeof wbCharacterCandidates === 'function') {
       try { wbCharacterCandidates().forEach(function (c) { push(c && c.name); }); } catch (e) {}
@@ -288,62 +420,100 @@
     } catch (e) { return false; }
   }
 
-  /* 每一轮生成前注入。开局建档与后期新登场角色建档复用完全相同的提示词与数值尺度。 */
+  /* 每一轮生成前常驻注入（只要开启「自动建档」）：
+     - 若本轮有待建档名单（开局或队列补齐）：要求本轮必须按六步核验完成建档；
+     - 若暂无待建档名单（常规回合）：让正文 AI 每轮先做「第 0 步新人物检测」——
+       没有新人物登场就直接跳过不写 建档=；有新人物登场则当轮立刻按同一套六步核验正式建档。 */
   function injectBootstrapPrompt() {
     const key = PROMPT_KEY + '_bootstrap';
     try {
       if (getSettings().autoBootstrap === false) { callSetPrompt(key, '', 0, 1, false); return false; }
       armBootstrapIfNeeded('inject');
       const st = readBootstrapState();
-      if (!st.pending) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const names = st.names.filter(Boolean);
-      if (!names.length) { callSetPrompt(key, '', 0, 1, false); return false; }
-      const multi = getCardMode() === 'multi' || names.length > 1;
-      let hasExistingDone = false;
+      const pendingNames = st.pending ? st.names.filter(Boolean) : [];
+      const existingDone = [];
       try {
         const d = readMvuLatest();
         const cs = (d && d.stat_data && d.stat_data.角色) || {};
-        hasExistingDone = Object.keys(cs).some(function (k) {
+        Object.keys(cs).forEach(function (k) {
           const c = cs[k];
-          return c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true);
+          if (c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true)) {
+            existingDone.push(k);
+          }
         });
       } catch (e) {}
+      let blockedNames = [];
+      try { if (typeof moonBlockedNames === 'function') blockedNames = moonBlockedNames(); } catch (e) {}
+      const hasPending = pendingNames.length > 0;
+      const sampleName = pendingNames[0] || '新角色名';
+      const multi = getCardMode() === 'multi' || pendingNames.length > 1;
+
       const lines = [];
       lines.push('═══════════════════════════════════');
-      if (hasExistingDone) {
-        lines.push('【月相系统 · 新登场角色建档（本轮一次，必须执行）】');
-        lines.push('有新登场角色尚未完成初始档案。你照常写正文，同时在正文之后把下列新角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+      if (hasPending) {
+        if (existingDone.length > 0) {
+          lines.push('【月相系统 · 新登场人物检测与正式建档核验（本轮有待建档角色，必须执行）】');
+        } else {
+          lines.push('【月相系统 · 开局正式建档核验（本轮必须执行）】');
+        }
+        lines.push('★ 本轮待建档角色：' + pendingNames.join('、') + (multi ? '（每人一段，已建档老角色不要再写 建档=）' : '') + '。');
+        if (existingDone.length > 0) {
+          lines.push('· 当前已建档角色（勿重复建档）：' + existingDone.join('、') + '。');
+        }
+        lines.push('· 若本轮剧情里同时还有其他新登场的有名字互动角色未在已建档名单中，一并按下方规则建档；没有则只建上述角色。');
       } else {
-        lines.push('【月相系统 · 开局建档（本轮一次，必须执行）】');
-        lines.push('这一局还没有任何角色档案。你照常写正文，同时在正文之后把下列角色的初始档案写出来。不要单独解释、不要问玩家、不要因为要建档案而改变剧情。');
+        lines.push('【月相系统 · 新登场人物检测与正式建档核验（每轮先检后定）】');
+        lines.push('· 当前已建档角色（勿重复建档）：' + (existingDone.length ? existingDone.join('、') : '（暂无）') + '。');
+        if (blockedNames.length) {
+          lines.push('· 玩家已永久排除（绝对不建档）：' + blockedNames.join('、') + '。');
+        }
+        lines.push('【第 0 步 · 先判本轮有没有新人物登场】');
+        lines.push('先检查你本轮要写的剧情里，有没有尚未在上方「已建档角色」名单中、且有正式名字并真实参与互动的新角色登场（无名路人/群演/仅口头提及未出场的不算）：');
+        lines.push('· 若本轮没有新人物登场（全都是已建档老角色）→ 直接跳过下面全部建档步骤，不要输出任何 建档= 行！');
+        lines.push('· 若本轮确实有新人物登场 → 当轮立刻在内部走完下面六步核验，再在末尾 [MoonPhase] 块里为该新角色输出 建档= 行。');
       }
       lines.push('');
-      lines.push('【只能依据已经发生的事实】角色卡的人设与场景、玩家的 persona、开场白、已有对话。');
-      lines.push('· 角色卡里写的后期感情、终态关系只是潜在方向，不得当作开局起点，也不得提前显现。');
-      lines.push('· 熟悉、信任、依恋必须有具体事件支撑；没有新事件就按最低档。');
-      lines.push('· 不得读心，不得默认选最暧昧的解释；证据不足就是证据不足。');
-      lines.push('· 角色卡的性格（温柔、宠溺、纵容）只决定说话方式，不决定关系起点。');
+      lines.push('【核心铁律 · 因果顺序不可倒置】');
+      lines.push('先核查事实 → 剥离性格与单次情绪干扰 → 先定关系档位 → 通过终检闸门 → 最后落笔初始数字。');
+      lines.push('严禁先拍高分再倒推理由；所有推理核验只在你内部完成，绝不把步骤、分析或分数写进剧情正文，也不为建档改剧情。');
       lines.push('');
-      lines.push('【数值尺度】');
-      lines.push('· 此前互不相识、或开场白就是第一次见面 → 好感度 0~5，陌生人。');
-      lines.push('· 人设/世界书已写明有过相处（同学、同事、邻居、常客）→ 10~30，按实际熟悉度取低；超过 30 必须能引用原文。');
-      lines.push('· 明确写了长期亲密关系（恋人、夫妻、多年挚友）→ 60 以上，依据里引用原文。');
-      lines.push('· 有明确冲突、厌恶、背叛 → 给负值。');
-      lines.push('· 肉体值只按已写明的身体接触事实给，没有就 0。');
+      lines.push('【第一步 · 证据分层（只能依据已经发生的事实）】');
+      lines.push('按优先级取证：玩家人设（persona） > 本轮已激活世界书 > 角色卡与开场白 > 当前已有对话。');
+      lines.push('· 角色卡里的后期感情线、潜在理想型、尚未发生的剧情一律不计入当前起点，也不得提前流露。');
       lines.push('');
-      lines.push('【输出格式】正文写完之后，把每个要建档的角色按同一模板放进 <MoonPhase>...</MoonPhase> 块里（有几个角色写几段，不要放进代码块）：');
-      lines.push('<MoonPhase>');
-      lines.push('[角色|' + names[0] + ']');
-      lines.push('建档=3|0|仅开场白初见，无相处史');
+      lines.push('【第二步 · 共处史与熟悉度核查】');
+      lines.push('逐个核问：在当前这一幕之前，该角色与玩家是否真实相识？共处多久？有哪些可引原文的共同经历？引不出原文依据的一律按「此前互不相识 / 初次见面」算，不得脑补旧交或默认挑最暧昧解释。');
+      lines.push('');
+      lines.push('【第三步 · 剥离干扰项（把性格与关系积累拆开算）】');
+      lines.push('· 性格不等于好感：热情、温柔、开朗、纵容、礼貌、缺爱、嘴硬心软只决定说话方式与当下反应，不等于深厚羁绊。');
+      lines.push('· 单次事件不等于长期信任：初见时的解围、帮忙、夸奖、外貌有吸引力只带来短暂感激或好奇，不能跳过相处积累直接跳成朋友/亲友/恋人。证据不足永远往低档收。');
+      lines.push('');
+      lines.push('【第四步 · 先定关系档，再给初始数值（档内保守浮动）】');
+      lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、一见钟情、嘴硬心软）→ 好感度 0~5（极限不超 10，陌生人档；绝不可因单次解围给 30/50+）。');
+      lines.push('· 泛泛之交（同学、同事、邻居、常客，无深交事件）→ 10~30，按熟悉度取低；超 30 须引原文。');
+      lines.push('· 相处数月至三年，有明确共同经历与互信事实 → 25~45。');
+      lines.push('· 相处三年以上（青梅竹马、长期搭档、旧日羁绊，须引原文）→ 50~70。');
+      lines.push('· 长期亲密关系（血亲/从小一起长大/十年以上挚友/恋人夫妻，须引原文）→ 60 以上（65~85）。');
+      lines.push('· 明确冲突、敌意、背叛、血债或决裂（须引原文）→ 负值（轻度反感 -25~-5，深仇决裂 -60~-30）。');
+      lines.push('· 肉体值独立核算：只按原文已明确写出的身体亲密/色欲事实给，未发生或初见一律 0。');
+      lines.push('');
+      lines.push('【第五步 · 出数前终检（命中任一条，必须打回下调重判）】');
+      lines.push('① 把「刚帮过一次忙 / 颜值高 / 角色本性热情或缺爱」拿掉后，两人实际相识多久？若只是刚认识，好感度必须拉回 0~5（不超 10）。');
+      lines.push('② 依据里是否混入了「以后会爱上 / 第一个站出来所以直接算亲友」这类跳级推演？若是，重算。');
+      lines.push('③ 是否先想好高分再凑深情理由？若是，推翻重判。');
+      lines.push('④ 情绪与心声是否贴合刚定下的初始档位与人物本来口吻，没提前写出久处才有的熟稔或深情？');
+      lines.push('');
+      lines.push('【第六步 · 静默输出格式（仅需要建档的角色才写 建档=）】正文末尾统一放进 [MoonPhase]...[/MoonPhase]（不要用尖括号、不要放进代码块）：');
+      lines.push('[MoonPhase]');
+      lines.push('[角色|' + sampleName + ']');
+      lines.push('建档=3|0|仅初见，无相处史');
       lines.push('在场=是');
       lines.push('情绪=😐');
       lines.push('心声=这人刚才那句话有点意思。');
-      lines.push('</MoonPhase>');
+      lines.push('[/MoonPhase]');
       lines.push('（也兼容单行格式：[建档|角色名|好感度|肉体值|情绪|心声|依据]）');
-      lines.push('· 要建档的角色：' + names.join('、') + (multi ? '（按上面 [角色|名字] 模板每人一段）' : ''));
-      lines.push('· 角色名用角色卡里的本名，别写「角色名称」「角色1」这类占位词；玩家 / {{user}} 不建。');
-      lines.push('· 情绪只放一个 emoji；心声 15~30 字、第一人称；依据 ≤40 字，引用原文或写「仅开场白初见」。');
-      lines.push('· 这几行脚本会自己收走，玩家看不到，所以不要写进叙事里，也不要复述数值。');
+      lines.push('· 角色名用本名，禁用「角色名称」「角色1」等占位词；玩家 / {{user}} 不建档；情绪单 emoji，心声 15~30 字，依据 ≤40 字。');
+      lines.push('· 脚本会自动收走并渲染到状态卡，玩家看不到，不要写进叙事正文，也不要复述数值。');
       callSetPrompt(key, lines.join('\n'), 0, 1, false);
       return true;
     } catch (e) {
@@ -378,7 +548,15 @@
         if (!t || !t.charName) continue;
         if (isPlaceholderCharName(t.charName)) continue;
         const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, t.charName) || t.charName) : t.charName);
+        /* 玩家勾过「永久不再建档」的人，直接跳过 */
+        try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(n)) continue; } catch (e) {}
         let entry = statData.角色[n];
+        /* 防覆盖保护：已经正式建好档案的角色（既非空骨架、也不处于「待主 AI 建档」状态），
+           绝不允许后续某轮的误写 建档= 覆盖掉已有好感度与肉体值。 */
+        if (entry && typeof entry === 'object' && !isCharSkeleton(entry) && !(entry._quota && entry._quota._开局待判定 === true)) {
+          try { console.log('[月相] 跳过已建档角色的重复建档标签：' + n); } catch (e) {}
+          continue;
+        }
         if (!entry || typeof entry !== 'object') {
           entry = JSON.parse(JSON.stringify(fresh));
           if (hadCharsBefore) entry.重要度 = '次要';
@@ -390,7 +568,7 @@
         entry.在场 = true;
         entry.好感度 = clampAffection(t.E);
         entry.阶段值 = getRStageFromE(entry.好感度).r;
-        entry.肉体值 = Math.max(0, Number(t.P) || 0);
+        entry.肉体值 = Math.max(0, Math.min(100, Number(t.P) || 0));
         if (t.emoji) entry.情绪 = String(t.emoji).slice(0, 8);
         if (t.voice) entry.心声 = String(t.voice).slice(0, 60);
         if (!entry._quota || typeof entry._quota !== 'object') entry._quota = {};
@@ -484,7 +662,7 @@
       语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
       好感度: 0, 肉体值: 0, 阶段值: stage.r, 嫉妒值: 0,
       情绪: '😐', 心声: '……', 在场: true, 重要度: '主要',
-      _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+      _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0.5, 大失败反噬值: 0, 主动互动阈值: 30 },
       _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
       _quota: {
         好感度周上限已用: 0, 周上限起始: now, R阶段门: false,
@@ -550,31 +728,15 @@
       const cardName = getAutoBootstrapCardName();
       const latestTagMsg = getLatestAiMessage();
       const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
+      const recentText = _collectRecentChatTextForBootstrap(latestText, tableEmpty);
       const named = collectNamedCharsFromMessage(latestText);
-      /* 关键词触发新登场角色：先查本轮已激活的世界书条目，再查全部世界书候选（取消 60 人截断）。
-         只要正文里点到角色名或它的关键词，就认出他本轮出场了，不再等 AI 写老标签。 */
+      /* 反向宽松建档：先扫描本轮被酒馆激活的世界书角色条目（绿灯激活即入场，蓝灯常驻须提及），
+         再补扫全部启用世界书候选，确保无论开局还是中途新登场都能自动入档并复用正式建档提示词。 */
       if (mode === 'multi' || !tableEmpty) {
         try {
-          const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
-          for (let ai = 0; ai < activeSnaps.length; ai++) {
-            const ae = activeSnaps[ai];
-            if (!ae) continue;
-            const aKeys = Array.isArray(ae.keys) ? ae.keys : [];
-            const aContent = String(ae.content || '');
-            const aTitle = String(ae.title || ae.comment || '');
-            const looksLikeChar = /角色|人物|登场|性格|外貌|好感|NPC/i.test(aTitle + aContent.slice(0, 400)) || /[他她]/.test(aContent.slice(0, 500));
-            const cName = (typeof wbNameLike === 'function') ? wbNameLike(aTitle) : '';
-            if (cName && (latestText.indexOf(cName) >= 0 || aKeys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; }))) {
-              if (named.indexOf(cName) < 0) named.push(cName);
-            } else if (looksLikeChar && typeof wbNameLike === 'function') {
-              for (let ki = 0; ki < aKeys.length; ki++) {
-                const kn = wbNameLike(aKeys[ki]);
-                if (kn && latestText.indexOf(kn) >= 0 && aContent.indexOf(kn) >= 0 && named.indexOf(kn) < 0) {
-                  named.push(kn);
-                  break;
-                }
-              }
-            }
+          const activeNames = extractCharNamesFromActivatedWorldbooks(recentText);
+          for (let ai = 0; ai < activeNames.length; ai++) {
+            if (named.indexOf(activeNames[ai]) < 0) named.push(activeNames[ai]);
           }
         } catch (e) {}
       }
@@ -585,8 +747,8 @@
             const c = wbCands[wi];
             const nm = c && c.name;
             if (!nm) continue;
-            const hitName = latestText.indexOf(nm) >= 0;
-            const hitKey = !hitName && Array.isArray(c.keys) && c.keys.some(function (k) { return k && k.length >= 2 && latestText.indexOf(k) >= 0; });
+            const hitName = recentText.indexOf(nm) >= 0;
+            const hitKey = !hitName && Array.isArray(c.keys) && c.keys.some(function (k) { return k && k.length >= 2 && recentText.indexOf(k) >= 0; });
             if ((hitName || hitKey) && named.indexOf(nm) < 0) named.push(nm);
           }
         } catch (e) {}
@@ -871,9 +1033,9 @@ async function applyAdaptiveOpening(charName, values) {
     }
     const ch = data.stat_data.角色[charName];
     ch.好感度 = clampAffection(values.e);
-    ch.肉体值 = values.p;
+    ch.肉体值 = Math.max(0, Math.min(100, Number(values.p) || 0));
     ch.阶段值 = values.r;
-    ch.嫉妒值 = values.i;
+    ch.嫉妒值 = Math.max(0, Math.min(100, Number(values.i) || 0));
     ch.情绪 = values.emoji;
     ch.心声 = values.voice;
     if (!ch._quota) ch._quota = {};
@@ -917,10 +1079,10 @@ async function applyAdaptiveOpening(charName, values) {
     if (!statData.角色[name]) {
       statData.角色[name] = {
         语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-        好感度: clampAffection(values.e), 肉体值: values.p || 0, 阶段值: values.r || 0, 嫉妒值: values.i || 0,
+        好感度: clampAffection(values.e), 肉体值: Math.max(0, Math.min(100, Number(values.p) || 0)), 阶段值: values.r || 0, 嫉妒值: Math.max(0, Math.min(100, Number(values.i) || 0)),
         情绪: values.emoji || '😐', 心声: values.voice || '……',
         在场: true, 重要度: values.importance || '主要',
-        _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+        _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0.5, 大失败反噬值: 0, 主动互动阈值: 30 },
         _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
         _quota: {
           好感度周上限已用: values.好感度周上限已用 || 0,
@@ -940,9 +1102,9 @@ async function applyAdaptiveOpening(charName, values) {
     } else {
       const ch = statData.角色[name];
       ch.好感度 = clampAffection(values.e);
-      ch.肉体值 = values.p || 0;
+      ch.肉体值 = Math.max(0, Math.min(100, Number(values.p) || 0));
       ch.阶段值 = values.r || 0;
-      ch.嫉妒值 = values.i || 0;
+      ch.嫉妒值 = Math.max(0, Math.min(100, Number(values.i) || 0));
       ch.情绪 = values.emoji || '😐';
       ch.心声 = values.voice || '……';
       if (!ch._quota) ch._quota = {};
@@ -1090,8 +1252,8 @@ async function applyAdaptiveOpening(charName, values) {
       const existed = statData.角色[name] && !isCharSkeleton(statData.角色[name]);
       if (existed) {
         const ch = statData.角色[name];
-        ch.好感度 = clampAffection(item.好感度); ch.肉体值 = item.肉体值; ch.阶段值 = item.阶段值;
-        ch.嫉妒值 = item.嫉妒值; ch.情绪 = item.情绪; ch.心声 = item.心声;
+        ch.好感度 = clampAffection(item.好感度); ch.肉体值 = Math.max(0, Math.min(100, Number(item.肉体值) || 0)); ch.阶段值 = item.阶段值;
+        ch.嫉妒值 = Math.max(0, Math.min(100, Number(item.嫉妒值) || 0)); ch.情绪 = item.情绪; ch.心声 = item.心声;
         ch.重要度 = ['主要', '次要', 'NPC'].indexOf(String(item.重要度)) >= 0 ? item.重要度 : (ch.重要度 || '主要');
         if (!ch._quota) ch._quota = {};
         ch._quota.自适应开局已完成 = true;
@@ -1113,9 +1275,9 @@ async function applyAdaptiveOpening(charName, values) {
       } else {
         statData.角色[name] = {
           语言: '日语', 英文名: '', 签名: '', 性别: '男', user爱称: '', 对玩家称呼: '',
-          好感度: clampAffection(item.好感度), 肉体值: item.肉体值, 阶段值: item.阶段值, 嫉妒值: item.嫉妒值,
+          好感度: clampAffection(item.好感度), 肉体值: Math.max(0, Math.min(100, Number(item.肉体值) || 0)), 阶段值: item.阶段值, 嫉妒值: Math.max(0, Math.min(100, Number(item.嫉妒值) || 0)),
           情绪: item.情绪, 心声: item.心声, 在场: true, 重要度: item.重要度 || '主要',
-          _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0, 大失败反噬值: 0, 主动互动阈值: 30 },
+          _invidia: { 重力等级: '', 骰子判定阈值: 0, 每日衰减基数: 0, 欲望每回合回落: 0.1, 嫉妒每回合回落: 0.5, 大失败反噬值: 0, 主动互动阈值: 30 },
           _lastRoll: { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 },
           _quota: {
             好感度周上限已用: 0, 周上限起始: now, R阶段门: false, 下次暗掷: now, 玩家本周已掷: false, 玩家冷却至: now,

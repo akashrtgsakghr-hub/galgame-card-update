@@ -82,12 +82,198 @@
      剩下的「后面还有正文」接在括号后面 —— 玩家看到半句标签。现在漏写 ] 就整行留着。 */
   const VOICE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d\r\n]+)[|\uff5c\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]*)[\]\u3015\u3011\uff3d]/gi;
 
-  /* ── 统一大标签状态块：<MoonPhase>...</MoonPhase> ──────────────────────
-     把原本分散在正文末尾的多条零碎标签（时间/地点/在场/情绪/心声/判定/肉体/嫉妒/建档）
-     合并成上下一对标签包裹的统一状态块；多角色只需重复同一套 [角色|名字] 模板，无人数上限。
-     所有旧版零碎标签仍完全兼容，不影响老存档与旧测试。 */
-  const MOON_BLOCK_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;)|$)/gi;
-  const MOON_BLOCK_DETECT_RE = /(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)/i;
+  /* ── 统一大标签状态块：[MoonPhase]...[/MoonPhase]（兼收旧版 <MoonPhase>...</MoonPhase>） ──
+     为什么主格式用方括号 [MoonPhase] 而不用尖括号 <MoonPhase>：
+     真实酒馆渲染聊天气泡时会经过 DOMPurify 清洗，未知 HTML 标签 <MoonPhase> / </MoonPhase>
+     会被直接剥掉外壳、只剩里面的裸文本留在气泡里，导致 CSS 和 DOM 清洗器都抓不到外框。
+     改用纯文本方括号 [MoonPhase]...[/MoonPhase] 不会被 DOMPurify 破坏；同时继续兼容解析和剥离
+     旧版 <MoonPhase>...</MoonPhase>，以及外框被剥后残留的孤立 [角色|名字] + 键值行块。 */
+  const MOON_BLOCK_RE = /(?:[\[\u3014\u3010\uff3b]\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]([\s\S]*?)(?:[\[\u3014\u3010\uff3b]\s*\/\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|$)|(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;)|$))/gi;
+  const MOON_BLOCK_DETECT_RE = /(?:[\[\u3014\u3010\uff3b]\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;))/i;
+  const MOON_ORPHAN_HEADER_LINE_RE = /^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d\r\n<]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/;
+  const MOON_ORPHAN_FIELD_LINE_RE = /^(?:在场|出场|情绪|神情|心情|服饰|装束|衣着|穿着|心声|内心|内心话|判定|好感判定|肉体|欲望|肉体值|嫉妒|醋意|嫉妒值|建档|初始建档|事件|世界\s*[.．]\s*(?:时间|地点|天气|温度))\s*[=＝:：]/;
+  const MOON_ORPHAN_DETECT_RE = /[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：][^\]\u3015\u3011\uff3d\r\n<]{1,24}[\]\u3015\u3011\uff3d][\s\S]{0,60}?(?:在场|情绪|心声|判定|建档|肉体|嫉妒)\s*[=＝:：]/;
+
+  function _parseMoonBlockBody(body, matchIndex, matchEnd, fullMatch, res) {
+    const lines = String(body || '').split(/\r?\n/);
+    let curChar = null;
+    const flushCharBoot = function(ctx) {
+      if (!ctx || !ctx.bootRaw) return;
+      const parts = ctx.bootRaw.split(/[|｜\u4e28\u2223]/).map(function(x) { return x.trim(); });
+      const nums = []; const texts = [];
+      for (let i = 0; i < parts.length; i++) {
+        const pp = parts[i];
+        const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
+        if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
+        if (pp) texts.push(pp);
+      }
+      if (nums.length) {
+        let emo = '', voi = '', basis = '';
+        if (texts.length === 1) {
+          basis = texts[0];
+        } else if (texts.length === 2) {
+          if (texts[0].length <= 8 && !/[，。！？,.!?]/.test(texts[0])) { emo = texts[0]; basis = texts[1]; }
+          else { voi = texts[0]; basis = texts[1]; }
+        } else if (texts.length >= 3) {
+          emo = texts[0]; voi = texts[1]; basis = texts.slice(2).join(' ');
+        }
+        res.bootstraps.push({
+          charName: ctx.name,
+          E: nums[0],
+          P: nums.length > 1 ? nums[1] : 0,
+          emoji: emo || ctx.emoji || '',
+          voice: voi || ctx.voice || '',
+          basis: basis,
+          index: matchIndex,
+          end: matchEnd,
+          fullMatch: fullMatch
+        });
+      }
+      ctx.bootRaw = '';
+    };
+
+    for (let li = 0; li < lines.length; li++) {
+      const rawLine = String(lines[li] || '').trim();
+      if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
+
+      let headerName = '';
+      const hm1 = rawLine.match(/^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d]+?)[\]\u3015\u3011\uff3d]$/);
+      const hm2 = !hm1 && rawLine.match(/^[\[\u3014\u3010\uff3b]\s*([^|｜\u4e28\u2223\]\u3015\u3011\uff3d:：=＝]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/);
+      const hm3 = (!hm1 && !hm2) && rawLine.match(/^#{2,4}\s*(?:角色\s*[:：|｜]\s*)?([^\r\n]{1,24})$/);
+      if (hm1) headerName = String(hm1[1] || '').trim();
+      else if (hm2 && !/^(?:世界|环境|全局|说明|格式|备注|事件|判定|心声|肉体|嫉妒|建档|转折|Sylveina|MoonPhase|\/MoonPhase|MoonStatus|\/MoonStatus|月相状态|\/月相状态)$/i.test(String(hm2[1] || '').trim())) {
+        headerName = String(hm2[1] || '').trim();
+      } else if (hm3 && !/^(?:世界|环境|全局|说明|格式|备注)/i.test(String(hm3[1] || '').trim())) {
+        headerName = String(hm3[1] || '').trim();
+      }
+      if (headerName) {
+        if (curChar) flushCharBoot(curChar);
+        curChar = { name: headerName, emoji: '', voice: '', bootRaw: '' };
+        if (res.names.indexOf(headerName) < 0) res.names.push(headerName);
+        continue;
+      }
+
+      if (/^[\[\u3014\u3010\uff3b]\s*(?:判定|心声|肉体|嫉妒|建档|事件|Sylveina)\s*[|｜\u4e28\u2223]/i.test(rawLine)) {
+        continue;
+      }
+      if (/^(?:世界|角色)\s*[.．]/.test(rawLine)) {
+        res.backendLines.push(rawLine);
+        continue;
+      }
+
+      const kv = rawLine.match(/^([^\s=＝:：]{1,12})\s*[=＝:：]\s*([\s\S]*)$/);
+      if (!kv) continue;
+      const k = String(kv[1] || '').trim();
+      const val = String(kv[2] || '').trim();
+      if (!val) continue;
+
+      if (!curChar && /^(?:时间|世界时间|日期)$/.test(k)) { res.world.时间 = val; res.backendLines.push('世界.时间=' + val); continue; }
+      if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
+      if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
+      if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
+      if (!curChar && /^(?:事件)$/.test(k)) {
+        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
+        evs.forEach(function(e) { res.events.push(e); });
+        continue;
+      }
+      if (!curChar) continue;
+
+      const cn = curChar.name;
+      if (/^(?:在场|出场)$/.test(k)) {
+        const away = /^(?:否|不在场|离场|不在|缺席|false|0|no|off)$/i.test(val);
+        res.backendLines.push('角色.' + cn + '.在场=' + (away ? 'false' : 'true'));
+      } else if (/^(?:情绪|神情|心情)$/.test(k)) {
+        curChar.emoji = val;
+        res.backendLines.push('角色.' + cn + '.情绪=' + val);
+      } else if (/^(?:服饰|装束|衣着|穿着)$/.test(k)) {
+        res.backendLines.push('角色.' + cn + '.服饰=' + val);
+      } else if (/^(?:心声|内心|内心话)$/.test(k)) {
+        curChar.voice = val;
+        res.voices.push({ name: cn, text: val, fullMatch: rawLine, index: matchIndex, end: matchEnd });
+      } else if (/^(?:判定|好感判定|好感)$/.test(k)) {
+        const jList = _parseJudgeTagFromString('[判定|' + cn + '|' + val + ']', matchIndex, matchEnd);
+        jList.forEach(function(j) { res.judges.push(j); });
+      } else if (/^(?:肉体|欲望|肉体值|亲密)$/.test(k)) {
+        const d = _parseMoonDimLine(cn, 'P', '肉体', val);
+        if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
+      } else if (/^(?:嫉妒|醋意|暗涌|嫉妒值)$/.test(k)) {
+        const d = _parseMoonDimLine(cn, 'I', '嫉妒', val);
+        if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
+      } else if (/^(?:建档|初始建档)$/.test(k)) {
+        curChar.bootRaw = val;
+      } else if (/^(?:事件)$/.test(k)) {
+        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
+        evs.forEach(function(e) { res.events.push(e); });
+      }
+    }
+    if (curChar) flushCharBoot(curChar);
+  }
+
+  function stripMoonOrphanBlocksFromText(src) {
+    if (!src || typeof src !== 'string') return { text: src || '', hit: 0 };
+    let hit = 0;
+    let text = src;
+    if (MOON_BLOCK_DETECT_RE.test(text)) {
+      text = text.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), function() { hit++; return ''; });
+    }
+    text = text.replace(/(?:[\[\u3014\u3010\uff3b]\s*\/?\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<\/?|&lt;\/?)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi, function() {
+      hit++; return '';
+    });
+    const lines = text.split(/\r?\n/);
+    const kept = [];
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = String(lines[i] || '').trim();
+      if (MOON_ORPHAN_HEADER_LINE_RE.test(trimmed)) {
+        let j = i + 1;
+        let fieldCount = 0;
+        while (j < lines.length) {
+          const t2 = String(lines[j] || '').trim();
+          if (!t2) { j++; continue; }
+          if (MOON_ORPHAN_FIELD_LINE_RE.test(t2) || MOON_ORPHAN_HEADER_LINE_RE.test(t2)) {
+            if (MOON_ORPHAN_FIELD_LINE_RE.test(t2)) fieldCount++;
+            j++;
+            continue;
+          }
+          break;
+        }
+        if (fieldCount > 0) {
+          hit += fieldCount + 1;
+          i = j - 1;
+          continue;
+        }
+      }
+      if (/^世界\s*[.．]\s*(?:时间|地点|天气|温度)\s*[=＝]/.test(trimmed)) {
+        hit++;
+        continue;
+      }
+      kept.push(lines[i]);
+    }
+    return { text: kept.join('\n'), hit: hit };
+  }
+
+  function stripMoonBlocksAndOrphansFromHtml(html) {
+    if (!html || typeof html !== 'string') return html || '';
+    let out = html;
+    if (MOON_BLOCK_DETECT_RE.test(out)) {
+      out = out.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), '');
+    }
+    /* 兜底清理 DOMPurify 吃掉 <MoonPhase> 外壳后残留的孤立 [角色|名字] + 键值行块（兼容 <br> / </p><p> / 表情 img） */
+    const sep = '(?:\\s*<br\\s*\\/?>\\s*|\\s*<\\/p>\\s*<p[^>]*>\\s*|\\s*<\\/div>\\s*<div[^>]*>\\s*|\\r?\\n)+';
+    const valPart = '(?:<(?:img|span|em|strong)\\b[^>]*>(?:<\\/(?:span|em|strong)>)?|[^<\\r\\n])*';
+    const fieldPart = '(?:在场|出场|情绪|神情|心情|服饰|装束|衣着|穿着|心声|内心|内心话|判定|好感判定|肉体|欲望|肉体值|嫉妒|醋意|嫉妒值|建档|初始建档|事件|世界\\s*[.．]\\s*(?:时间|地点|天气|温度))\\s*[=＝:：]' + valPart;
+    const headerPart = '[\\[\\u3014\\u3010\\uff3b]\\s*(?:角色|人物)\\s*[|｜\\u4e28\\u2223:：][^\\]\\u3015\\u3011\\uff3d<\\r\\n]{1,24}[\\]\\u3015\\u3011\\uff3d]';
+    const orphanHtmlRe = new RegExp(
+      '(?:世界\\s*[.．]\\s*(?:时间|地点|天气|温度)\\s*[=＝]' + valPart + sep + ')*' +
+      headerPart + '(?:' + sep + '(?:' + fieldPart + '|' + headerPart + '))+',
+      'gi'
+    );
+    out = out.replace(orphanHtmlRe, '');
+    out = out.replace(new RegExp('(?:^|<p[^>]*>|<br\\s*\\/?>|\\r?\\n)\\s*世界\\s*[.．]\\s*(?:时间|地点|天气|温度)\\s*[=＝]' + valPart, 'gi'), function(m) {
+      return m.charAt(0) === '<' ? (m.match(/^<p[^>]*>/i) ? '<p>' : '') : '';
+    });
+    out = out.replace(/(?:[\[\u3014\u3010\uff3b]\s*\/?\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<\/?|&lt;\/?)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi, '');
+    return out;
+  }
 
   function _parseMoonDimLine(charName, dim, label, rawVal) {
     const v = String(rawVal || '').trim();
@@ -129,124 +315,42 @@
       events: [],
       backendLines: []
     };
-    if (!mes || typeof mes !== 'string' || !MOON_BLOCK_DETECT_RE.test(mes)) return res;
-    const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
-    let m;
-    while ((m = re.exec(mes)) !== null) {
-      res.hasBlock = true;
-      const body = String(m[1] || '');
-      const lines = body.split(/\r?\n/);
-      let curChar = null;
-      const flushCharBoot = function(ctx) {
-        if (!ctx || !ctx.bootRaw) return;
-        const parts = ctx.bootRaw.split(/[|｜\u4e28\u2223]/).map(function(x) { return x.trim(); });
-        const nums = []; const texts = [];
-        for (let i = 0; i < parts.length; i++) {
-          const pp = parts[i];
-          const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
-          if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
-          if (pp) texts.push(pp);
+    if (!mes || typeof mes !== 'string') return res;
+    if (MOON_BLOCK_DETECT_RE.test(mes)) {
+      const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
+      let m;
+      while ((m = re.exec(mes)) !== null) {
+        res.hasBlock = true;
+        const body = m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : '');
+        _parseMoonBlockBody(body, m.index, re.lastIndex, m[0], res);
+      }
+      return res;
+    }
+    /* 兜底：若模型漏写外框或外框被提前剥离，但正文末尾仍保留了标准 [角色|名字] + 键值行，照样解析 */
+    if (MOON_ORPHAN_DETECT_RE.test(mes)) {
+      const lines = mes.split(/\r?\n/);
+      const collected = [];
+      let inOrphan = false;
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = String(lines[i] || '').trim();
+        if (MOON_ORPHAN_HEADER_LINE_RE.test(trimmed)) {
+          inOrphan = true;
+          collected.push(trimmed);
+          continue;
         }
-        if (nums.length) {
-          let emo = '', voi = '', basis = '';
-          if (texts.length === 1) {
-            basis = texts[0];
-          } else if (texts.length === 2) {
-            if (texts[0].length <= 8 && !/[，。！？,.!?]/.test(texts[0])) { emo = texts[0]; basis = texts[1]; }
-            else { voi = texts[0]; basis = texts[1]; }
-          } else if (texts.length >= 3) {
-            emo = texts[0]; voi = texts[1]; basis = texts.slice(2).join(' ');
+        if (inOrphan) {
+          if (!trimmed) continue;
+          if (MOON_ORPHAN_FIELD_LINE_RE.test(trimmed)) {
+            collected.push(trimmed);
+            continue;
           }
-          res.bootstraps.push({
-            charName: ctx.name,
-            E: nums[0],
-            P: nums.length > 1 ? nums[1] : 0,
-            emoji: emo || ctx.emoji || '',
-            voice: voi || ctx.voice || '',
-            basis: basis,
-            index: m.index,
-            end: re.lastIndex,
-            fullMatch: m[0]
-          });
-        }
-        ctx.bootRaw = '';
-      };
-
-      for (let li = 0; li < lines.length; li++) {
-        const rawLine = String(lines[li] || '').trim();
-        if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
-
-        let headerName = '';
-        const hm1 = rawLine.match(/^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d]+?)[\]\u3015\u3011\uff3d]$/);
-        const hm2 = !hm1 && rawLine.match(/^[\[\u3014\u3010\uff3b]\s*([^|｜\u4e28\u2223\]\u3015\u3011\uff3d:：=＝]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/);
-        const hm3 = (!hm1 && !hm2) && rawLine.match(/^#{2,4}\s*(?:角色\s*[:：|｜]\s*)?([^\r\n]{1,24})$/);
-        if (hm1) headerName = String(hm1[1] || '').trim();
-        else if (hm2 && !/^(?:世界|环境|全局|说明|格式|备注|事件|判定|心声|肉体|嫉妒|建档|转折|Sylveina)$/i.test(String(hm2[1] || '').trim())) {
-          headerName = String(hm2[1] || '').trim();
-        } else if (hm3 && !/^(?:世界|环境|全局|说明|格式|备注)/i.test(String(hm3[1] || '').trim())) {
-          headerName = String(hm3[1] || '').trim();
-        }
-        if (headerName) {
-          if (curChar) flushCharBoot(curChar);
-          curChar = { name: headerName, emoji: '', voice: '', bootRaw: '' };
-          if (res.names.indexOf(headerName) < 0) res.names.push(headerName);
-          continue;
-        }
-
-        if (/^[\[\u3014\u3010\uff3b]\s*(?:判定|心声|肉体|嫉妒|建档|事件|Sylveina)\s*[|｜\u4e28\u2223]/i.test(rawLine)) {
-          continue;
-        }
-        if (/^(?:世界|角色)\s*[.．]/.test(rawLine)) {
-          res.backendLines.push(rawLine);
-          continue;
-        }
-
-        const kv = rawLine.match(/^([^\s=＝:：]{1,12})\s*[=＝:：]\s*([\s\S]*)$/);
-        if (!kv) continue;
-        const k = String(kv[1] || '').trim();
-        const val = String(kv[2] || '').trim();
-        if (!val) continue;
-
-        if (!curChar && /^(?:时间|世界时间|日期)$/.test(k)) { res.world.时间 = val; res.backendLines.push('世界.时间=' + val); continue; }
-        if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
-        if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
-        if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
-        if (!curChar && /^(?:事件)$/.test(k)) {
-          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
-          evs.forEach(function(e) { res.events.push(e); });
-          continue;
-        }
-        if (!curChar) continue;
-
-        const cn = curChar.name;
-        if (/^(?:在场|出场)$/.test(k)) {
-          const away = /^(?:否|不在场|离场|不在|缺席|false|0|no|off)$/i.test(val);
-          res.backendLines.push('角色.' + cn + '.在场=' + (away ? 'false' : 'true'));
-        } else if (/^(?:情绪|神情|心情)$/.test(k)) {
-          curChar.emoji = val;
-          res.backendLines.push('角色.' + cn + '.情绪=' + val);
-        } else if (/^(?:服饰|装束|衣着|穿着)$/.test(k)) {
-          res.backendLines.push('角色.' + cn + '.服饰=' + val);
-        } else if (/^(?:心声|内心|内心话)$/.test(k)) {
-          curChar.voice = val;
-          res.voices.push({ name: cn, text: val, fullMatch: rawLine, index: m.index, end: re.lastIndex });
-        } else if (/^(?:判定|好感判定|好感)$/.test(k)) {
-          const jList = _parseJudgeTagFromString('[判定|' + cn + '|' + val + ']', m.index, re.lastIndex);
-          jList.forEach(function(j) { res.judges.push(j); });
-        } else if (/^(?:肉体|欲望|肉体值|亲密)$/.test(k)) {
-          const d = _parseMoonDimLine(cn, 'P', '肉体', val);
-          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
-        } else if (/^(?:嫉妒|醋意|暗涌|嫉妒值)$/.test(k)) {
-          const d = _parseMoonDimLine(cn, 'I', '嫉妒', val);
-          if (d) { d.index = m.index; d.end = re.lastIndex; res.dims.push(d); }
-        } else if (/^(?:建档|初始建档)$/.test(k)) {
-          curChar.bootRaw = val;
-        } else if (/^(?:事件)$/.test(k)) {
-          const evs = _parseEventTagFromString('[事件|' + val + ']', m.index, re.lastIndex);
-          evs.forEach(function(e) { res.events.push(e); });
+          inOrphan = false;
         }
       }
-      if (curChar) flushCharBoot(curChar);
+      if (collected.length >= 2) {
+        res.hasBlock = true;
+        _parseMoonBlockBody(collected.join('\n'), 0, mes.length, collected.join('\n'), res);
+      }
     }
     return res;
   }

@@ -217,13 +217,24 @@
       if (enabledBios.length === 0) { callSetPrompt(PROMPT_KEY + '_bio', '', 0, 0, false); return { count: 0, charNames: [] }; }
       const byChar = {};
       enabledBios.forEach(function(b) { const n = String(b.charName || '').trim(); if (!n) return; if (!byChar[n] || (b.updatedAt || 0) > (byChar[n].updatedAt || 0)) byChar[n] = b; });
-      const charNames = Object.keys(byChar);
+      const allBioNames = Object.keys(byChar);
+      if (allBioNames.length === 0) { callSetPrompt(PROMPT_KEY + '_bio', '', 0, 0, false); return { count: 0, charNames: [] }; }
+      /* 角色小抄同样改为绿灯按需触发：只注入最近对话提到或世界书激活的角色小抄 */
+      let charNames = allBioNames;
+      try {
+        if (typeof getGreenLightCharNames === 'function') {
+          const mvuChars = (readMvuLatest()?.stat_data?.角色) || {};
+          const bioProbe = {};
+          allBioNames.forEach(function(n) { bioProbe[n] = mvuChars[n] || { 在场: true }; });
+          charNames = getGreenLightCharNames(bioProbe);
+        }
+      } catch (e) { charNames = allBioNames; }
       if (charNames.length === 0) { callSetPrompt(PROMPT_KEY + '_bio', '', 0, 0, false); return { count: 0, charNames: [] }; }
       const lines = [];
       lines.push('═══════════════════════════════════');
-      lines.push('📖【角色小抄 · 人物补充资料】');
-      lines.push('本卡已启用「角色小抄」。以下内容用于补充角色的核心性格、说话声线、长期习惯和已确认经历。');
-      lines.push('不要把小抄中旧的对玩家态度描述当作当前关系数值；当前关系事实以本轮月相状态提示为准。');
+      lines.push('📖【角色小抄 · 绿灯按需触发】');
+      lines.push('以下仅注入本轮触发角色的小抄，用于补充性格、说话声线、长期习惯和已确认经历。');
+      lines.push('不要把小抄中旧的对玩家态度描述当作当前关系阶段；当前阶段以本轮月相状态提示为准。');
       lines.push('小抄不得覆盖当前关系记录，也不得据此自动推断角色必须亲近、顺从、冷淡或告白。');
       lines.push('');
       charNames.forEach(function(n) { const content = String(byChar[n].versions.current.content || '').trim(); lines.push('【' + n + '】'); lines.push(content); lines.push(''); });

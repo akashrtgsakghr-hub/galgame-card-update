@@ -140,12 +140,12 @@
         lines.push('  → 状态说明：冷战标记、持续时间与脱困条件由脚本记录；不规定角色必须采取何种具体言行。');
       }
       if (g.type === 'gate_enter') {
-        lines.push('【' + g.char + '】好感度 E=' + g.E + ' 已到达破门节点 ' + g.node + '。');
-        lines.push('  → 进入破门期：本档的关系权限尚未解锁（表白、承诺这类"跨档"内容要等这次破门）。E 与阶段数值照常随剧情走，不冻结。阈值 = ' + g.threshold);
+        lines.push('【' + g.char + '】已到达当前关系阶段（' + getRStageFromE(g.E).name + '）的破门节点。');
+        lines.push('  → 进入破门期：本档的关系权限尚未解锁（表白、承诺这类"跨档"内容要等这次破门）。关系与状态照常随剧情走，不冻结。');
         lines.push('  → 状态说明：破门期只影响解锁，不规定角色必须如何回应玩家。');
       } else if (g.type === 'gate_success') {
         lines.push('【' + g.char + '】破门成功！由' + g.side + '掷骰成功。');
-        lines.push('  → 本档关系权限已解锁（当前阶段 R=' + g.newR + '）。');
+        lines.push('  → 本档关系权限已解锁（当前阶段：' + getRStageFromE(g.E != null ? g.E : (Number(g.newR) || 0) * 17).name + '）。');
         lines.push('  → 状态说明：解锁只代表"可以走到这一步"，具体关系表现仍由角色性格和实际剧情决定。');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + r.result); }
       } else if (g.type === 'gate_roll') {
@@ -183,29 +183,129 @@
      这套禁令会把老熟人判成越界，而且和玩家自己的世界书正文打架。
      现在只给数值和阶段名，演到什么程度交给世界书与玩家设定。 */
 
+  /* ── 角色档案绿灯触发筛选（按需注入） ────────────────────────────────
+     规则：像酒馆绿灯世界书一样，只把「本轮最近对话里提到、或被酒馆世界书激活」的
+     角色档案/关系资料/角色小抄注进上下文；没提到的不在场角色不注入，省字数也不串戏。
+     兜底：若最近对话完全没点到任何已建档角色的名字（比如刚开局还没聊、或单人一对一
+     连续用「你/他」对话），回退到当前在场角色（单人卡保底主角色），避免提示词变空。 */
+  function _getRecentChatWindowForGreenLight(limit) {
+    const maxN = Number(limit) || 6;
+    const parts = [];
+    try {
+      const ctx = getSTCtx();
+      if (ctx && Array.isArray(ctx.chat)) {
+        let count = 0;
+        for (let i = ctx.chat.length - 1; i >= 0 && count < maxN; i--) {
+          const m = ctx.chat[i];
+          if (!m || m.is_system) continue;
+          const t = String(m.mes || '').trim();
+          if (!t) continue;
+          parts.push(t);
+          count++;
+        }
+      }
+    } catch (e) {}
+    return parts.join('\n');
+  }
+
+  function _charGreenLightTokens(name, ch) {
+    const out = [];
+    const add = function(s) {
+      const v = String(s || '').trim();
+      if (v.length >= 2 && out.indexOf(v) < 0) out.push(v);
+    };
+    const nm = String(name || '').trim();
+    add(nm);
+    /* 去掉空格/分隔符后的合并名与各分段（如「长谷川 茗」→「长谷川茗」「长谷川」） */
+    const compact = nm.replace(/[\s·・]+/g, '');
+    add(compact);
+    nm.split(/[\s·・\-—_（(）)]+/).forEach(function(seg) { if (seg.length >= 2) add(seg); });
+    /* 日式/复姓全名（4~5 字中文，如「宇智波佐助」「漩涡鸣人」「旗木卡卡西」）：取末尾 2~3 字作简称触发词 */
+    if (/^[\u4e00-\u9fa5]{4,5}$/.test(compact)) {
+      add(compact.slice(-2));
+      if (compact.length === 5) add(compact.slice(-3));
+    }
+    if (ch && typeof ch === 'object') {
+      if (ch.英文名) add(ch.英文名);
+    }
+    return out;
+  }
+
+  function getGreenLightCharNames(chars, opts) {
+    if (!chars || typeof chars !== 'object') return [];
+    const allKeys = Object.keys(chars).filter(function(k) {
+      return k && k !== '示例角色' && k !== 'You' && k !== '你' && chars[k];
+    });
+    if (!allKeys.length) return [];
+
+    const recentText = _getRecentChatWindowForGreenLight((opts && opts.windowSize) || 6);
+    const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
+
+    const mentioned = [];
+    for (let i = 0; i < allKeys.length; i++) {
+      const name = allKeys[i];
+      const ch = chars[name];
+      const tokens = _charGreenLightTokens(name, ch);
+      let hit = false;
+      if (recentText) {
+        for (let ti = 0; ti < tokens.length; ti++) {
+          if (recentText.indexOf(tokens[ti]) >= 0) { hit = true; break; }
+        }
+      }
+      if (!hit && activeSnaps.length) {
+        for (let ai = 0; ai < activeSnaps.length; ai++) {
+          const ae = activeSnaps[ai];
+          if (!ae || ae.constant === true) continue;
+          const aTitle = String(ae.title || ae.comment || '');
+          const aKeys = Array.isArray(ae.keys) ? ae.keys : [];
+          if (tokens.some(function(tk) {
+            return aTitle.indexOf(tk) >= 0 || aKeys.some(function(ak) { return ak && (ak === tk || ak.indexOf(tk) >= 0 || tk.indexOf(ak) >= 0); });
+          })) { hit = true; break; }
+        }
+      }
+      if (hit) mentioned.push(name);
+    }
+
+    if (mentioned.length > 0) return mentioned;
+
+    /* 兜底：最近对话里没点到任何已建档名字（例如新开局首轮、或 1 对 1 全用代词）→ 仅放行当前在场角色 */
+    const present = allKeys.filter(function(k) { return chars[k] && chars[k].在场 !== false; });
+    if (present.length > 0) return present;
+    /* 极端兜底：全员离场且没提名字时，只保底单人卡主名，多人卡不强行灌全员 */
+    if (getCardMode() !== 'multi') return allKeys.slice(0, 1);
+    return [];
+  }
+
   function injectEventPrompt() {
     try {
       const data = readMvuLatest();
       if (!data || !data.stat_data || !data.stat_data.角色) return;
       const chars = data.stat_data.角色;
       const world = data.stat_data.世界 || {};
-      const activeKeys = Object.keys(chars).filter(function(k) { return k !== '示例角色' && k !== 'You' && k !== '你'; });
-      if (activeKeys.length === 0) return;
+      const allActiveKeys = Object.keys(chars).filter(function(k) { return k !== '示例角色' && k !== 'You' && k !== '你'; });
+      if (allActiveKeys.length === 0) return;
+      /* 绿灯按需触发：只注入最近对话提到或世界书激活的角色档案，未提及角色不占上下文 */
+      const activeKeys = getGreenLightCharNames(chars);
+      if (activeKeys.length === 0) {
+        callSetPrompt(PROMPT_KEY + '_event', '', 0, 1, false);
+        return;
+      }
       const multiCard = getCardMode() === 'multi';
       const lines = [];
-      /* ── 当前状态：AI 必须照抄这里的数字，不能自己编 ──────────
-         以前这里只给「本轮事件类型 + 标签格式」，E/P/R/I 一个数字都没给，
-         AI 就会在正文和草稿里瞎写「好感度 20」，和状态卡上的真实值对不上。
-         现在把脚本算完的结果原样报给它，并明确禁止它自己复述数字。 */
-      lines.push('════ 当前状态 · 唯一事实来源（脚本已结算，你无权修改） ════');
+      /* ── 当前状态：只注入各维度所处阶段及对应阶段定义，不向 AI 暴露具体数值 ────────── */
+      lines.push('════ 当前状态 · 唯一事实来源（只提供阶段与定义，不提供具体数值） ════');
       activeKeys.forEach(function(name) {
         const ch = chars[name]; if (!ch) return;
         const E = Number(ch.好感度) || 0; const P = Number(ch.肉体值) || 0;
         const I = Number(ch.嫉妒值) || 0; const R = Number(ch.阶段值) || 0;
         const stage = getRStageFromE(E);
-        const q = ch._quota || {};
+        const pStage = getPStageFromP(P);
+        const iStage = getIStageFromI(I);
         const address = String(ch.对玩家称呼 || '').trim();
-        lines.push('· ' + name + '｜好感 E=' + E + '（关系阶段：' + stage.name + ' / R=' + R + '）｜肉体 P=' + P + '｜嫉妒 I=' + I +
+        lines.push('· ' + name +
+          '｜关系阶段：' + stage.name + '（' + stage.desc + '）' +
+          '｜欲望阶段：' + pStage.name + '（' + pStage.desc + '）' +
+          '｜嫉妒阶段：' + iStage.name + '（' + iStage.desc + '）' +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
           (address ? '｜已登记对玩家称呼「' + address + '」' : ''));
         /* 周额度只约束老标签那条路，不再往这里播报（v5.20.0 主线改成按回复判定） */
@@ -243,8 +343,10 @@
         else if (importance === '次要') lines.push('  · 角色定位：次要角色 —— 可以互动，但不要抢主线攻略对象的戏份。');
         else lines.push('  · 角色定位：NPC —— 只做功能性出场，不展开情感线。');
         const _es = (ch._quota || {})._eventState || {};
-        /* 这一个 forEach 是独立作用域：阶段名要在这里重新推一次 */
+        /* 这一个 forEach 是独立作用域：各维度阶段名在这里统一推一次，绝不暴露原始数值 */
         const stage = getRStageFromE(Number(ch.好感度) || 0);
+        const pStage = getPStageFromP(Number(ch.肉体值) || 0);
+        const iStage = getIStageFromI(Number(ch.嫉妒值) || 0);
         const _tr = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
         /* 事件进度：脚本记，AI 只读。不让模型自己数回合 —— 数不准，
            而且它会把「现在是第三回合」写进正文。 */
@@ -262,11 +364,11 @@
           lines.push('  → 开新事件时输出一行：[事件|事件名|日常或重要或重大|回合数]（日常 5、重要/重大 10 回合）。');
           lines.push('  → 玩家发起的事同样算：玩家约 Ta、摊牌、做出决定性举动，也按这个标准分类。');
         }
-        /* 关系状态 + 唯一硬约束。只给事实和一条底线，不写「该阶段应该怎样表现」。 */
+        /* 关系状态 + 唯一硬约束。只给阶段名与定义，不暴露具体数字，也不写「该阶段应该怎样表现」。 */
         const _cool = [];
         if (_tr && _tr.正冷却 > 0) _cool.push('正向增长冷却中，还剩 ' + _tr.正冷却 + ' 次回复');
         if (_tr && _tr.负冷却 > 0) _cool.push('负向扣分冷却中，还剩 ' + _tr.负冷却 + ' 次回复');
-        lines.push('📊【关系状态】好感 ' + formatEShow(ch.好感度) + ' · ' + stage.name
+        lines.push('📊【关系状态】关系阶段：' + stage.name + '（' + stage.desc + '） · 欲望：' + pStage.name + '（' + pStage.desc + '） · 嫉妒：' + iStage.name + '（' + iStage.desc + '）'
           + (_cool.length ? ' · ' + _cool.join('，') : ''));
         lines.push('   → 阶段不是行为指令：它只说明「现在有多少关系基础」，不规定 Ta 该冷淡还是该亲近。');
         lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
@@ -325,15 +427,15 @@
          一、不用真的碰到也能涨（被撩到、看到、闻到、自己脑补都算）；
          二、它和好感是两条独立的轴（讨厌也可能被撩到，深爱也可能克制）。
          写不清这两点，四维就退化成一维加两个装饰。 */
-      lines.push('【另外两维（写入下方 <MoonPhase> 对应角色段内）】');
-      lines.push('  · 肉体 = 欲望 / 色欲强度，不是「身体关系进度」。不用真的碰到：被撩到、被逼近、闻到味道、脑补都算。轻微心动 +1~3，明显被撩 +5~10，几乎撑不住 +15 以上；被泼冷水/打断/拒绝写负值（最低到 0）。与好感独立。');
-      lines.push('  · 嫉妒 = 醋意（出现第三方、玩家和别人亲近、被晾在一边时写 +0.5~5；安抚后写负值如 -1）。');
+      lines.push('【另外两维（写入下方 [MoonPhase] 对应角色段内）】');
+      lines.push('  · 肉体 = 欲望 / 色欲强度（总上限 100），不是「身体关系进度」。不用真的碰到：被撩到、被逼近、闻到味道、脑补都算。轻微心动 +1~3，明显被撩 +5~10，几乎撑不住 +15 以上；被泼冷水/打断/拒绝写负值（最低到 0）。与好感独立。');
+      lines.push('  · 嫉妒 = 醋意（总上限 100，每回合未触发时自然衰减 0.5；单轮加分不超过 +5，出现第三方、玩家和别人亲近、被晾在一边时写 +0.5~5，安抚后写负值如 -1）。');
       lines.push('  这两行都是可选的：本轮确实有欲望、有醋意才写，没有就省略，不要硬凑。');
       lines.push('【重大转折怎么表达】记忆恢复、生死关头、关系挑明、背叛、诀别——把 判定 写成「重大 + 极大」即可，不需要另开标签。日常互动写「日常 + 普通」。');
-      lines.push('【统一大标签输出格式 · 每一轮必须放在正文末尾，上下标签包裹，玩家看不到】');
-      lines.push('不要拆成一个个零碎标签，把世界信息与所有角色统一包在一对 <MoonPhase> 与 </MoonPhase> 里。');
+      lines.push('【统一大标签输出格式 · 每一轮必须放在正文末尾，上下方括号标签包裹，玩家看不到】');
+      lines.push('不要拆成一个个零碎标签，也不要用尖括号；把世界信息与所有角色统一包在一对 [MoonPhase] 与 [/MoonPhase] 里。');
       lines.push('多角色全部复用同一套 [角色|名字] 模板——本轮在场（或刚离场）有几个角色，就按同一模板重复写几段，不设人数上限：');
-      lines.push('<MoonPhase>');
+      lines.push('[MoonPhase]');
       lines.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
       lines.push('世界.地点=<本轮结束时的地点>');
       lines.push('[角色|' + (activeKeys[0] || '角色名') + ']');
@@ -343,11 +445,11 @@
       lines.push('判定=日常|平|正|普通|一句引用正文的事实依据（无变化写：日常|平|无|依据）');
       lines.push('肉体=+0');
       lines.push('嫉妒=+0');
-      lines.push('</MoonPhase>');
+      lines.push('[/MoonPhase]');
       lines.push('· 离场规则：有人离场写「在场=否」（不再写心声与判定）；只在场景里没说话仍写「在场=是」。离场角色本轮不能有台词动作，回来需有由头。');
-      lines.push('· 新登场未入档角色：照同一模板直接加一段 [角色|新角色名]，加一行「建档=初始好感|初始肉体|事实依据」（只按已发生事实给初始值）。');
-      lines.push('· 只有当角色 E≥58 或 R≥3 且尚无专属称呼时，才额外写一行 角色.<角色名>.对玩家称呼=<称呼>；已有则不改。');
-      lines.push('· 兼容说明：优先统一写进 <MoonPhase>...</MoonPhase>（旧写法 [判定|' + (activeKeys[0] || '角色名') + '|…]、[肉体|…]、[心声|…] 仅作兼容兜底）。');
+      lines.push('· 新登场未入档角色：严格按下方「新登场人物检测与正式建档核验」先完成核验再写 建档=；本轮没有新人物或都是已建档老角色，就直接跳过不写 建档=。');
+      lines.push('· 只有当脚本上方明确提示该角色可形成专属称呼时，才额外写一行 角色.<角色名>.对玩家称呼=<称呼>；已有则不改。');
+      lines.push('· 兼容说明：优先统一写进 [MoonPhase]...[/MoonPhase]（旧写法 [判定|' + (activeKeys[0] || '角色名') + '|…]、[肉体|…]、[心声|…] 仅作兼容兜底）。');
       lines.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
         + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
         + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
@@ -385,15 +487,15 @@
       });
       if (!names.length) { _voiceTailNote = ''; callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false); return; }
       const lines = [];
-      lines.push('【最后一步·正文之后】用 <MoonPhase>...</MoonPhase> 统一输出，给 ' + names.join('、') + ' 按同模板各写一段（离场写 在场=否）：');
-      lines.push('<MoonPhase>');
+      lines.push('【最后一步·正文之后】用 [MoonPhase]...[/MoonPhase] 输出，给 ' + names.join('、') + ' 各写一段（离场写 在场=否）：');
+      lines.push('[MoonPhase]');
       lines.push('[角色|' + names[0] + ']');
       lines.push('在场=是');
       lines.push('情绪=😊');
       lines.push('心声=此刻内心话（20字内）');
       lines.push('判定=日常|平|正|普通|依据');
-      lines.push('</MoonPhase>');
-      lines.push('有欲望补 肉体=+3，有醋意补 嫉妒=+2，新登场补 建档=好感|肉体|依据。玩家看不到。');
+      lines.push('[/MoonPhase]');
+      lines.push('有欲望补 肉体=+3，有醋意补 嫉妒=+2；无新人物跳过 建档=。玩家看不到。');
       _voiceTailNote = lines.join('\n');
       callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
     } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
@@ -476,37 +578,41 @@
         callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
         return;
       }
+      const triggeredNames = getGreenLightCharNames(chars).filter(function(n) { return chars[n] && !isCharSkeleton(chars[n]); });
+      if (!triggeredNames.length) {
+        callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
+        return;
+      }
       const lines = [
-        '【当前关系资料 · 只声明关系，不规定表现】',
-        '以下为脚本保存的当前关系记录。本段只回答「你们现在是什么关系」，不回答「这种关系该怎么演」。',
+        '【当前关系资料 · 绿灯按需触发 · 只声明阶段与定义，不提供具体数值】',
+        '以下仅列出本轮触发角色的当前阶段与定义。本段只回答「你们现在处于哪个阶段」，不回答「这种阶段该怎么演」。',
         '剧本里谁更亲近、谁先低头、能开什么玩笑、要不要告白，按世界书（含玩家自带的感情/关系设定）和角色卡来写；世界书与本节冲突时，世界书优先。',
-        '它不要求角色变得倒贴、冷漠、顺从、占有、告白或拒绝；不得仅凭分数推断角色会做出某种具体行为。',
-        '关系已由脚本判定完成，你不需要再判断、也不要在正文里讨论「我们算什么关系」。小抄或旧对话中的态度描述不能擅自覆盖这份记录，也不能凭空升级关系。'
+        '它不要求角色变得倒贴、冷漠、顺从、占有、告白或拒绝；不得仅凭阶段名推断角色必须做出某种固定行为。',
+        '阶段已由脚本判定完成，你不需要再判断、也不要在正文里讨论「我们算什么关系」或猜测具体数字。小抄或旧对话中的态度描述不能擅自覆盖这份记录，也不能凭空升级关系。'
       ];
-      Object.keys(chars).forEach(function(name) {
+      triggeredNames.forEach(function(name) {
         const ch = chars[name];
         if (!ch || isCharSkeleton(ch)) return;
         const E = Number(ch.好感度) || 0;
-        const R = Number(ch.阶段值) || 0;
         const P = Number(ch.肉体值) || 0;
         const I = Number(ch.嫉妒值) || 0;
         const stage = getRStageFromE(E);
+        const pStage = getPStageFromP(P);
+        const iStage = getIStageFromI(I);
         const address = String(ch.对玩家称呼 || '').trim();
-        const q = ch._quota || {};
-        /* 关系事实：只陈述状态，不给行为指导（任务书第八节）。 */
+        /* 关系事实：只陈述各维度所处阶段及定义，绝不注入具体数值。 */
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
-        const _eShow = Math.round((Number(E) || 0) * 100) / 100;
         const _evTxt = (_jf && _jf.事件)
           ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
           : '当前事件=无';
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」：好感=' + formatEShow(_eShow) + '；关系阶段=' + stage.name + '；'
+        lines.push('角色「' + name + '」：关系阶段=' + stage.name + '（' + stage.desc + '）；欲望阶段=' + pStage.name + '（' + pStage.desc + '）；嫉妒阶段=' + iStage.name + '（' + iStage.desc + '）；'
           + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
-      lines.push('不要在正文中解释这些数值或复述关系分析；它们只用于维持上下文一致。');
+      lines.push('不要在正文中猜测或复述任何具体分值，也不要输出关系分析；它们只用于维持上下文一致。');
       callSetPrompt(PROMPT_KEY + '_relationship_facts', lines.join('\n'), 0, 1, false);
     } catch (e) { console.warn('[Doki] 关系事实注入失败：', e); }
   }
@@ -542,7 +648,7 @@
       '⚠️【系统约束：安全锁已关闭】',
       '当前处于危险模式。允许角色将敌对行为升级到实质层面。',
       '· 若角色卡本身是危险/病态/反派型角色，在满足数值条件时，允许出现算计、囚禁、肉体伤害、甚至生命威胁等剧情。',
-      '· 若角色卡本身无害/柔弱/善良，即使 I=100，敌对表现也必须止步于自我毁灭或激烈决裂，严禁 OOC 强行让无害角色伤害玩家。',
+      '· 若角色卡本身无害/柔弱/善良，即使嫉妒阶段极高，敌对表现也必须止步于自我毁灭或激烈决裂，严禁 OOC 强行让无害角色伤害玩家。',
       '具体行为上限完全由角色卡的核心人设决定。',
       '═══════════════════════════════════'
     ].join('\n');
@@ -650,8 +756,8 @@
       if (bounded !== newValue) { newValue = bounded; delta = roundCent(newValue - oldValue); }
     }
     if (dim === 'P' || dim === 'I') {
-      const floor = Math.max(0, newValue);
-      const bounded = (dim === 'I') ? Math.min(100, floor) : floor;
+      /* 肉体值 P 与嫉妒值 I 均限制在 [0, 100]；夹完重算 delta，避免结算提示报出越界涨幅 */
+      const bounded = Math.max(0, Math.min(100, newValue));
       if (bounded !== newValue) { newValue = bounded; delta = roundCent(newValue - oldValue); }
     }
     return { delta: delta, oldValue: oldValue, newValue: newValue, fieldName: fieldName, dimension: dim, emotionResult: emotionResult, isAbyss: isAbyss, weeklyBlocked: weeklyBlocked };
@@ -677,7 +783,7 @@
      降不降由玩家做了什么决定 —— 写负值才是「被哄没了」。 */
   const ROUNDS_PER_GAME_DAY = 20;
   const DESIRE_DECAY_PER_TURN = 0.1;
-  const ENVY_DECAY_PER_TURN = 0;
+  const ENVY_DECAY_PER_TURN = 0.5;
 
   function pickDecayBase(cfg, perTurnKeys, dailyKeys, fallback) {
     const src = cfg || {};
@@ -703,7 +809,16 @@
 
   function getEnvyDecayBase(ch) {
     const cfg = (ch && ch._invidia) || {};
-    return pickDecayBase(cfg, ['嫉妒每回合回落', '嫉妒回落'], ['每日衰减基数'], ENVY_DECAY_PER_TURN);
+    if (cfg.嫉妒关闭回落 === true || cfg.嫉妒每回合回落 === false) return 0;
+    const perTurn = cfg.嫉妒每回合回落 !== undefined ? cfg.嫉妒每回合回落 : cfg.嫉妒回落;
+    if (perTurn !== undefined && perTurn !== null && perTurn !== '' && Number(perTurn) > 0 && isFinite(Number(perTurn))) {
+      return Number(perTurn);
+    }
+    const daily = cfg.每日衰减基数;
+    if (daily !== undefined && daily !== null && daily !== '' && Number(daily) > 0 && isFinite(Number(daily))) {
+      return Number(daily) / ROUNDS_PER_GAME_DAY;
+    }
+    return ENVY_DECAY_PER_TURN;
   }
 
   /* 通用的每回合回落：turnKey 是本轮签名（见 50-calc turnSignature）。
@@ -761,6 +876,16 @@
     const raw = Number(ch.好感度) || 0;
     const E = clampAffection(raw);
     if (E !== raw) ch.好感度 = E;
+    if (ch.肉体值 !== undefined) {
+      const rawP = Number(ch.肉体值) || 0;
+      const clampedP = Math.max(0, Math.min(100, roundCent(rawP)));
+      if (clampedP !== rawP) ch.肉体值 = clampedP;
+    }
+    if (ch.嫉妒值 !== undefined) {
+      const rawI = Number(ch.嫉妒值) || 0;
+      const clampedI = Math.max(0, Math.min(100, roundCent(rawI)));
+      if (clampedI !== rawI) ch.嫉妒值 = clampedI;
+    }
     const curR = Number(ch.阶段值) || 0;
     const targetR = getRStageFromE(E).r;
     const q = ch._quota || (ch._quota = {});

@@ -277,8 +277,8 @@
   /* 正文里所有「给脚本算账用」的标签，算完必须一起删。
      Sylveina 是主维度（好感），肉体和嫉妒是后加的两个分维度标签。
      漏剥哪一个，玩家就会在剧情里看到「[嫉妒|长谷川茗|L|+|2]」这种字样。 */
-  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜]/i;
-  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定)\s*[|｜][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
+  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜]/i;
+  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
 
   function stripSylveinaTagsFromMessage() {
     try {
@@ -286,8 +286,15 @@
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return false;
       let src = found.msg.mes;
       let hit = 0;
-      /* 优先整块剥离统一状态块 <MoonPhase>...</MoonPhase>（含未闭合兜底与转义写法） */
-      if (typeof MOON_BLOCK_DETECT_RE !== 'undefined' && MOON_BLOCK_DETECT_RE.test(src)) {
+      /* 优先整块剥离统一状态块 [MoonPhase]...[/MoonPhase] / <MoonPhase>...</MoonPhase>
+         以及外框被剥后残留的孤立 [角色|名字] + 键值行块 */
+      if (typeof stripMoonOrphanBlocksFromText === 'function') {
+        const cleanedBlock = stripMoonOrphanBlocksFromText(src);
+        if (cleanedBlock && cleanedBlock.hit > 0) {
+          src = cleanedBlock.text;
+          hit += cleanedBlock.hit;
+        }
+      } else if (typeof MOON_BLOCK_DETECT_RE !== 'undefined' && MOON_BLOCK_DETECT_RE.test(src)) {
         src = src.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), function() { hit++; return ''; });
       }
       if (!CALC_TAG_LINE_RE.test(src)) {

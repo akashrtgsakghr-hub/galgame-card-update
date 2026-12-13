@@ -506,10 +506,15 @@
         const textSample = el.textContent || '';
         const htmlSample = el.innerHTML || '';
         const hasMoonBlock = (typeof MOON_BLOCK_DETECT_RE !== 'undefined') && (MOON_BLOCK_DETECT_RE.test(textSample) || MOON_BLOCK_DETECT_RE.test(htmlSample));
-        if (!hasMoonBlock && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
+        const hasOrphanMoon = ((typeof MOON_ORPHAN_DETECT_RE !== 'undefined') && (MOON_ORPHAN_DETECT_RE.test(textSample) || MOON_ORPHAN_DETECT_RE.test(htmlSample)))
+          || /世界\s*[.．]\s*(?:时间|地点|天气|温度)\s*[=＝]/.test(textSample)
+          || /(?:MoonPhase|MoonStatus|月相状态)/i.test(textSample);
+        if (!hasMoonBlock && !hasOrphanMoon && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
         let stripped = rawHtml;
-        if (hasMoonBlock && typeof MOON_BLOCK_RE !== 'undefined') {
+        if ((hasMoonBlock || hasOrphanMoon) && typeof stripMoonBlocksAndOrphansFromHtml === 'function') {
+          stripped = stripMoonBlocksAndOrphansFromHtml(stripped);
+        } else if (hasMoonBlock && typeof MOON_BLOCK_RE !== 'undefined') {
           stripped = stripped.replace(new RegExp(MOON_BLOCK_RE.source, 'gi'), '');
         }
         stripped = stripped.replace(domCalcRe, '').replace(domLegacyParenSylRe, '');
@@ -522,7 +527,9 @@
         });
         if (stripped === rawHtml) continue;
         el.innerHTML = stripped
-          .replace(/<p>\s*<\/p>/gi, '')
+          .replace(/<pre[^>]*>\s*<code[^>]*>\s*<\/code>\s*<\/pre>/gi, '')
+          .replace(/(?:<br\s*\/?>\s*)+(?=<\/p>)/gi, '')
+          .replace(/<p[^>]*>\s*(?:<br\s*\/?>\s*)*<\/p>/gi, '')
           .replace(/(?:<br\s*\/?>\s*){2,}/gi, '<br>');
       }
     } catch (e) {}
@@ -567,8 +574,9 @@
     } catch (e) {}
     sanitizeSylveinaRegexTail();
     beautifySylveinaTagsInDom();
-    /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补一次延迟清洗避免 [心声|…] 重新露出来 */
+    /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补两次延迟清洗避免块文本重新露出来 */
     setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
+    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
     setTimeout(function() {
