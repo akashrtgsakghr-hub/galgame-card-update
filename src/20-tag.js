@@ -509,7 +509,12 @@
          不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
        · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
      没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
-  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*事件\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 外层定界符收紧到方括号类，内容不再排除圆括号（v5.21.11）。
+     以前内容类里写了「不认 ) ）」，于是 AI 在事件名里写「雨夜送伞（初遇）」时
+     正则会在右括号处截断，事件名/依据被截短；判定依据截短到 4 字以下还会整条被静默丢弃。
+     VOICE_TAG_GLOBAL_RE 早已按这个口径修过，这里跟它对齐。
+     分隔符统一支持 半角| 全角｜ 繁体｜ 数学竖线∣/‖。 */
+  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*事件\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
 
   function normalizeEventMood(raw) {
     const s = String(raw || '').trim();
@@ -593,7 +598,8 @@
        格式（脚本收走后玩家看不到）：
          [建档|角色名|好感度|肉体值|情绪|心声|依据]
        数值只作初始值，之后一律由判定标签推进 —— 这条只负责「开局第一笔」。 */
-  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 定界符同 EVENT：只认方括号类，内容允许圆括号（依据里常有「（嘴上嫌麻烦）」） */
+  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
 
   function parseBootstrapTagBody(body) {
     const parts = String(body || '').split(/[|｜\u4e28\u2223]/).map(function (s) { return String(s).trim(); });
@@ -604,7 +610,10 @@
     const texts = [];
     for (let i = 1; i < parts.length; i++) {
       const p = parts[i];
-      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋' || c === '−' || c === '—') ? '-' : '+'; });
+      /* 全角符号归一：把「＋」换成「+」，其余的「－ − —」一律换成「-」。
+         v5.21.11 之前这里写反了（＋ 和 − — 一起变成 -，－ 反而变成 +），
+         全角加号的好感 15 会被读成 −15 —— 和 _parseMoonBlockBody 里的写法对齐。 */
+      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋') ? '+' : '-'; });
       if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(num)) { nums.push(parseFloat(num)); continue; }
       texts.push(p);
     }
@@ -651,7 +660,8 @@
     return out;
   }
 
-  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 定界符同上：允许依据里写圆括号，不再在 ) 处截断 */
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
   const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
@@ -921,7 +931,8 @@
     opts = opts || {};
     const quota = ch._quota || (ch._quota = {});
     if (quota._firstMeetDone === true) return null;
-    if (ch.在场 !== true && opts.force !== true) return null;
+    /* 在场判断统一走 isCharAway：字符串 "false" / "否" / 0 也要算离场 */
+    if (isCharAway(ch) && opts.force !== true) return null;
     const found = getLatestAiMessage();
     if ((!found || !found.msg) && !opts.allowScriptRoll) return null;
     const mes = String((found && found.msg && found.msg.mes) || '');
@@ -939,6 +950,7 @@
     ch.阶段值 = getRStageFromE(newE).r;
     quota._firstMeetDone = true;
     try { delete quota._初见待结算; } catch (e) { quota._初见待结算 = false; }
+    try { delete quota._初见等首次加好感; } catch (e) { quota._初见等首次加好感 = false; }
     let worldTime = String(opts.worldTime || '');
     if (!worldTime) {
       try { const d = readMvuLatest(); worldTime = String((d && d.stat_data && d.stat_data.世界 && d.stat_data.世界.时间) || ''); } catch (e) {}
@@ -952,8 +964,11 @@
     if (tag) { try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {} }
     const diceTxt = '1d20=' + inv.dice + (inv.adv || inv.dis ? '（优势 ' + inv.adv + ' / 劣势 ' + inv.dis + '）' : '');
     let resultText = '';
-    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入熟人';
-    else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E-10，第一印象就是负的';
+    /* 文案按「实际生效的增量 + 真实阶段名」写：opts.cap 会把大成功的 30 压到 15/8，
+       写死 E+30 / 熟人 会让日志和面板对不上。 */
+    const newStage = getRStageFromE(newE);
+    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+' + inv.delta + '，当前阶段：' + newStage.name;
+    else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E' + inv.delta + '，当前阶段：' + newStage.name;
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';
     return {

@@ -26,11 +26,24 @@
       return parsed && typeof parsed === 'object' ? parsed : null;
     } catch (e) { return null; }
   }
+  function clearLastSettle() {
+    try {
+      const st = getStorage();
+      if (st) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+    } catch (e) {}
+  }
 
 /* 面板底部那两行说明：上一轮结算 + 本轮注入量。
    数据源是上面两个 key 和 16-inject 的 _injectReport，渲染细节留在这一处。 */
 function renderSettleTraceHtml(ch) {
   const name = String((ch && (ch.名字 || ch.姓名)) || '').trim();
+  /* 玩家还没发过消息、对面也没回过：根本没有「上一轮」，
+     不能拿旧记录去指责 AI 漏写判定，也不显示还没发生的注入记录。 */
+  if (typeof countAiReplies === 'function' && countAiReplies() < 1) {
+    const quiet = 'style="margin-top:6px;font-size:10.5px;line-height:1.5;color:#94a3b8;"';
+    return '<div class="mp-lcd-settle" ' + quiet + '>还没开始：你发出第一句话并收到回复后，这里才会记录上一轮结算</div>' +
+      '<div class="mp-lcd-inject" style="margin-top:4px;font-size:10px;color:#94a3b8;">注入记录会在你发出第一句话后显示</div>';
+  }
   let settleHtml = '';
   try {
     const rec = loadLastSettle();

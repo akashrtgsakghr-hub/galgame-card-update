@@ -7,18 +7,26 @@
      只要两次拿到的都是「清洗后等价」的文本，指纹就稳定。 */
   function normalizeClockSigText(text) {
     let t = String(text || '');
-    /* 五类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
-       以前只抠了 Sylveina 和心声 —— 于是算完之后 stripSylveinaTagsFromMessage()
-       把 [判定|…] 从原文删掉，同一楼层下一次触发时归一化结果不一样、指纹不一样，
-       被当成新楼层：时钟再走 10 分钟、_回合 再 +1、判定再结算一遍。
-       「刷新一下时间就变了」「同一句话加了两次分」都是这么来的。 */
+    /* v5.21.11：先整块剥掉 [MoonPhase]...[/MoonPhase] / <MoonPhase>… 与孤立 [角色|名] 块。
+       以前这里只抠单行标签 —— 而 stripSylveinaTagsFromMessage() 会把整块一起删掉，
+       于是「剥离前」和「剥离后」同一楼层算出来的归一化文本不一样、指纹不一样：
+       时钟再走 10 分钟、_回合 再 +1，judgeRollbackIfStale 还会把刚加的好感当过期回滚。 */
+    try {
+      if (typeof stripMoonOrphanBlocksFromText === 'function') {
+        const blk = stripMoonOrphanBlocksFromText(t);
+        if (blk && typeof blk.text === 'string') t = blk.text;
+      }
+    } catch (e) {}
+    /* 六类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定，
+       外加 v5.21.5 的 [建档|…]（A0d 建档线自己也会把这行删掉，同样要等价）。 */
     const tagRes = [
       SYLVEINA_TAG_GLOBAL_RE,
       JUDGE_TAG_GLOBAL_RE,
       DIM_TAG_GLOBAL_RE,
       EVENT_TAG_GLOBAL_RE,
       TURN_TAG_GLOBAL_RE,
-      VOICE_TAG_GLOBAL_RE
+      VOICE_TAG_GLOBAL_RE,
+      (typeof BOOTSTRAP_TAG_GLOBAL_RE !== 'undefined') ? BOOTSTRAP_TAG_GLOBAL_RE : null
     ];
     for (let i = 0; i < tagRes.length; i++) {
       try { if (tagRes[i]) t = t.replace(tagRes[i], ''); } catch (e) {}
@@ -187,20 +195,25 @@
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
         const oldEBeforeTurn = Number(ch.好感度) || 0;
 
-        try {
-          /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
-             这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
-             标记还挂着；只要这一轮文本点到了名字，就地补掷，不再无限期等 AI 标签。
-             老存档没有这个标记，仍然只认 AI 写的 [初见|…]，不会被二次收费。 */
-          const fmPending = ch._quota._初见待结算 === true;
-          const fmResult = await processFirstMeetForChar(name, ch, mode, fmPending ? {
-            allowScriptRoll: true,
-            force: true,
-            noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
-            source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
-          } : { noTag: firstMeetPending.length > 0 });
-          if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
-        } catch (e) {}
+        /* 三段式自动建档的 0 分新人：初见骰延后到第一次真正生效的正向判定，
+           不在开场、建档或普通回合流逝时预掷。已有初始分之人的待结算逻辑照旧。 */
+        const deferFirstMeet = ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true && ch._quota._firstMeetDone !== true;
+        if (!deferFirstMeet) {
+          try {
+            /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
+               这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
+               标记还挂着；只要这一轮文本点到了名字，就地补掷，不再无限期等 AI 标签。
+               老存档没有这个标记，仍然只认 AI 写的 [初见|…]，不会被二次收费。 */
+            const fmPending = ch._quota._初见待结算 === true;
+            const fmResult = await processFirstMeetForChar(name, ch, mode, fmPending ? {
+              allowScriptRoll: true,
+              force: true,
+              noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
+              source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
+            } : { noTag: firstMeetPending.length > 0 });
+            if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
+          } catch (e) {}
+        }
         try {
           const dbResult = await processDebuffIfTagged(name, ch, mode);
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
@@ -248,6 +261,28 @@
               }
             }
           }
+        }
+        /* 初见骰只认第一次真正生效的正向涨分：无变化、负向、冷却、单纯过一轮都不掷。 */
+        if (deferFirstMeet && judgeApplied && !judgeApplied.dup && Number(judgeApplied.delta) > 0) {
+          try {
+            const fmResult = await processFirstMeetForChar(name, ch, mode, {
+              allowScriptRoll: true,
+              force: true,
+              source: '首次涨好感'
+            });
+            if (fmResult) {
+              gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
+              for (let ci = changedChars.length - 1; ci >= 0; ci--) {
+                const cc = changedChars[ci];
+                if (cc && cc.name === name && cc.field === '好感度') {
+                  cc.delta = roundCent(Number(fmResult.newE) - Number(judgeApplied.before));
+                  cc.newValue = Number(fmResult.newE);
+                  cc.reason = String(cc.reason || '') + '＋初见骰';
+                  break;
+                }
+              }
+            }
+          } catch (e) {}
         }
         /* v5.21.2：老标签废弃后，_lastRoll 改由判定标签驱动。
            写 _applied: true —— 数值已经由 applyJudge 结算过，

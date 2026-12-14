@@ -204,18 +204,29 @@
           if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open');
         } catch (e) {}
       }, 900);
-      /* 开局自动建档（A0d 三段式）：只在「表里还没有真档案」时接管 ——
-         先让酒馆把这条聊天的状态读全，再拉世界书认人。 */
+      /* 开局自动建档（A0d 三段式）：chat-open 只授权 + 清理旧版提前写下的预判分。
+         真正建档要等玩家发出第一句话、对面回复之后；只有开场白时不发任何模型请求，
+         面板直接显示「未建立档案」，不拿开场白给玩家预判分数。 */
       setTimeout(function() {
         try {
           if (typeof runAutoWorldbookBootstrap !== 'function') return;
-          if (typeof autoWbShouldHandle === 'function' && !autoWbShouldHandle()) return;
           Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
             try { console.warn('[月相] 开局自动建档失败：', e); } catch (ignore) {}
           });
         } catch (e) {}
       }, 1600);
       setTimeout(function() {
+        /* 三段式自动建档（A0d）已经接管时必须让路：它 1600ms 才跑，
+           这里 1100ms 抢跑会先写一份 0 分档案，等它真跑时看到「已有真档案」直接跳过 ——
+           表现就是「切个聊天，建档又变成 0 分了」。 */
+        try {
+          if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) {
+            Promise.resolve(applyBackendVariablesFromLatest()).catch(function(e) {
+              try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {}
+            });
+            return;
+          }
+        } catch (e) {}
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })
           .catch(function(e) { try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {} });

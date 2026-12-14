@@ -1662,7 +1662,12 @@
          不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
        · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
      没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
-  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*事件\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 外层定界符收紧到方括号类，内容不再排除圆括号（v5.21.11）。
+     以前内容类里写了「不认 ) ）」，于是 AI 在事件名里写「雨夜送伞（初遇）」时
+     正则会在右括号处截断，事件名/依据被截短；判定依据截短到 4 字以下还会整条被静默丢弃。
+     VOICE_TAG_GLOBAL_RE 早已按这个口径修过，这里跟它对齐。
+     分隔符统一支持 半角| 全角｜ 繁体｜ 数学竖线∣/‖。 */
+  const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*事件\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
 
   function normalizeEventMood(raw) {
     const s = String(raw || '').trim();
@@ -1746,7 +1751,8 @@
        格式（脚本收走后玩家看不到）：
          [建档|角色名|好感度|肉体值|情绪|心声|依据]
        数值只作初始值，之后一律由判定标签推进 —— 这条只负责「开局第一笔」。 */
-  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 定界符同 EVENT：只认方括号类，内容允许圆括号（依据里常有「（嘴上嫌麻烦）」） */
+  const BOOTSTRAP_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*建档\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
 
   function parseBootstrapTagBody(body) {
     const parts = String(body || '').split(/[|｜\u4e28\u2223]/).map(function (s) { return String(s).trim(); });
@@ -1757,7 +1763,10 @@
     const texts = [];
     for (let i = 1; i < parts.length; i++) {
       const p = parts[i];
-      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋' || c === '−' || c === '—') ? '-' : '+'; });
+      /* 全角符号归一：把「＋」换成「+」，其余的「－ − —」一律换成「-」。
+         v5.21.11 之前这里写反了（＋ 和 − — 一起变成 -，－ 反而变成 +），
+         全角加号的好感 15 会被读成 −15 —— 和 _parseMoonBlockBody 里的写法对齐。 */
+      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋') ? '+' : '-'; });
       if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(num)) { nums.push(parseFloat(num)); continue; }
       texts.push(p);
     }
@@ -1804,7 +1813,8 @@
     return out;
   }
 
-  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
+  /* 定界符同上：允许依据里写圆括号，不再在 ) 处截断 */
+  const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
   const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
@@ -2074,7 +2084,8 @@
     opts = opts || {};
     const quota = ch._quota || (ch._quota = {});
     if (quota._firstMeetDone === true) return null;
-    if (ch.在场 !== true && opts.force !== true) return null;
+    /* 在场判断统一走 isCharAway：字符串 "false" / "否" / 0 也要算离场 */
+    if (isCharAway(ch) && opts.force !== true) return null;
     const found = getLatestAiMessage();
     if ((!found || !found.msg) && !opts.allowScriptRoll) return null;
     const mes = String((found && found.msg && found.msg.mes) || '');
@@ -2092,6 +2103,7 @@
     ch.阶段值 = getRStageFromE(newE).r;
     quota._firstMeetDone = true;
     try { delete quota._初见待结算; } catch (e) { quota._初见待结算 = false; }
+    try { delete quota._初见等首次加好感; } catch (e) { quota._初见等首次加好感 = false; }
     let worldTime = String(opts.worldTime || '');
     if (!worldTime) {
       try { const d = readMvuLatest(); worldTime = String((d && d.stat_data && d.stat_data.世界 && d.stat_data.世界.时间) || ''); } catch (e) {}
@@ -2105,8 +2117,11 @@
     if (tag) { try { found.msg.mes = String(found.msg.mes).replace(tag.fullMatch, '').trim(); } catch (e) {} }
     const diceTxt = '1d20=' + inv.dice + (inv.adv || inv.dis ? '（优势 ' + inv.adv + ' / 劣势 ' + inv.dis + '）' : '');
     let resultText = '';
-    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+30，关系直接进入熟人';
-    else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E-10，第一印象就是负的';
+    /* 文案按「实际生效的增量 + 真实阶段名」写：opts.cap 会把大成功的 30 压到 15/8，
+       写死 E+30 / 熟人 会让日志和面板对不上。 */
+    const newStage = getRStageFromE(newE);
+    if (inv.tier === '大成功') resultText = '大成功 ' + diceTxt + ' → E+' + inv.delta + '，当前阶段：' + newStage.name;
+    else if (inv.tier === '大失败') resultText = '大失败 ' + diceTxt + ' → E' + inv.delta + '，当前阶段：' + newStage.name;
     else if (inv.tier === '成功') resultText = '成功 ' + diceTxt + '，合计 ' + inv.total + ' ≥ ' + inv.threshold + ' → E+' + inv.delta;
     else resultText = '失败 ' + diceTxt + '，合计 ' + inv.total + ' < ' + inv.threshold + ' → 只留下 ' + inv.delta + ' 点印象底分';
     return {
@@ -2782,8 +2797,9 @@ async function _collectAllWorldbooks(includeDisabled) {
 
     if (mentioned.length > 0) return mentioned;
 
-    /* 兜底：最近对话里没点到任何已建档名字（例如新开局首轮、或 1 对 1 全用代词）→ 仅放行当前在场角色 */
-    const present = allKeys.filter(function(k) { return chars[k] && chars[k].在场 !== false; });
+    /* 兜底：最近对话里没点到任何已建档名字（例如新开局首轮、或 1 对 1 全用代词）→ 仅放行当前在场角色。
+       在场判断统一走 isCharAway：字符串 "false" / "否" / 0 也算离场。 */
+    const present = allKeys.filter(function(k) { return chars[k] && !isCharAway(chars[k]); });
     if (present.length > 0) return present;
     /* 极端兜底：全员离场且没提名字时，只保底单人卡主名，多人卡不强行灌全员 */
     if (getCardMode() !== 'multi') return allKeys.slice(0, 1);
@@ -2801,7 +2817,24 @@ async function _collectAllWorldbooks(includeDisabled) {
       /* 绿灯按需触发：只注入最近对话提到或世界书激活的角色档案，未提及角色不占上下文 */
       const activeKeys = getGreenLightCharNames(chars);
       if (activeKeys.length === 0) {
-        callSetPrompt(PROMPT_KEY + '_event', '', 0, 1, false);
+        /* 全员离场 ≠ 什么都不用告诉 AI。以前这里直接置空，模型连 [MoonPhase] 模板、
+           世界时间推进规则都看不到，只好瞎编时间或把角色凭空拉回来。
+           改为注入一份精简版：世界时间/地点/游戏日 + 分钟步进节奏 + 精简 [MoonPhase] + 再入场说明。 */
+        const sp = [];
+        sp.push('════ 当前状态 · 本轮无人在场（全员离场） ════');
+        sp.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
+          + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
+          + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
+          + '没有跨天就保持同一天，只把分钟往后推。）');
+        sp.push('所有已建档角色此刻都不在场。不要为了让对话有来有回就把角色凭空拉回来。');
+        sp.push('【统一大标签输出格式 · 必须在正文末尾】');
+        sp.push('[MoonPhase]');
+        sp.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
+        sp.push('世界.地点=<本轮结束时的地点>');
+        sp.push('[/MoonPhase]');
+        sp.push('· 只有某个角色经由具体由头重新入场（被叫来、自己找来、事件推进）时，才在该角色进场的那一刻按 [角色|名字] 段输出，并在段内写 在场=是；没入场的角色不要写。');
+        sp.push('禁止在正文与状态块里输出任何具体数值，也不要输出关系分析。');
+        callSetPrompt(PROMPT_KEY + '_event', sp.join('\n'), 0, 1, false);
         return;
       }
       const multiCard = getCardMode() === 'multi';
@@ -2820,7 +2853,7 @@ async function _collectAllWorldbooks(includeDisabled) {
           '｜关系阶段：' + stage.name + '（' + stage.desc + '）' +
           '｜欲望阶段：' + pStage.name + '（' + pStage.desc + '）' +
           '｜嫉妒阶段：' + iStage.name + '（' + iStage.desc + '）' +
-          '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (ch.在场 === false ? '不在场' : '在场') +
+          '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (isCharAway(ch) ? '不在场' : '在场') +
           (address ? '｜已登记对玩家称呼「' + address + '」' : ''));
         /* 周额度只约束老标签那条路，不再往这里播报（v5.20.0 主线改成按回复判定） */
         if (address) {
@@ -2841,15 +2874,20 @@ async function _collectAllWorldbooks(includeDisabled) {
         const q = ch._quota || {}; const es = q._eventState || {};
         const eventType = es.事件类型 || '日常';
         const _q = ch._quota || {};
-        if (ch.在场 === true && _q._firstMeetDone !== true) {
-          lines.push('【' + name + '】首次登场！');
+        if (!isCharAway(ch) && _q._firstMeetDone !== true) {
+          const _fmDeferred = _q._初见等首次加好感 === true;
+          lines.push('【' + name + '】' + (_fmDeferred ? '初次心动尚未结算' : '首次登场！'));
           if (firstMeetMode() === 'dice') {
-            lines.push('  初见骰由脚本直接掷出，你不需要输出任何初见标签，也不要自己写好感数字。');
+            lines.push(_fmDeferred
+              ? '  初见骰等第一次实际涨好感时由脚本掷出；本轮没有真正涨好感就不掷，也不要自己写好感数字。'
+              : '  初见骰由脚本直接掷出，你不需要输出任何初见标签，也不要自己写好感数字。');
           } else {
             lines.push('  请通读角色卡，判断玩家设定触发了哪些喜好/厌恶。');
             lines.push('  在正文末尾额外输出 `[初见|优势+X|劣势-Y]`（优势取值 0/+3/+6/+9，劣势取值 0/-3/-6）。');
             lines.push('  → 这只是「档位」，最终数值由脚本掷 1d20 结算，你不需要也不许写结果数字。');
-            lines.push('  → 本轮忘了写也没关系：脚本会按无加成直接掷，不会再等下一轮。');
+            lines.push(_fmDeferred
+              ? '  → 初见骰只在第一次实际涨好感（正向判定生效）时启用；本轮没有涨好感不会预掷，也不会作废这次初见。'
+              : '  → 本轮忘了写也没关系：脚本会按无加成直接掷，不会再等下一轮。');
           }
         }
         const importance = String(ch.重要度 || '主要').trim();
@@ -2869,13 +2907,13 @@ async function _collectAllWorldbooks(includeDisabled) {
           lines.push('🎬【事件】「' + ev.名 + '」（' + ev.类型 + '）第 ' + Math.max(1, ev.已用) + '/' + ev.总回合 + ' 回合。');
           if (ev.已完成) lines.push('  → 这一场已经走完，本轮收尾；下一段可以开新事件。');
           else lines.push('  → 把这一场推完再收尾，不要提前跳到结果。');
-          lines.push('  → 事件名整场不变；换新事件时输出 [事件|事件名|日常或重要或重大|回合数]。');
+          lines.push('  → 事件名整场不变；换新事件时在 [MoonPhase] 块里对应角色的段内写 事件=事件名|日常或重要或重大|回合数。');
         } else {
           if (_es.当前事件 && Number(_es.剩余回合) > 0) {
             lines.push('🎬【事件导演·本轮已定事件】「' + _es.当前事件 + '」（' + (_es.事件类型 || '日常') + '），还剩 ' + _es.剩余回合 + ' 回合。');
           }
           lines.push('🎬【事件】当前没有进行中的事件。');
-          lines.push('  → 开新事件时输出一行：[事件|事件名|日常或重要或重大|回合数]（日常 5、重要/重大 10 回合）。');
+          lines.push('  → 开新事件时在 [MoonPhase] 块里对应角色的段内写 事件=事件名|日常或重要或重大|回合数（日常 5、重要/重大 10 回合）。');
           lines.push('  → 玩家发起的事同样算：玩家约 Ta、摊牌、做出决定性举动，也按这个标准分类。');
         }
         /* 关系状态 + 唯一硬约束。只给阶段名与定义，不暴露具体数字，也不写「该阶段应该怎样表现」。 */
@@ -2888,8 +2926,8 @@ async function _collectAllWorldbooks(includeDisabled) {
         lines.push('   → 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出「' + stage.name
           + '」这个阶段所能支撑的关系基础（长期默契、深厚信任、稳定依恋、伴侣式关系）。'
           + '这条只限制「没有依据的关系基础」，不限制吸引、主动、拥抱、救助等具体行为。');
-        lines.push('🔎【本轮判定】正文结束后输出一行：');
-        lines.push('   [判定|' + name + '|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据（引正文）]');
+        lines.push('🔎【本轮判定】写进 [MoonPhase] 里 [角色|' + name + '] 这一段的 判定= 行（不要另起独立单行标签）：');
+        lines.push('   判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据（引正文）');
         lines.push('   → 只判已经发生的事；依据写不出就判「无」，不要为了给分编一个理由。');
         lines.push('   → 方向、心情、程度分开判：Ta 心情差 ≠ 好感下降；Ta 拒绝你 ≠ 该扣分。');
         lines.push('   → 数值不用你给，脚本按「程度 × 类型 × 难度」结算；写超范围也只取边界。');
@@ -2929,7 +2967,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         else if (q.表白期排除 === true) lines.push('  🚫 此角色已排除表白期（' + (q.表白期排除理由 || '无理由') + '）。');
       });
       lines.push('');
-      lines.push('⚠️ 不要写 [Sylveina|L|+|3.5] 这类旧标签：它已经停止结算，写进正文只会被脚本剥掉。本轮的数值只走上面那一行 [判定|…]。');
+      lines.push('⚠️ 不要写 [Sylveina|L|+|3.5] 这类旧标签：它已经停止结算，写进正文只会被脚本剥掉。本轮的数值只走上面 [MoonPhase] 块里的 判定= 行。');
       /* 分维度标签：肉体 / 嫉妒。
          
          以前只教了这一条 [Sylveina|…]，而它的维度默认是 E，
@@ -2969,7 +3007,7 @@ async function _collectAllWorldbooks(includeDisabled) {
       lines.push('· 允许一个人连续多轮不在场（独处、分头行动、异地、时间跳跃），不要为了让对话有来有回就把他拉回来。离场角色本轮不再写心声与判定。');
       lines.push('· 新登场未入档角色：严格按下方「新登场人物检测与正式建档核验」先完成核验再写 建档=；本轮没有新人物或都是已建档老角色，就直接跳过不写 建档=。');
       lines.push('· 只有当脚本上方明确提示该角色可形成专属称呼时，才额外写一行 角色.<角色名>.对玩家称呼=<称呼>；已有则不改。');
-      lines.push('· 兼容说明：优先统一写进 [MoonPhase]...[/MoonPhase]（旧写法 [判定|' + (activeKeys[0] || '角色名') + '|…]、[肉体|…]、[心声|…] 仅作兼容兜底）。');
+      lines.push('· 兼容说明：统一写进 [MoonPhase]...[/MoonPhase]；旧的零碎单行标签只作兼容兜底，不要主动拆开写。');
       lines.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
         + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
         + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
@@ -3140,7 +3178,20 @@ async function _collectAllWorldbooks(includeDisabled) {
   function injectCardModeNotice() {
     const mode = getCardMode();
     if (mode === 'multi') {
-      const content = ['【卡组模式：多人卡】', '判定标签必须带角色名，格式：[判定|角色名|日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据]，例：[判定|长谷川茗|日常|平|正|普通|她把伞递过来，他接了]。', '标签里的角色名必须使用本轮剧情中实际互动的角色正名，不要用昵称或称呼。', '若本轮与多个角色有互动，为每一个角色分别输出各自的判定标签。', '没有写角色名的标签只会结算给「主要攻略对象」一个人，其他角色不会加分。'].join('\n');
+      /* 格式示范必须和 injectEventPrompt() 底部「统一包进 [MoonPhase]」一致：
+         以前这里教的是独立单行 [判定|…]，和后面的「不要拆成零碎标签」互相打架。 */
+      const content = [
+        '【卡组模式：多人卡】',
+        '判定统一写在本轮末尾 [MoonPhase]...[/MoonPhase] 块里，每个角色一段，段内用 判定= 行，不要另起独立单行标签。',
+        '格式示例：',
+        '[MoonPhase]',
+        '[角色|长谷川茗]',
+        '判定=日常|平|正|普通|她把伞递过来，他接了',
+        '[/MoonPhase]',
+        '角色名必须用本轮剧情中实际互动的角色正名（写在 [角色|名字] 里），不要用昵称或称呼。',
+        '若本轮与多个角色有互动，为每一个角色各写一段 [角色|角色名] + 判定=。',
+        '没有写角色名的判定只会结算给「主要攻略对象」一个人，其他角色不会加分。'
+      ].join('\n');
       callSetPrompt(PROMPT_KEY + '_cardmode', content, 0, 1, false);
     } else {
       const content = ['【卡组模式：单人卡】', '本轮数值标签统一使用角色卡主名（即当前对话的角色名）。', '不要用剧情里的昵称、称呼、化名或别名作为 <名>。', '若剧情里出现其他配角，可以在正文中描写，但数值标签只针对角色卡主名这一条。'].join('\n');
@@ -3426,8 +3477,9 @@ async function _collectAllWorldbooks(includeDisabled) {
       const ch = chars && chars[n];
       if (!ch || isCharSkeleton(ch)) continue;
       let score = (weight[String(ch.重要度 || '').trim()] || 2) * 1000;
-      if (ch.在场 === true) score += 500;
-      else if (isCharAway(ch)) score -= 500;
+      /* 在场/离场判断统一走 isCharAway：'是' / 'true' 这类异体以前既不加分也不扣分 */
+      if (!isCharAway(ch)) score += 500;
+      else score -= 500;
       score += Math.max(-200, Math.min(200, Number(ch.好感度) || 0));
       if (score > bestScore) { bestScore = score; best = n; }
     }
@@ -4339,18 +4391,26 @@ function judgeTrackLine(ch) {
      只要两次拿到的都是「清洗后等价」的文本，指纹就稳定。 */
   function normalizeClockSigText(text) {
     let t = String(text || '');
-    /* 五类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定。
-       以前只抠了 Sylveina 和心声 —— 于是算完之后 stripSylveinaTagsFromMessage()
-       把 [判定|…] 从原文删掉，同一楼层下一次触发时归一化结果不一样、指纹不一样，
-       被当成新楼层：时钟再走 10 分钟、_回合 再 +1、判定再结算一遍。
-       「刷新一下时间就变了」「同一句话加了两次分」都是这么来的。 */
+    /* v5.21.11：先整块剥掉 [MoonPhase]...[/MoonPhase] / <MoonPhase>… 与孤立 [角色|名] 块。
+       以前这里只抠单行标签 —— 而 stripSylveinaTagsFromMessage() 会把整块一起删掉，
+       于是「剥离前」和「剥离后」同一楼层算出来的归一化文本不一样、指纹不一样：
+       时钟再走 10 分钟、_回合 再 +1，judgeRollbackIfStale 还会把刚加的好感当过期回滚。 */
+    try {
+      if (typeof stripMoonOrphanBlocksFromText === 'function') {
+        const blk = stripMoonOrphanBlocksFromText(t);
+        if (blk && typeof blk.text === 'string') t = blk.text;
+      }
+    } catch (e) {}
+    /* 六类「给脚本算账用」的标签全要抠掉：Sylveina / 肉体 / 嫉妒 / 转折 / 事件 / 判定，
+       外加 v5.21.5 的 [建档|…]（A0d 建档线自己也会把这行删掉，同样要等价）。 */
     const tagRes = [
       SYLVEINA_TAG_GLOBAL_RE,
       JUDGE_TAG_GLOBAL_RE,
       DIM_TAG_GLOBAL_RE,
       EVENT_TAG_GLOBAL_RE,
       TURN_TAG_GLOBAL_RE,
-      VOICE_TAG_GLOBAL_RE
+      VOICE_TAG_GLOBAL_RE,
+      (typeof BOOTSTRAP_TAG_GLOBAL_RE !== 'undefined') ? BOOTSTRAP_TAG_GLOBAL_RE : null
     ];
     for (let i = 0; i < tagRes.length; i++) {
       try { if (tagRes[i]) t = t.replace(tagRes[i], ''); } catch (e) {}
@@ -4519,20 +4579,25 @@ function judgeTrackLine(ch) {
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
         const oldEBeforeTurn = Number(ch.好感度) || 0;
 
-        try {
-          /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
-             这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
-             标记还挂着；只要这一轮文本点到了名字，就地补掷，不再无限期等 AI 标签。
-             老存档没有这个标记，仍然只认 AI 写的 [初见|…]，不会被二次收费。 */
-          const fmPending = ch._quota._初见待结算 === true;
-          const fmResult = await processFirstMeetForChar(name, ch, mode, fmPending ? {
-            allowScriptRoll: true,
-            force: true,
-            noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
-            source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
-          } : { noTag: firstMeetPending.length > 0 });
-          if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
-        } catch (e) {}
+        /* 三段式自动建档的 0 分新人：初见骰延后到第一次真正生效的正向判定，
+           不在开场、建档或普通回合流逝时预掷。已有初始分之人的待结算逻辑照旧。 */
+        const deferFirstMeet = ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true && ch._quota._firstMeetDone !== true;
+        if (!deferFirstMeet) {
+          try {
+            /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
+               这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
+               标记还挂着；只要这一轮文本点到了名字，就地补掷，不再无限期等 AI 标签。
+               老存档没有这个标记，仍然只认 AI 写的 [初见|…]，不会被二次收费。 */
+            const fmPending = ch._quota._初见待结算 === true;
+            const fmResult = await processFirstMeetForChar(name, ch, mode, fmPending ? {
+              allowScriptRoll: true,
+              force: true,
+              noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
+              source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
+            } : { noTag: firstMeetPending.length > 0 });
+            if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
+          } catch (e) {}
+        }
         try {
           const dbResult = await processDebuffIfTagged(name, ch, mode);
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
@@ -4580,6 +4645,28 @@ function judgeTrackLine(ch) {
               }
             }
           }
+        }
+        /* 初见骰只认第一次真正生效的正向涨分：无变化、负向、冷却、单纯过一轮都不掷。 */
+        if (deferFirstMeet && judgeApplied && !judgeApplied.dup && Number(judgeApplied.delta) > 0) {
+          try {
+            const fmResult = await processFirstMeetForChar(name, ch, mode, {
+              allowScriptRoll: true,
+              force: true,
+              source: '首次涨好感'
+            });
+            if (fmResult) {
+              gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
+              for (let ci = changedChars.length - 1; ci >= 0; ci--) {
+                const cc = changedChars[ci];
+                if (cc && cc.name === name && cc.field === '好感度') {
+                  cc.delta = roundCent(Number(fmResult.newE) - Number(judgeApplied.before));
+                  cc.newValue = Number(fmResult.newE);
+                  cc.reason = String(cc.reason || '') + '＋初见骰';
+                  break;
+                }
+              }
+            }
+          } catch (e) {}
         }
         /* v5.21.2：老标签废弃后，_lastRoll 改由判定标签驱动。
            写 _applied: true —— 数值已经由 applyJudge 结算过，
@@ -4953,11 +5040,24 @@ function judgeTrackLine(ch) {
       return parsed && typeof parsed === 'object' ? parsed : null;
     } catch (e) { return null; }
   }
+  function clearLastSettle() {
+    try {
+      const st = getStorage();
+      if (st) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+    } catch (e) {}
+  }
 
 /* 面板底部那两行说明：上一轮结算 + 本轮注入量。
    数据源是上面两个 key 和 16-inject 的 _injectReport，渲染细节留在这一处。 */
 function renderSettleTraceHtml(ch) {
   const name = String((ch && (ch.名字 || ch.姓名)) || '').trim();
+  /* 玩家还没发过消息、对面也没回过：根本没有「上一轮」，
+     不能拿旧记录去指责 AI 漏写判定，也不显示还没发生的注入记录。 */
+  if (typeof countAiReplies === 'function' && countAiReplies() < 1) {
+    const quiet = 'style="margin-top:6px;font-size:10.5px;line-height:1.5;color:#94a3b8;"';
+    return '<div class="mp-lcd-settle" ' + quiet + '>还没开始：你发出第一句话并收到回复后，这里才会记录上一轮结算</div>' +
+      '<div class="mp-lcd-inject" style="margin-top:4px;font-size:10px;color:#94a3b8;">注入记录会在你发出第一句话后显示</div>';
+  }
   let settleHtml = '';
   try {
     const rec = loadLastSettle();
@@ -5367,18 +5467,29 @@ function renderSettleTraceHtml(ch) {
           if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open');
         } catch (e) {}
       }, 900);
-      /* 开局自动建档（A0d 三段式）：只在「表里还没有真档案」时接管 ——
-         先让酒馆把这条聊天的状态读全，再拉世界书认人。 */
+      /* 开局自动建档（A0d 三段式）：chat-open 只授权 + 清理旧版提前写下的预判分。
+         真正建档要等玩家发出第一句话、对面回复之后；只有开场白时不发任何模型请求，
+         面板直接显示「未建立档案」，不拿开场白给玩家预判分数。 */
       setTimeout(function() {
         try {
           if (typeof runAutoWorldbookBootstrap !== 'function') return;
-          if (typeof autoWbShouldHandle === 'function' && !autoWbShouldHandle()) return;
           Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
             try { console.warn('[月相] 开局自动建档失败：', e); } catch (ignore) {}
           });
         } catch (e) {}
       }, 1600);
       setTimeout(function() {
+        /* 三段式自动建档（A0d）已经接管时必须让路：它 1600ms 才跑，
+           这里 1100ms 抢跑会先写一份 0 分档案，等它真跑时看到「已有真档案」直接跳过 ——
+           表现就是「切个聊天，建档又变成 0 分了」。 */
+        try {
+          if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) {
+            Promise.resolve(applyBackendVariablesFromLatest()).catch(function(e) {
+              try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {}
+            });
+            return;
+          }
+        } catch (e) {}
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })
           .catch(function(e) { try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {} });
@@ -6076,6 +6187,8 @@ function renderSettleTraceHtml(ch) {
   }
 
   async function onGenerationEnd() {
+    /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
+    if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
     if (timeJumpCooldown > 0) timeJumpCooldown--;
     injectSafetyLockStatus();
@@ -20651,7 +20764,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function renderLcdCharacterDetails(ch) {
-    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br>建立角色档案后显示角色状态</div>';
+    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br><b>未建立档案</b><br>发出第一句话并收到回复后，才会按实际剧情建立人物档案。</div>';
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
@@ -22029,7 +22142,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
             '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
           '</div>' +
         '</div>'
-      : '<div class="mp-lcd-summary-box">还没有人物档案。选下方「新游戏 / 继续旅程」一键建档。</div>';
+      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>先发出第一句话，开始互动后才会按实际剧情建立人物档案；在那之前不会预设好感。</div>';
 
     return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>PWR</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>AI · ' + (hasApi ? '已连' : '主模') + '</span></div>' +
       '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · 掌机屏</span><b>' + (lcdPalette === 'pink' ? 'DARK SAKURA' : 'MONO LCD') + '</b></div>' +
@@ -32197,6 +32310,9 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   async function runAdaptiveOpeningFlow() {
     if (isAdaptiveFlowRunning) return;
+    /* 三段式接管空表开局时，等玩家真正发出第一句话再说；
+       不能开场白一亮就弹「开局适配」或让别的旧自动流程抢跑。 */
+    try { if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) return; } catch (e) {}
     const info = shouldShowAdaptiveOpening();
     if (!info) return;
     isAdaptiveFlowRunning = true;
@@ -32588,8 +32704,9 @@ function openTimelineKeywordDialog(panel, onDone) {
       const tableEmpty = isCharsTableEmpty(statData.角色);
       if (!tableEmpty) return false;
       /* 开局建档现在默认走 A0d 的三段式（分类 → 认人 → 建档）。
-         新流程要接管时，这里不再挂起注入式，避免两套同时向主 API 要档案。 */
-      if (typeof autoWbShouldHandle === 'function' && autoWbShouldHandle()) return false;
+         只要新流程拥有这条空表聊天（包括还在等玩家第一句话），这里就不再挂起注入式，
+         避免两套同时向主 API 要档案，或在玩家开口前先写一份预设档案。 */
+      if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) return false;
       /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
       if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
       const names = resolveBootstrapNames(true);
@@ -33478,6 +33595,13 @@ async function applyAdaptiveOpening(charName, values) {
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
           }
         };
+        /* 三段式自动建档的标记：区分手动校准；未打标的老记录由 A0d 的清理逻辑另行识别。 */
+        if (item.自动建档来源) {
+          statData.角色[name]._quota._自动建档来源 = String(item.自动建档来源);
+          statData.角色[name]._quota._autoBootstrapped = true;
+        }
+        /* 初见骰子不预掷：0 分新人等第一次实际涨好感时再结算。 */
+        if (item.初见延后 === true) statData.角色[name]._quota._初见等首次加好感 = true;
         /* 关系底子：建档时从人设/世界书里认定的既有关系。
            之后的注入会带一行「你和他相处三年了」，避免 AI 按 E 的数值
            把老熟人演成刚认识（投喂被嫌弃就是这么来的）。 */
@@ -34298,10 +34422,13 @@ async function applyAdaptiveOpening(charName, values) {
      第二步 · 认人：从「重要 + 次要」里挑出「和玩家早就认识、有牵连」的人
      第三步 · 建档：只给这批认识的人打分（分批，一批 4 个）
 
-   三条口径（用户定的）：
+   四条口径（用户定的）：
      · NPC 不建档；
      · 和玩家不认识的人直接 0 分（建档但 0 值，绝不凭空变成熟人）；
+     · 玩家发出第一句话、对面真的回复之后才建档；只有开场白时不动任何数值，没有档案就显示未建立档案；
      · 每次开新对话都重判一遍 —— 状态存在 chat 级 KV，换聊天自然清空。
+
+   初见骰子不负责给初始分：0 分新人等第一次实际涨好感时再掷，不能一进来就预支。
 
    为什么中间要落盘：三个阶段各自可能要几秒到十几秒，中途失败（模型抽风、
    玩家切聊天）时把已完成的阶段写回 chat 级 KV，下次打开能接着跑，不用从第一步重来。 */
@@ -34373,13 +34500,16 @@ async function applyAdaptiveOpening(charName, values) {
     return false;
   }
 
-  /* 新流程该不该接管：只在「开局、还没建档」时接管。
-     已经玩起来的聊天交给原有的增量机制（只补新出场的人），
-     否则重跑会把玩家玩了半天的好感度覆盖回开局值。 */
-  function autoWbShouldHandle() {
+  /* 这一轮是否真的已经发生过「玩家开口 → 对面回复」。
+     countAiReplies 只数玩家消息之后的 AI 楼层，开场白不算回复。 */
+  function autoWbHasPlayerRound() {
+    try { return (typeof countAiReplies === 'function') && countAiReplies() >= 1; } catch (e) { return false; }
+  }
+
+  /* 三段式是否拥有这条空表聊天的开局建档权（不代表现在就能落地分数）。 */
+  function autoWbOwnsBootstrap() {
     try {
       if (getSettings().autoBootstrap === false) return false;
-      if (autoWbRunning) return false;
       if (!isAutoWbArmed()) return false;
       const st = readAutoWbState();
       if (st.stage === 'done') return false;
@@ -34389,13 +34519,61 @@ async function applyAdaptiveOpening(charName, values) {
     } catch (e) { return false; }
   }
 
+  /* 新流程该不该现在跑：除了拥有开局，还必须等玩家真的发出并收到一条回复。
+     只有开场白时返回 false；不用开场白替玩家掷骰或提前给分。
+     已经玩起来的聊天交给原有的增量机制（只补新出场的人），
+     否则重跑会把玩家玩了半天的好感度覆盖回开局值。 */
+  function autoWbShouldHandle() {
+    try {
+      if (autoWbRunning) return false;
+      if (!autoWbOwnsBootstrap()) return false;
+      return autoWbHasPlayerRound();
+    } catch (e) { return false; }
+  }
+
   /* 注入式建档要不要让路：
-     新流程正在跑、或者马上就要跑的时候，不能再往正文 prompt 里塞旧的建档指令 ——
-     两边同时向模型要档案，主 API 会既写正文又写 建档=，输出比原来更乱。 */
+     新流程正在跑、或者已经接管这条聊天（哪怕还在等玩家第一句话）时，
+     不能再往正文 prompt 里塞旧的建档指令 —— 两边同时向模型要档案，
+     主 API 会既写正文又写 建档=，输出比原来更乱。 */
   function autoWbBlockingInject() {
     if (autoWbRunning) return true;
-    if (!isAutoWbArmed()) return false;
-    return autoWbShouldHandle();
+    return autoWbOwnsBootstrap();
+  }
+
+  /* 旧版在只有开场白时就自动跑完了三段式，把预判分数提前写进了存档。
+     这一段只清理「还没有任何玩家→回复回合」且带自动建档痕迹的记录；
+     玩家已经开口的聊天一律不碰。清掉后等第一条真实回复到来会重新建档。 */
+  async function autoWbDropPrematureProfiles() {
+    try {
+      if (autoWbHasPlayerRound()) return false;
+      const st = readAutoWbState();
+      const hasState = !!(st.stage || st.tried || st.names.length || st.keep.length || st.known.length || st.skipped.length);
+      let removed = [];
+      let sd = null;
+      try { const d = readMvuLatest(); sd = d && d.stat_data ? d.stat_data : null; } catch (e) { sd = null; }
+      if (sd && sd.角色 && typeof sd.角色 === 'object') {
+        Object.keys(sd.角色).forEach(function (name) {
+          const ch = sd.角色[name];
+          const q = ch && ch._quota;
+          if (!q) return;
+          const tagged = q._自动建档来源 === 'A0d';
+          /* 旧版本没打标：只有自动流程状态写着完成、且角色确由自适应开局写入时才认。 */
+          const legacy = st.stage === 'done' && q.自适应开局已完成 === true && q._自动建档来源 === undefined;
+          if (tagged || legacy) { delete sd.角色[name]; removed.push(name); }
+        });
+      }
+      if (removed.length) {
+        const ok = await writeMvuLatest(sd);
+        if (!ok) return false;
+      }
+      if (hasState) {
+        writeAutoWbState({ stage: '', tried: 0, names: [], keep: [], known: [], skipped: [], note: '等待玩家发出第一条消息' });
+      }
+      try { if (typeof clearLastSettle === 'function') clearLastSettle(); } catch (e) {}
+      try { if (typeof clearBootstrapPending === 'function') clearBootstrapPending(); } catch (e) {}
+      if (removed.length) { try { refreshPanel(); } catch (e) {} }
+      return removed.length > 0 || hasState;
+    } catch (e) { return false; }
   }
 
   /* ── 候选名单：世界书认人 + 单人卡卡名 + 开场白里点名的人 ───────── */
@@ -34609,10 +34787,19 @@ async function applyAdaptiveOpening(charName, values) {
      下次打开聊天会从失败的阶段接着跑。 */
   async function runAutoWorldbookBootstrap(reason) {
     if (autoWbRunning) return false;
-    if (getSettings().autoBootstrap === false) return false;
-    /* chat-open 是授权入口：打开聊天就把这条聊天交给三段式 */
-    if (reason === 'chat-open') armAutoWb();
+    const autoBootstrapOn = getSettings().autoBootstrap !== false;
+    /* chat-open 是授权入口：自动建档开着，就把这条聊天交给三段式；
+       只有开场白时它只占权不让旧流程抢跑，不会调用模型或落地任何分数。 */
+    if (reason === 'chat-open' && autoBootstrapOn) armAutoWb();
+    /* 只有开场白不算开局：先清掉旧版提前写下的预判分，等第一条真实回复再建档。
+       清理不依赖「自动建档」开关：玩家即使为了规避预设把它关了，升级后也不该继续背着假的 4 分。 */
+    if (reason === 'chat-open' && !autoWbHasPlayerRound()) {
+      try { await autoWbDropPrematureProfiles(); } catch (e) {}
+      return false;
+    }
+    if (!autoBootstrapOn) return false;
     if (!isAutoWbArmed()) return false;
+    if (!autoWbHasPlayerRound()) return false;
     if (autoWbTableHasReal()) return false;
 
     let st = readAutoWbState();
@@ -34711,6 +34898,7 @@ async function applyAdaptiveOpening(charName, values) {
           阶段值: getRStageFromE(E).r,
           嫉妒值: 0,
           已有关系: true,
+          自动建档来源: 'A0d',
           共处时长: (ai && ai.past) || '',
           关系: (ai && ai.rel) || '',
           情绪: '😐',
@@ -34726,6 +34914,9 @@ async function applyAdaptiveOpening(charName, values) {
           阶段值: getRStageFromE(0).r,
           嫉妒值: 0,
           已有关系: false,
+          /* 0 分只是初始值：初见骰等到第一次实际涨好感再启用，不在开场或建档当场预掷。 */
+          初见延后: true,
+          自动建档来源: 'A0d',
           共处时长: '',
           关系: '陌生',
           情绪: '😐',

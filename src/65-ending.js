@@ -538,6 +538,8 @@
   }
 
   async function onGenerationEnd() {
+    /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
+    if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
     if (timeJumpCooldown > 0) timeJumpCooldown--;
     injectSafetyLockStatus();

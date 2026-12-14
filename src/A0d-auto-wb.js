@@ -13,10 +13,13 @@
      第二步 · 认人：从「重要 + 次要」里挑出「和玩家早就认识、有牵连」的人
      第三步 · 建档：只给这批认识的人打分（分批，一批 4 个）
 
-   三条口径（用户定的）：
+   四条口径（用户定的）：
      · NPC 不建档；
      · 和玩家不认识的人直接 0 分（建档但 0 值，绝不凭空变成熟人）；
+     · 玩家发出第一句话、对面真的回复之后才建档；只有开场白时不动任何数值，没有档案就显示未建立档案；
      · 每次开新对话都重判一遍 —— 状态存在 chat 级 KV，换聊天自然清空。
+
+   初见骰子不负责给初始分：0 分新人等第一次实际涨好感时再掷，不能一进来就预支。
 
    为什么中间要落盘：三个阶段各自可能要几秒到十几秒，中途失败（模型抽风、
    玩家切聊天）时把已完成的阶段写回 chat 级 KV，下次打开能接着跑，不用从第一步重来。 */
@@ -88,13 +91,16 @@
     return false;
   }
 
-  /* 新流程该不该接管：只在「开局、还没建档」时接管。
-     已经玩起来的聊天交给原有的增量机制（只补新出场的人），
-     否则重跑会把玩家玩了半天的好感度覆盖回开局值。 */
-  function autoWbShouldHandle() {
+  /* 这一轮是否真的已经发生过「玩家开口 → 对面回复」。
+     countAiReplies 只数玩家消息之后的 AI 楼层，开场白不算回复。 */
+  function autoWbHasPlayerRound() {
+    try { return (typeof countAiReplies === 'function') && countAiReplies() >= 1; } catch (e) { return false; }
+  }
+
+  /* 三段式是否拥有这条空表聊天的开局建档权（不代表现在就能落地分数）。 */
+  function autoWbOwnsBootstrap() {
     try {
       if (getSettings().autoBootstrap === false) return false;
-      if (autoWbRunning) return false;
       if (!isAutoWbArmed()) return false;
       const st = readAutoWbState();
       if (st.stage === 'done') return false;
@@ -104,13 +110,61 @@
     } catch (e) { return false; }
   }
 
+  /* 新流程该不该现在跑：除了拥有开局，还必须等玩家真的发出并收到一条回复。
+     只有开场白时返回 false；不用开场白替玩家掷骰或提前给分。
+     已经玩起来的聊天交给原有的增量机制（只补新出场的人），
+     否则重跑会把玩家玩了半天的好感度覆盖回开局值。 */
+  function autoWbShouldHandle() {
+    try {
+      if (autoWbRunning) return false;
+      if (!autoWbOwnsBootstrap()) return false;
+      return autoWbHasPlayerRound();
+    } catch (e) { return false; }
+  }
+
   /* 注入式建档要不要让路：
-     新流程正在跑、或者马上就要跑的时候，不能再往正文 prompt 里塞旧的建档指令 ——
-     两边同时向模型要档案，主 API 会既写正文又写 建档=，输出比原来更乱。 */
+     新流程正在跑、或者已经接管这条聊天（哪怕还在等玩家第一句话）时，
+     不能再往正文 prompt 里塞旧的建档指令 —— 两边同时向模型要档案，
+     主 API 会既写正文又写 建档=，输出比原来更乱。 */
   function autoWbBlockingInject() {
     if (autoWbRunning) return true;
-    if (!isAutoWbArmed()) return false;
-    return autoWbShouldHandle();
+    return autoWbOwnsBootstrap();
+  }
+
+  /* 旧版在只有开场白时就自动跑完了三段式，把预判分数提前写进了存档。
+     这一段只清理「还没有任何玩家→回复回合」且带自动建档痕迹的记录；
+     玩家已经开口的聊天一律不碰。清掉后等第一条真实回复到来会重新建档。 */
+  async function autoWbDropPrematureProfiles() {
+    try {
+      if (autoWbHasPlayerRound()) return false;
+      const st = readAutoWbState();
+      const hasState = !!(st.stage || st.tried || st.names.length || st.keep.length || st.known.length || st.skipped.length);
+      let removed = [];
+      let sd = null;
+      try { const d = readMvuLatest(); sd = d && d.stat_data ? d.stat_data : null; } catch (e) { sd = null; }
+      if (sd && sd.角色 && typeof sd.角色 === 'object') {
+        Object.keys(sd.角色).forEach(function (name) {
+          const ch = sd.角色[name];
+          const q = ch && ch._quota;
+          if (!q) return;
+          const tagged = q._自动建档来源 === 'A0d';
+          /* 旧版本没打标：只有自动流程状态写着完成、且角色确由自适应开局写入时才认。 */
+          const legacy = st.stage === 'done' && q.自适应开局已完成 === true && q._自动建档来源 === undefined;
+          if (tagged || legacy) { delete sd.角色[name]; removed.push(name); }
+        });
+      }
+      if (removed.length) {
+        const ok = await writeMvuLatest(sd);
+        if (!ok) return false;
+      }
+      if (hasState) {
+        writeAutoWbState({ stage: '', tried: 0, names: [], keep: [], known: [], skipped: [], note: '等待玩家发出第一条消息' });
+      }
+      try { if (typeof clearLastSettle === 'function') clearLastSettle(); } catch (e) {}
+      try { if (typeof clearBootstrapPending === 'function') clearBootstrapPending(); } catch (e) {}
+      if (removed.length) { try { refreshPanel(); } catch (e) {} }
+      return removed.length > 0 || hasState;
+    } catch (e) { return false; }
   }
 
   /* ── 候选名单：世界书认人 + 单人卡卡名 + 开场白里点名的人 ───────── */
@@ -324,10 +378,19 @@
      下次打开聊天会从失败的阶段接着跑。 */
   async function runAutoWorldbookBootstrap(reason) {
     if (autoWbRunning) return false;
-    if (getSettings().autoBootstrap === false) return false;
-    /* chat-open 是授权入口：打开聊天就把这条聊天交给三段式 */
-    if (reason === 'chat-open') armAutoWb();
+    const autoBootstrapOn = getSettings().autoBootstrap !== false;
+    /* chat-open 是授权入口：自动建档开着，就把这条聊天交给三段式；
+       只有开场白时它只占权不让旧流程抢跑，不会调用模型或落地任何分数。 */
+    if (reason === 'chat-open' && autoBootstrapOn) armAutoWb();
+    /* 只有开场白不算开局：先清掉旧版提前写下的预判分，等第一条真实回复再建档。
+       清理不依赖「自动建档」开关：玩家即使为了规避预设把它关了，升级后也不该继续背着假的 4 分。 */
+    if (reason === 'chat-open' && !autoWbHasPlayerRound()) {
+      try { await autoWbDropPrematureProfiles(); } catch (e) {}
+      return false;
+    }
+    if (!autoBootstrapOn) return false;
     if (!isAutoWbArmed()) return false;
+    if (!autoWbHasPlayerRound()) return false;
     if (autoWbTableHasReal()) return false;
 
     let st = readAutoWbState();
@@ -426,6 +489,7 @@
           阶段值: getRStageFromE(E).r,
           嫉妒值: 0,
           已有关系: true,
+          自动建档来源: 'A0d',
           共处时长: (ai && ai.past) || '',
           关系: (ai && ai.rel) || '',
           情绪: '😐',
@@ -441,6 +505,9 @@
           阶段值: getRStageFromE(0).r,
           嫉妒值: 0,
           已有关系: false,
+          /* 0 分只是初始值：初见骰等到第一次实际涨好感再启用，不在开场或建档当场预掷。 */
+          初见延后: true,
+          自动建档来源: 'A0d',
           共处时长: '',
           关系: '陌生',
           情绪: '😐',

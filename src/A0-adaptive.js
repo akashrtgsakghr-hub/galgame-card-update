@@ -20,6 +20,9 @@
 
   async function runAdaptiveOpeningFlow() {
     if (isAdaptiveFlowRunning) return;
+    /* 三段式接管空表开局时，等玩家真正发出第一句话再说；
+       不能开场白一亮就弹「开局适配」或让别的旧自动流程抢跑。 */
+    try { if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) return; } catch (e) {}
     const info = shouldShowAdaptiveOpening();
     if (!info) return;
     isAdaptiveFlowRunning = true;
@@ -411,8 +414,9 @@
       const tableEmpty = isCharsTableEmpty(statData.角色);
       if (!tableEmpty) return false;
       /* 开局建档现在默认走 A0d 的三段式（分类 → 认人 → 建档）。
-         新流程要接管时，这里不再挂起注入式，避免两套同时向主 API 要档案。 */
-      if (typeof autoWbShouldHandle === 'function' && autoWbShouldHandle()) return false;
+         只要新流程拥有这条空表聊天（包括还在等玩家第一句话），这里就不再挂起注入式，
+         避免两套同时向主 API 要档案，或在玩家开口前先写一份预设档案。 */
+      if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) return false;
       /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
       if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
       const names = resolveBootstrapNames(true);
@@ -1301,6 +1305,13 @@ async function applyAdaptiveOpening(charName, values) {
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
           }
         };
+        /* 三段式自动建档的标记：区分手动校准；未打标的老记录由 A0d 的清理逻辑另行识别。 */
+        if (item.自动建档来源) {
+          statData.角色[name]._quota._自动建档来源 = String(item.自动建档来源);
+          statData.角色[name]._quota._autoBootstrapped = true;
+        }
+        /* 初见骰子不预掷：0 分新人等第一次实际涨好感时再结算。 */
+        if (item.初见延后 === true) statData.角色[name]._quota._初见等首次加好感 = true;
         /* 关系底子：建档时从人设/世界书里认定的既有关系。
            之后的注入会带一行「你和他相处三年了」，避免 AI 按 E 的数值
            把老熟人演成刚认识（投喂被嫌弃就是这么来的）。 */

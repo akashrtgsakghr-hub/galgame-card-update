@@ -103,7 +103,7 @@
   }
 
   function renderLcdCharacterDetails(ch) {
-    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br>建立角色档案后显示角色状态</div>';
+    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br><b>未建立档案</b><br>发出第一句话并收到回复后，才会按实际剧情建立人物档案。</div>';
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
@@ -1481,7 +1481,7 @@
             '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
           '</div>' +
         '</div>'
-      : '<div class="mp-lcd-summary-box">还没有人物档案。选下方「新游戏 / 继续旅程」一键建档。</div>';
+      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>先发出第一句话，开始互动后才会按实际剧情建立人物档案；在那之前不会预设好感。</div>';
 
     return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>PWR</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>AI · ' + (hasApi ? '已连' : '主模') + '</span></div>' +
       '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · 掌机屏</span><b>' + (lcdPalette === 'pink' ? 'DARK SAKURA' : 'MONO LCD') + '</b></div>' +
