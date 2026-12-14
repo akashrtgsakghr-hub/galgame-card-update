@@ -109,6 +109,14 @@ function rebuildImportJson(code, info) {
     id: base.id || 'e22f244b-70e1-448e-b24e-5a9b36c48484',
     content: code,
     info: info,
+    /* 顶层 buttons 是「旧版酒馆助手」唯一的判据，也是新版导入的分流开关：
+         新版 handleImport 里写的是
+           (_.has(data, 'buttons') ? BackwardScriptData : ScriptTree).parse(data)
+         所以有 buttons → 走兼容解析（新旧字段都认）；没有 → 只按新版 ScriptTree 校验。
+       以前只写下面的 button 对象，新版能进、旧版（只认 buttons 数组）会直接解析失败，
+       玩家看到的提示就是「导入脚本文件 xxx 失败」。
+       两个都写，新旧版本都能读，且空数组不会被误认成「有按钮」。 */
+    buttons: Array.isArray(base.buttons) ? base.buttons : [],
     button: base.button || { enabled: false, buttons: [] },
     data: base.data || {},
     export_with: (base.export_with && typeof base.export_with === 'object') ? base.export_with : { data: true, button: true },

@@ -13,5 +13,6 @@
   "export_with": {
     "data": true,
     "button": true
-  }
+  },
+  "buttons": []
 }
