@@ -86,7 +86,13 @@
   }
 
   const WB_NAME_STOP = ['你', '我', '他', '她', '它', 'ta', 'Ta', 'TA', '玩家', '用户', '旁白', '世界', '设定', '规则',
-    '系统', '时间', '地点', '背景', '角色', '人物', '主角', '配角', '剧情', '开场', '当前', '状态', '备注', '简介'];
+    '系统', '时间', '地点', '背景', '角色', '人物', '主角', '配角', '剧情', '开场', '当前', '状态', '备注', '简介',
+    /* 不是人名的设定 / 属性 / 草稿词条：世界书里常有「心绪」「初稿」「好感度」这种条目，
+       光靠「2~6 字中文」认人会它们当成角色。这里挡掉，真正的谁算人物仍由玩家勾选 / AI 判断。 */
+    '心绪', '情绪', '心情', '好感', '好感度', '肉体', '肉体值', '嫉妒', '嫉妒值', '阶段', '阶段值', '数值', '属性',
+    '初稿', '草稿', '终稿', '大纲', '世界观', '主线', '支线', '档案', '资料', '地图', '时间线', '年表', '说明', '指南',
+    '提示词', '模板', '格式', '开场白', '路人', '群演', '新角色名', '角色正名', '角色名'];
+  const WB_NON_PERSON_SUFFIX_RE = /(?:系统|规则|机制|设定|数值|属性|好感度|好感|肉体值|嫉妒值|阶段值|心绪|情绪|状态|档案|地图|年表|时间线|大纲|草稿|初稿|终稿|说明|指南|教程|模板|提示词|备注|列表|清单|面板|菜单|章节)$/;
 
   /* 像人名的才算候选：2~6 字、纯中英文、不以虚词结尾。
      宁可少认几个（玩家可以手输补），也不要把「魔法学院」这种设定词塞进角色表。 */
@@ -100,6 +106,7 @@
     v = v.replace(/[】\]）)」』》]+$/, '').trim();
     if (v.length < 2 || v.length > 6) return '';
     if (WB_NAME_STOP.indexOf(v) >= 0) return '';
+    if (WB_NON_PERSON_SUFFIX_RE.test(v)) return '';
     if (/[0-9０-９]/.test(v)) return '';
     if (!/^[\u4e00-\u9fa5·・A-Za-z]{2,6}$/.test(v)) return '';
     if (/[的了是在和与及或之们个位名号岁年月日时分秒]$/.test(v)) return '';
@@ -399,13 +406,13 @@
       cands.forEach(function (c, i) {
         const has = existing.indexOf(c.name) >= 0;
         rows += '<div class="moon-wb-row" data-idx="' + i + '" style="display:flex;align-items:center;gap:7px;padding:7px 6px;border-bottom:1px solid rgba(148,163,184,.14);">'
-          + '<input type="checkbox" class="moon-wb-check" data-idx="' + i + '"' + (has ? ' disabled' : '') + ' style="width:15px;height:15px;flex:none;">'
+          + '<input type="checkbox" class="moon-wb-check" data-idx="' + i + '"' + ' style="width:15px;height:15px;flex:none;">'
           + '<div style="flex:1;min-width:0;">'
           + '<div style="font-size:12.5px;color:' + (has ? '#64748b' : '#e2e8f0') + ';">' + c.name
-          + (has ? '<span style="font-size:9.5px;color:#22c55e;margin-left:6px;">已在档</span>' : '') + '</div>'
+          + (has ? '<span style="font-size:9.5px;color:#22c55e;margin-left:6px;">已在档 · 重新勾选将覆盖</span>' : '') + '</div>'
           + '<div style="font-size:9.5px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'
           + (c.keys.length ? '关键词：' + c.keys.join(' / ') : '无关键词') + ' · ' + c.books.join('、') + '</div></div>'
-          + '<select class="moon-wb-mode" data-idx="' + i + '"' + (has ? ' disabled' : '') + ' style="padding:4px 6px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:#171a22;color:#e2e8f0;font-size:11px;">'
+          + '<select class="moon-wb-mode" data-idx="' + i + '"' + ' style="padding:4px 6px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:#171a22;color:#e2e8f0;font-size:11px;">'
           + '<option value="ai">让 AI 判</option><option value="manual">自己填</option><option value="dice">掷骰</option></select>'
           + '<input class="moon-wb-e" data-idx="' + i + '" type="number" step="1" value="0" title="好感度" style="width:52px;padding:4px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:#171a22;color:#e2e8f0;font-size:11px;">'
           + '<input class="moon-wb-b" data-idx="' + i + '" type="number" step="1" value="0" title="肉体值" style="width:46px;padding:4px;border-radius:6px;border:1px solid rgba(148,163,184,.3);background:#171a22;color:#e2e8f0;font-size:11px;">'
@@ -429,7 +436,7 @@
       + '<div style="margin-top:8px;"><div style="font-size:10.5px;color:#94a3b8;margin-bottom:4px;">手动加人（一行一个，会一起建档）</div>'
       + '<textarea id="moon-wb-extra" rows="2" placeholder="例如：林晚&#10;周雨" style="width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid rgba(148,163,184,.3);background:#171a22;color:#e2e8f0;font-size:11.5px;resize:vertical;"></textarea></div>'
       + existingHtml
-      + '<div style="margin-top:8px;font-size:10px;color:#64748b;">· 没勾的不写入　· 让 AI 判会按 4 个一批送，不会一次塞 20 个人　· 掷骰 = 2d6，7 点为中性</div>';
+      + '<div style="margin-top:8px;font-size:10px;color:#64748b;">· 没勾的不写入　· 已在档的角色也能重新勾选，确认后会覆盖现有数值　· 让 AI 判按 4 个一批送　· 掷骰 = 2d6，7 点为中性</div>';
 
     showModalDialogCancelable('📖 世界书建档', html,
       async function () {

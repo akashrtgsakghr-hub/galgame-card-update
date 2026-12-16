@@ -195,38 +195,22 @@
       setTimeout(function() { checkAndPromptBackfill(); }, 3800);
       setTimeout(function() { checkAndPromptBioEnable(); }, 4600);
       setTimeout(function() { beautifySylveinaTagsInDom(); }, 1000);
-      /* 打开聊天就先挂起开局建档：这样玩家发出的第一句就带着建档指令，
+      /* 打开聊天先挂起开局建档：这样玩家发出的第一句就带着建档指令，
          第一条回复里就有档案 —— 不必等一个回合才补。 */
       setTimeout(function() {
-        try {
-          /* 先把这条聊天标记成「交给三段式」，旧的注入式建档才会让路 */
-          if (typeof armAutoWb === 'function') armAutoWb();
-          if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open');
-        } catch (e) {}
+        try { if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open'); } catch (e) {}
       }, 900);
-      /* 开局自动建档（A0d 三段式）：chat-open 只授权 + 清理旧版提前写下的预判分。
-         真正建档要等玩家发出第一句话、对面回复之后；只有开场白时不发任何模型请求，
-         面板直接显示「未建立档案」，不拿开场白给玩家预判分数。 */
+      /* chat-open 收尾：清理旧版「只有开场白时提前写下的预判档案」，不调用模型、不猜人名。 */
       setTimeout(function() {
         try {
           if (typeof runAutoWorldbookBootstrap !== 'function') return;
           Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
-            try { console.warn('[月相] 开局自动建档失败：', e); } catch (ignore) {}
+            try { console.warn('[月相] 开局自动建档清理失败：', e); } catch (ignore) {}
           });
         } catch (e) {}
       }, 1600);
       setTimeout(function() {
-        /* 三段式自动建档（A0d）已经接管时必须让路：它 1600ms 才跑，
-           这里 1100ms 抢跑会先写一份 0 分档案，等它真跑时看到「已有真档案」直接跳过 ——
-           表现就是「切个聊天，建档又变成 0 分了」。 */
-        try {
-          if (typeof autoWbBlockingInject === 'function' && autoWbBlockingInject()) {
-            Promise.resolve(applyBackendVariablesFromLatest()).catch(function(e) {
-              try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {}
-            });
-            return;
-          }
-        } catch (e) {}
+        /* 已有真实玩家→回复的聊天才会补建骨架；只有开场白时 countAiReplies<1，直接返回 */
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })
           .catch(function(e) { try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {} });

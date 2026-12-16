@@ -339,7 +339,7 @@
     if (chars && typeof chars === 'object') { for (const n in chars) { if (!isCharSkeleton(chars[n])) validNames.push(n); } }
     const hasValidVars = validNames.length > 0;
     let detectHtml = '';
-    if (hasValidVars) detectHtml = '<div style="padding:10px 12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);border-radius:9px;color:#6ee7b7;font-size:11.5px;line-height:1.7;margin-bottom:12px;"><b>✔ 这个对话已经有角色档案了</b>：' + validNames.join('、') + '<br><span style="color:#a7f3d0;">档案正常的话，直接点右上角关掉就行。</span></div>';
+    if (hasValidVars) detectHtml = '<div style="padding:10px 12px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);border-radius:9px;color:#6ee7b7;font-size:11.5px;line-height:1.7;margin-bottom:12px;"><b>✔ 这个对话已经有角色档案了</b>：' + validNames.join('、') + '<br><span style="color:#a7f3d0;">要重新建档 / 重新校准数值，直接点下面任一方式即可（会覆盖现有数值）；不改就点右上角 × 或底部「关闭」。</span></div>';
     else detectHtml = '<div style="padding:10px 12px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.35);border-radius:9px;color:#7dd3fc;font-size:11.5px;line-height:1.7;margin-bottom:12px;"><b>ℹ️ 这个对话还没有角色档案</b><br>现在建一份就好。卡组模式：<b>' + (cardMode === 'multi' ? '多人卡（好几个角色）' : '单人卡（一个角色）') + '</b></div>';
     const wbBtn = '<button id="moon-adapt-wb" style="width:100%;padding:12px;border-radius:10px;border:1px solid ' +
       (cardMode === 'multi' ? 'rgba(251,191,36,0.75)' : 'rgba(56,189,248,0.45)') + ';background:linear-gradient(135deg,' +
