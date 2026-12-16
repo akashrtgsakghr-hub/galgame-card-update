@@ -784,21 +784,23 @@
     const cardMode = getCardMode(); const isMulti = cardMode === 'multi';
     /* 已有真档案时，这里走的是「重新建档 / 重新校准」：不拦玩家，但要说清楚会覆盖。 */
     let hasArchive = false;
+    let archiveNames = [];
     try {
       const d0 = readMvuLatest();
       const cs0 = (d0 && d0.stat_data && d0.stat_data.角色) || {};
-      hasArchive = Object.keys(cs0).some(function (n) { return cs0[n] && !isCharSkeleton(cs0[n]); });
+      archiveNames = Object.keys(cs0).filter(function (n) { return cs0[n] && !isCharSkeleton(cs0[n]); });
+      hasArchive = archiveNames.length > 0;
     } catch (e) {}
     const tipHtml = isMulti ? '<div style="margin-top:10px;color:#fbbf24;line-height:1.7;">· 这张卡有好几个人，AI 会把出过场的都认出来<br>· 已经聊过的，按聊过的内容算</div>' : '<div style="margin-top:10px;color:#fbbf24;line-height:1.7;">· AI 会读完聊天记录，估一个起始数值<br>· 刚开始的对话，就照开场白和角色卡算</div>';
     const html = '<div>' + (hasArchive
-      ? '这个对话已经有角色档案了。继续会用 AI 重新判定并<strong>覆盖现有数值</strong>；不想改就点「关闭」。'
+      ? '将用 AI 重新读一遍聊天记录，重新判定人物和数值，并<strong>覆盖现有档案</strong>（' + archiveNames.slice(0, 4).join('、') + (archiveNames.length > 4 ? ' 等 ' + archiveNames.length + ' 人' : '') + '）。'
       : '这个对话还没有角色档案，现在给你建一份。') + '</div>' + tipHtml +
       '<div style="margin-top:14px;font-size:11px;color:#94a3b8;margin-bottom:6px;">用哪个 AI 来读？（没填过 API 也没关系，点「开始」会弹出填写框）</div>' +
       '<div style="display:flex;gap:8px;">' +
       '<label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px;border-radius:4px;border:1px solid #a94d8b;background:#241025;cursor:pointer;"><input type="radio" name="moon-adapt-model" value="custom" ' + ((savedPref === 'custom' || savedPref === 'extra' || (!savedPref && hasValidCustomAIConfig())) ? 'checked' : '') + '><span style="font-size:12px;color:#ffc4e9;">🔑 我自己的 API' + (hasValidCustomAIConfig() ? '（已填好）' : '（要先填）') + '</span></label>' +
       '<label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px;border-radius:4px;border:1px solid rgba(148,163,184,0.25);cursor:pointer;"><input type="radio" name="moon-adapt-model" value="main" ' + ((savedPref === 'main' || (!savedPref && !hasValidCustomAIConfig())) ? 'checked' : '') + '><span style="font-size:12px;">🎭 就用酒馆现在这个 AI</span></label>' +
       '</div><label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;color:#94a3b8;cursor:pointer;"><input type="checkbox" id="moon-adapt-remember"> 记住我的选择</label>';
-    showModalDialogCancelable(hasArchive ? '🔁 重新建档 / 重新校准' : '🌅 开始建角色档案', html,
+    showModalDialogCancelable(hasArchive ? '🔁 重新建档 · 重新校准' : '🌅 开始建角色档案', html,
       function() {
         const mask = mainDoc.getElementById('moon-modal-mask');
         const sel = mask ? mask.querySelector('input[name="moon-adapt-model"]:checked') : null;
@@ -809,16 +811,16 @@
         runAdaptiveFirstPass(charName, provider); isAdaptiveFlowRunning = false;
       },
       function() {
-        if (getCardMode() !== 'multi' && charName && charName !== '(多人卡)') {
+        if (getCardMode() !== 'multi' && !hasArchive && charName && charName !== '(多人卡)') {
           const data = readMvuLatest();
           if (data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[charName]) {
             const q = data.stat_data.角色[charName]._quota || {}; q.自适应开局已完成 = true;
             data.stat_data.角色[charName]._quota = q; writeMvuLatest(data.stat_data);
           }
         }
-        toast('这次先不建，随时可以回来点「开局适配」', 'info'); isAdaptiveFlowRunning = false;
+        toast(hasArchive ? '已取消，现有档案未改动' : '这次先不建，随时可以回来点「开局适配」', 'info'); isAdaptiveFlowRunning = false;
       },
-      { confirmText: '开始', cancelText: '跳过' });
+      { confirmText: hasArchive ? '重新建档并覆盖' : '开始', cancelText: '取消' });
   }
 
   async function runAdaptiveFirstPass(charName, provider) {
@@ -865,7 +867,13 @@
       '<div><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">阶段值（自动推导）</div><div id="moon-open-r" style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.15);background:#171a22;font-size:12px;color:#a5f3fc;">' + initStage.r + ' · ' + initStage.name + '</div></div>' +
       '<div><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">I / emoji / 心声（只读）</div><div style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.15);background:#171a22;font-size:12px;color:#cbd5e1;">I' + initI + ' · ' + initEmoji + ' · ' + initVoice + '</div></div>' +
       (initReason ? '<div><div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">AI 推断理由</div><div style="padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.15);background:#171a22;font-size:11px;color:#94a3b8;">' + initReason + '</div></div>' : '') + '</div>';
-    showModalDialogCancelable('🌅 自适应开局 · 确认', html,
+    let existedArchive = false;
+    try {
+      const dc = readMvuLatest();
+      const cc = (dc && dc.stat_data && dc.stat_data.角色) || {};
+      existedArchive = !!(cc[charName] && !isCharSkeleton(cc[charName]));
+    } catch (e) {}
+    showModalDialogCancelable(existedArchive ? '🔁 重新建档 · 确认覆盖' : '🌅 自适应开局 · 确认', html,
       function() {
         const mask = mainDoc.getElementById('moon-modal-mask');
         const finalE = roundCent(Number(mask.querySelector('#moon-open-e').value) || 0); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
@@ -873,7 +881,7 @@
         applyAdaptiveOpening(charName, { e: finalE, p: finalP, r: finalStage.r, i: initI, emoji: initEmoji, voice: initVoice });
       },
       function() { toast('已取消', 'info'); },
-      { confirmText: '确认并写入', cancelText: '取消',
+      { confirmText: existedArchive ? '确认覆盖' : '确认并写入', cancelText: '取消',
         onOpen: function(mask) {
           const eInput = mask.querySelector('#moon-open-e'); const rDisplay = mask.querySelector('#moon-open-r');
           eInput.addEventListener('input', function() { const st = getRStageFromE(Number(eInput.value) || 0); rDisplay.textContent = st.r + ' · ' + st.name; });
@@ -909,7 +917,7 @@ async function applyAdaptiveOpening(charName, values) {
     if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
     if (ok) {
-      toast('自适应开局完成', 'success');
+      toast('建档完成：' + charName + ' ' + formatEShow(ch.好感度), 'success');
       try { refreshPanel(); } catch (e) {}
       try {
         if (typeof maybeAutoScanTimeline === 'function') {
@@ -1064,7 +1072,13 @@ async function applyAdaptiveOpening(charName, values) {
     const html = '<div style="font-size:11px;color:#cbd5e1;line-height:1.7;margin-bottom:10px;">AI 识别到 <b style="color:#7dd3fc;">' + chars.length + '</b> 个出场角色。</div>' +
       '<div style="max-height:52dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>' +
       '<div style="margin-top:10px;font-size:10px;color:#64748b;line-height:1.6;">· 未勾选的角色不会写入<br>· 已存在的角色会被覆盖</div>';
-    showModalDialogCancelable('🌅 多人卡 · 确认建档', html,
+    let hasExistedInList = false;
+    try {
+      const dm = readMvuLatest();
+      const cm = (dm && dm.stat_data && dm.stat_data.角色) || {};
+      hasExistedInList = chars.some(function(c) { const n = String(c && c.名字 || '').trim(); return n && cm[n] && !isCharSkeleton(cm[n]); });
+    } catch (e) {}
+    showModalDialogCancelable(hasExistedInList ? '🔁 多人卡 · 确认重新建档' : '🌅 多人卡 · 确认建档', html,
       async function() {
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const finalList = [];
@@ -1102,10 +1116,12 @@ async function applyAdaptiveOpening(charName, values) {
     if (!statData) { statData = { 世界: { 时间: now, _内部流逝天数: 0, _上次推进时间: now }, 角色: {} }; statData[MIGRATED_FLAG] = true; }
     if (!statData.角色 || typeof statData.角色 !== 'object') statData.角色 = {};
     if (!statData.世界) statData.世界 = { 时间: now, _内部流逝天数: 0, _上次推进时间: now };
+    let hadExisting = false;
     list.forEach(function(item) {
       const name = item.名字;
       if (!name) return;
       const existed = statData.角色[name] && !isCharSkeleton(statData.角色[name]);
+      if (existed) hadExisting = true;
       if (existed) {
         const ch = statData.角色[name];
         ch.好感度 = clampAffection(item.好感度); ch.肉体值 = Math.max(0, Math.min(100, Number(item.肉体值) || 0)); ch.阶段值 = item.阶段值;
@@ -1174,7 +1190,7 @@ async function applyAdaptiveOpening(charName, values) {
     const ok = await writeMvuLatest(statData);
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
-    if (ok) { toast('建档完成：' + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }
 
