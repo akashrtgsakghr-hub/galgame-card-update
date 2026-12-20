@@ -76,12 +76,25 @@ function wbUiCopyText(text) {
 function openWorldbookManager(initialPage) {
   let mask = mainDoc.getElementById('moon-wb-mask');
   if (mask) { try { mask.remove(); } catch (e) {} }
+  /* 样式挂进 head 而不是塞进 mask 内部，防止酒馆主题规则覆盖或重复挂载；
+     同时在 mask 上直接写 inline 定位与视口宽高，彻底免疫酒馆 body > div 主题覆盖导致塌缩。 */
+  try {
+    let st = mainDoc.getElementById('moon-wb-style');
+    if (!st) {
+      const tmp = mainDoc.createElement('div');
+      tmp.innerHTML = wbUiStyle();
+      const sNode = tmp.querySelector('style');
+      if (sNode && mainDoc.head) mainDoc.head.appendChild(sNode);
+    }
+  } catch (e) {}
   mask = mainDoc.createElement('div');
   mask.id = 'moon-wb-mask';
   mask.className = 'mpwb-mask';
-  mask.innerHTML = wbUiStyle() +
-    '<div class="mpwb-wrap" id="moon-wb-wrap">' +
-    '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button class="mpwb-x" data-act="close" title="关闭">✕</button></div>' +
+  const isNarrow = (mainWin && mainWin.innerWidth ? mainWin.innerWidth : 1280) <= 640;
+  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483651 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '14px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at center,rgba(28,20,32,.86) 0%,rgba(10,7,12,.95) 100%) !important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
+  mask.innerHTML =
+    '<div class="mpwb-wrap" id="moon-wb-wrap" style="width:100%;max-width:' + (isNarrow ? '100vw' : '780px') + ';height:' + (isNarrow ? '100dvh' : '86dvh') + ';max-height:' + (isNarrow ? '100dvh' : 'calc(100dvh - 28px)') + ';display:flex;flex-direction:column;">' +
+    '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
     '<div class="mpwb-body" id="moon-wb-body"></div>' +
     '</div>';
   mainDoc.body.appendChild(mask);
@@ -95,6 +108,20 @@ function openWorldbookManager(initialPage) {
     search: '',
     entrySearch: ''
   };
+  /* Esc 优先关闭世界书工坊本身，绝不把底下月相主面板误关掉 */
+  if (mainWin.__moonWbEscHandler) {
+    try { mainDoc.removeEventListener('keydown', mainWin.__moonWbEscHandler, true); } catch (e) {}
+  }
+  mainWin.__moonWbEscHandler = function(ev) {
+    if (!ev || ev.key !== 'Escape') return;
+    if (!mainDoc.getElementById('moon-wb-mask')) return;
+    /* 若工坊上方又弹出了二次确认 modal，先让 modal 处理 */
+    if (mainDoc.getElementById('moon-modal-mask')) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeWorldbookManager();
+  };
+  mainDoc.addEventListener('keydown', mainWin.__moonWbEscHandler, true);
   mask.addEventListener('click', function(e) {
     if (e.target === mask) { closeWorldbookManager(); return; }
     const el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
@@ -117,6 +144,10 @@ function openWorldbookManager(initialPage) {
 }
 
 function closeWorldbookManager() {
+  if (mainWin.__moonWbEscHandler) {
+    try { mainDoc.removeEventListener('keydown', mainWin.__moonWbEscHandler, true); } catch (e) {}
+    mainWin.__moonWbEscHandler = null;
+  }
   const mask = mainDoc.getElementById('moon-wb-mask');
   if (mask) { try { mask.remove(); } catch (e) {} }
   _wbUi = null;

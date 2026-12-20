@@ -128,6 +128,19 @@
 
 /* ── 遮罩层（柔和暗夜，无高对比眩光） ────────────────────────────────────── */
 #moon-phase-mask {
+  position: fixed !important;
+  inset: 0 !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
   z-index: 2147483644 !important;
   background: radial-gradient(circle at 50% 30%, rgba(28, 20, 32, .80) 0%, rgba(10, 7, 12, .92) 78%) !important;
   backdrop-filter: blur(8px) !important;
@@ -1404,15 +1417,27 @@
 
 /* ── 手机窄屏单手掌机模式（<= 679px） ────────────────────────────────────── */
 @media (max-width: 679px) {
-  #moon-phase-mask { padding: 0 !important; }
+  #moon-phase-mask {
+    padding: 0 !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+  }
   #moon-phase-mask #moon-phase-panel {
-    width: 100% !important; max-width: 100vw !important; min-width: 0 !important;
+    position: fixed !important;
+    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
+    transform: none !important;
+    width: 100vw !important; max-width: 100vw !important; min-width: 0 !important;
     height: 100dvh !important; max-height: 100dvh !important;
     border-radius: 0 !important; border-width: 2px !important; outline: 0 !important; box-shadow: none !important;
     box-sizing: border-box !important;
   }
   #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 5px) 10px 6px !important; gap: 6px !important; }
-  #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr); }
+  #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr) !important; width: 100% !important; }
   #moon-phase-mask .mp-os-nav { display: none !important; }
   #moon-phase-mask .mp-os-main { padding: 6px 8px 10px !important; }
   #moon-phase-mask .mp-head .mp-title { font-size: 11px !important; }
@@ -1524,6 +1549,69 @@
   #moon-phase-panel .mp-dpad { transform: scale(.92); transform-origin: center; }
   #moon-phase-panel .mp-round-btn { width: 42px !important; height: 42px !important; font-size: 13px !important; }
   #moon-phase-panel .mp-status { padding: 5px 9px !important; margin-top: 5px !important; }
+}
+
+/* ── 首页快捷控制条（4 个最高频操作一键直达，不用钻多层设置） ── */
+#moon-phase-panel .mp-quick-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  background: var(--k-ink-1);
+  border: 2px solid var(--k-border-soft);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 var(--k-shadow);
+}
+#moon-phase-panel .mp-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#moon-phase-panel .mp-quick-lbl {
+  font: 600 10px/1.2 var(--k-font-pixel);
+  color: var(--k-fg-3);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+#moon-phase-panel .mp-quick-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+#moon-phase-panel .mp-qpill {
+  padding: 4px 8px;
+  min-height: 26px;
+  border: 1px solid var(--k-border-soft);
+  border-radius: 3px;
+  background: var(--k-ink-2);
+  color: var(--k-fg-2);
+  font: 600 10px/1.2 var(--k-font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+#moon-phase-panel .mp-qpill:hover {
+  border-color: var(--k-accent);
+  color: var(--k-accent-2);
+}
+#moon-phase-panel .mp-qpill.active {
+  border-color: var(--k-accent);
+  background: #352132;
+  color: var(--k-accent-2);
+  box-shadow: inset 0 -2px 0 var(--k-accent);
+}
+#moon-phase-panel .mp-qpill-auto {
+  margin-left: 4px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(212, 131, 178, .18);
+  color: var(--k-accent-2);
+  font-size: 8.5px;
 }
 
 @supports (max-height: 92svh) {

@@ -72,13 +72,8 @@
     const lines = [];
     lines.push('═══════════════════════════════════');
     lines.push('⏳【月轨异动：时空流逝判定】');
-    lines.push('世界时间跳跃了 ' + info.diffDays + ' 天。');
-    lines.push('（系统按' + getModeLabel(info.mode) + '月相判定，系数 ×' + info.coeff + '）');
-    lines.push('');
-    lines.push('【掷骰判定】1d20 = ' + info.dice + '（阈值 ≥' + info.threshold + '）');
-    lines.push('【结果】' + info.resultText);
-    lines.push('【E值变化】本次跳跃判定基础奖励 ' + (info.delta > 0 ? '+' : '') + info.delta + '（已由脚本直接结算给当前在场角色）。');
-    if (info.changes && info.changes.length) lines.push('【实际入账】' + info.changes.join('；'));
+    lines.push('世界时间跳跃了 ' + info.diffDays + ' 天（' + getModeLabel(info.mode) + '月相）。');
+    lines.push('【流逝结算】' + (info.delta > 0 ? '在场角色的关系氛围在相处流逝中有所回暖' : '在场角色的关系维持既有基调') + '（已由脚本自动结算，数值由状态卡统一展示，请勿在正文猜测具体分值）。');
     lines.push('【系统时间结算】本次实际经过 ' + info.systemDays + ' 天；已用于倒计时、冷战期限与周期刷新。');
     lines.push('→ 叙事要求：在接下来的剧情中自然体现这段时间流逝后的关系氛围。');
     lines.push('═══════════════════════════════════');

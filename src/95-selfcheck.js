@@ -169,7 +169,8 @@
     const antisl = getAntiSL();
     const anchorLocked = !!loadAnchor();
     const extraSetting = getExtraModelMode();
-    const cardMode = getCardMode();
+    const cardModeInfo = (typeof getCardModeInfo === 'function') ? getCardModeInfo() : { mode: getCardMode(), auto: false };
+    const cardMode = cardModeInfo.mode;
     const autoBoot = getSettings().autoBootstrap !== false;
     const pacing = getEventPacing();
     const fateActive = isFateCollapseTriggered();
@@ -199,10 +200,10 @@
     const guide = !hasRoster
       ? {
           ok: false,
-          eyebrow: '下一步 · 只做这一件事',
-          title: '先建一份人物档案',
-          desc: '点右边的按钮，AI 会把聊天记录读一遍，把人物和现在的数值填好。建完就不用再点它了。',
-          cta: '帮我建档案',
+          eyebrow: '开箱即用 · 不用手动配置',
+          title: '回酒馆直接聊天，会自动建档',
+          desc: '第一句发出去后，系统会自动把出场人物和好感记下来。如果想提前手工校准，也可以点右边。',
+          cta: '提前建档案',
           act: 'adapt',
           link: '先看 30 秒怎么玩'
         }
@@ -215,6 +216,40 @@
           act: 'gal',
           link: '看 30 秒怎么玩'
         };
+    const activeSkinId = (typeof getSkinId === 'function') ? getSkinId() : 'none';
+    const quickBarHtml = (!activeMenuKey && !isArcadeMode && !isPocketMode) ? (
+      '<div class="mp-quick-bar" id="moon-quick-bar" aria-label="常用快捷开关">' +
+        '<div class="mp-quick-row">' +
+          '<span class="mp-quick-lbl">卡组与视野</span>' +
+          '<div class="mp-quick-pills">' +
+            '<button type="button" class="mp-qpill' + (cardMode === 'multi' ? ' active' : '') + '" data-quick-cardmode="1" title="按当前角色卡单独记住单人卡/多人卡">' +
+              (cardMode === 'multi' ? '多人卡' : '单人卡') +
+              (cardModeInfo.auto ? '<span class="mp-qpill-auto">自动</span>' : '') +
+            '</button>' +
+            '<button type="button" class="mp-qpill" data-quick-gal="1" title="全屏视觉小说阅读模式">全屏看剧情</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="mp-quick-row">' +
+          '<span class="mp-quick-lbl">游戏难度</span>' +
+          '<div class="mp-quick-pills">' +
+            ['easy', 'normal', 'hard', 'hell', 'challenge'].map(function(m) {
+              const it = LUNAR_META[m];
+              const on = m === mode;
+              return '<button type="button" class="mp-qpill' + (on ? ' active' : '') + '" data-quick-mode="' + m + '" aria-pressed="' + on + '">' + it.name + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="mp-quick-row">' +
+          '<span class="mp-quick-lbl">状态卡皮肤</span>' +
+          '<div class="mp-quick-pills">' +
+            (typeof SKIN_LIST !== 'undefined' ? SKIN_LIST : []).map(function(item) {
+              const on = item.id === activeSkinId;
+              return '<button type="button" class="mp-qpill' + (on ? ' active' : '') + '" data-skin-pick="' + item.id + '" aria-pressed="' + on + '" title="' + lcdEscape(item.name) + '">' + lcdEscape(item.short) + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    ) : '';
     const guideHtml = '<div class="mp-guide' + (guide.ok ? ' is-ok' : '') + '" id="moon-guide">' +
       '<div class="mp-guide-main">' +
         '<span class="mp-guide-eyebrow">' + guide.eyebrow + '</span>' +
@@ -291,7 +326,7 @@
         '<div class="mp-set-block"><div class="mp-set-title">游戏难度</div>' +
         '<div class="mp-set-desc">' + currentMeta.detail + '</div>' +
         renderDifficultyPicker(selectedLevel, false) + '</div>' +
-        pocketRow('这张卡有几个人', cardMode === 'multi' ? '好几个人都能攻略：谁在场就算谁的分' : '只有一个人：所有加减都算在Ta头上',
+        pocketRow('这张卡有几个人', (cardMode === 'multi' ? '好几个人都能攻略：谁在场就算谁的分' : '只有一个人：所有加减都算在Ta头上') + (cardModeInfo.auto ? '（已按当前卡自动识别，手动点一下可改并单独记住）' : '（会按每张角色卡单独记住）'),
           '<button class="mp-cardmode-btn ' + (cardMode === 'multi' ? 'on' : '') + '" id="moon-phase-cardmode">' + (cardMode === 'multi' ? '多人卡' : '单人卡') + '</button>') +
         pocketRow('自动建档', autoBoot ? 'Ta第一次说话就自动建好档案，之后每轮有新角色也会补进来' : '关掉了：不点「开局适配」就一直不建档',
           '<button class="mp-safelock-btn ' + (autoBoot ? 'on' : 'off') + '" id="moon-phase-autobootstrap">' + (autoBoot ? '开' : '关') + '</button>') +
@@ -375,6 +410,7 @@
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机<small>03</small></button>' : '') +
       '</div>' +
       guideHtml +
+      quickBarHtml +
       /* 主菜单直接内嵌进复古绿屏第 01 页，像真实掌机 RPG 菜单一样由下方十字键 + A/B 键操控 */
       '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn,
         '<section class="mp-menu-home" id="moon-menu-home">' +
@@ -427,13 +463,23 @@
       '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
       '<div class="mp-menu-page-head"><button class="mp-menu-back" id="moon-menu-back">◀ 返回</button><div><small>你在这里</small><b id="moon-menu-page-title">' + ({ adventure: '开始游戏', characters: '角色与存档', timeline: '冒险日志', system: '系统检修', settings: '系统选项', dungeon: '主神空间', archive: '脚本档案' }[activeMenuKey] || '功能') + '</b></div><span class="mp-page-led"></span></div>' +
       '<div class="mp-subpage-switch" role="tablist" aria-label="切换功能">' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'adventure' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'adventure' ? '0' : '-1') + '" data-menu-open="adventure">▶ 开始</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'characters' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'characters' ? '0' : '-1') + '" data-menu-open="characters">角色</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'timeline' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'timeline' ? '0' : '-1') + '" data-menu-open="timeline">日志</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'system' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'system' ? '0' : '-1') + '" data-menu-open="system">检修</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'settings' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'settings' ? '0' : '-1') + '" data-menu-open="settings">选项</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'dungeon' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'dungeon' ? '0' : '-1') + '" data-menu-open="dungeon">副本</button>' +
-        '<button type="button" role="tab" class="mp-subpage-tab' + (activeMenuKey === 'archive' ? ' active' : '') + '" tabindex="' + (activeMenuKey === 'archive' ? '0' : '-1') + '" data-menu-open="archive">档案</button>' +
+        (function() {
+          /* 只保留当前所属一级模块下的同组子页签，不再每个页面重复堆满 7 个冗余标签 */
+          const groupTabs =
+            (activeMenuKey === 'timeline' || activeMenuKey === 'dungeon')
+              ? [{ k: 'timeline', t: '世界大事表' }, { k: 'dungeon', t: '主神空间' }]
+              : (activeMenuKey === 'settings' || activeMenuKey === 'system')
+                ? [{ k: 'settings', t: '常用设置' }, { k: 'system', t: '系统检修' }]
+                : (activeMenuKey === 'characters')
+                  ? [{ k: 'characters', t: '角色与存档' }]
+                  : (activeMenuKey === 'archive')
+                    ? [{ k: 'archive', t: '脚本档案' }]
+                    : [{ k: 'adventure', t: '▶ 开始游戏' }];
+          return groupTabs.map(function(tb) {
+            const on = activeMenuKey === tb.k;
+            return '<button type="button" role="tab" class="mp-subpage-tab' + (on ? ' active' : '') + '" tabindex="' + (on ? '0' : '-1') + '" data-menu-open="' + tb.k + '">' + tb.t + '</button>';
+          }).join('');
+        })() +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="dungeon" style="display:' + (activeMenuKey === 'dungeon' ? 'block' : 'none') + '"><div class="mp-sub-label">主神空间</div>' +
       (typeof dungeonPanelBody === 'function' ? dungeonPanelBody() : '<div class="mp-dg-empty">副本模块没加载</div>') +
@@ -499,12 +545,12 @@
       '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">系统选项</div>' +
       pocketFold('opt-wb', '世界书工坊', '自己的设定书在这里写；也能挑酒馆的书让月相配合',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-wb-open"><span>打开世界书工坊</span><small>' + lcdEscape(wbSummaryLine()) + '</small></button></div>', true) +
-      pocketFold('opt-ai', 'AI 与接口', '可选：让插件单独用一个 AI',
+      pocketFold('opt-ai', '进阶工具（一般不用动）', '想单独接另一个 AI、或自定义系统提示词时才点这里',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-custom-ai"><span>AI 钥匙</span><small>' + (hasApi ? '已填：' + lcdEscape(String(apiCfg.model).slice(0, 12)) : '不用填，不填就用酒馆里那个 AI') + '</small></button>' +
-        '<button class="mp-btn" id="moon-phase-prompt-edit"><span>改提示词</span><small>AI 收到的指令在这里，看得懂再改</small></button></div>', true) +
-      pocketFold('opt-art', '插画与番外', '用哪家画图、番外写多长',
+        '<button class="mp-btn" id="moon-phase-prompt-edit"><span>改提示词</span><small>AI 收到的指令在这里，看得懂再改</small></button></div>', false) +
+      pocketFold('opt-art', '插画、番外与说明书', '选画图渠道、定番外字数、重新看新手说明',
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-image-settings"><span>画图与番外设定</span><small>选画图渠道，定番外字数</small></button>' +
-        '<button class="mp-btn mp-btn-user" id="moon-phase-tutorial-btn"><span>新手说明书</span><small>一步一步讲，30 秒看完</small></button></div>', true) +
+        '<button class="mp-btn mp-btn-user" id="moon-phase-tutorial-btn"><span>新手说明书</span><small>一步一步讲，30 秒看完</small></button></div>', false) +
       pocketFold('opt-update', '更新与帮助', '拉最新版、遇到问题先搜这里',
         '<div class="mp-grid"><button class="mp-btn' + (_cachedUpdateInfo ? ' mp-btn-highlight' : '') + '" id="moon-phase-update"><span>' + (_cachedUpdateInfo ? '有新版本' : '检查更新') + '</span><small>连不上会自动换线路重试</small></button>' +
         '<button class="mp-btn" id="moon-phase-faq"><span>遇到问题</span><small>按情况分好类，一句话一个答案</small></button></div>', true) +
@@ -524,7 +570,7 @@
        用 display 隐藏而不是不渲染，是为了不打断 LCD 定时器与翻页绑定
        （那些绑定靠 querySelector 找元素，元素不在就直接跳过）。 */
     if (!showHero) {
-      ['.mp-display-mode-switch', '#moon-guide', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
+      ['.mp-display-mode-switch', '#moon-guide', '#moon-quick-bar', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
         const el = panel.querySelector(sel);
         /* 必须带 important：这几块的 display 在样式表里是 !important 写的，
            普通 inline style 打不过它们（踩过一次，翻页条照样杵在设置页顶上）。 */
@@ -680,29 +726,33 @@
         if (!mask || !mask.classList.contains('open')) return;
         const livePanel = mask.querySelector('#moon-phase-panel');
         if (!livePanel) return;
-        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
         const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        if (livePanel.dataset.displayMode !== 'system') return;
+        const isInputInPanel = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && ev.target && livePanel.contains(ev.target);
         const flashLive = function(sel) {
           const b = livePanel.querySelector(sel);
           if (!b) return;
           b.classList.add('is-pressed');
           setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
         };
+        if (ev.key === 'Escape') {
+          if (isInputInPanel) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          flashLive('#moon-btn-b');
+          if (livePanel.dataset.activeMenuKey) { livePanel.dataset.activeMenuKey = ''; livePanel.dataset.lcdPage = '0'; renderPanel(livePanel); }
+          else if (livePanel.dataset.displayMode !== 'system') { livePanel.dataset.displayMode = 'system'; renderPanel(livePanel); }
+          else if (Number(livePanel.dataset.lcdPage || 0) > 0) { setLcdPage(livePanel, 0); }
+          else { closePanel(); }
+          return;
+        }
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (livePanel.dataset.displayMode !== 'system') return;
         if (ev.key === 'ArrowUp') { ev.preventDefault(); flashLive('.mp-dpad-up'); const b = livePanel.querySelector('.mp-dpad-up'); if (b) b.click(); }
         else if (ev.key === 'ArrowDown') { ev.preventDefault(); flashLive('.mp-dpad-down'); const b = livePanel.querySelector('.mp-dpad-down'); if (b) b.click(); }
         else if (ev.key === 'ArrowLeft' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-left'); const b = livePanel.querySelector('.mp-dpad-left'); if (b) b.click(); }
         else if (ev.key === 'ArrowRight' && !livePanel.dataset.activeMenuKey) { ev.preventDefault(); flashLive('.mp-dpad-right'); const b = livePanel.querySelector('.mp-dpad-right'); if (b) b.click(); }
         else if (ev.key === 'Enter' && !livePanel.dataset.activeMenuKey && (!ev.target || ev.target === mainDoc.body || !ev.target.closest('button'))) { ev.preventDefault(); flashLive('#moon-btn-a'); const b = livePanel.querySelector('#moon-btn-a'); if (b) b.click(); }
-        else if (ev.key === 'Escape') {
-          ev.preventDefault();
-          ev.stopPropagation();
-          flashLive('#moon-btn-b');
-          if (livePanel.dataset.activeMenuKey) { livePanel.dataset.activeMenuKey = ''; livePanel.dataset.lcdPage = '0'; renderPanel(livePanel); }
-          else if (Number(livePanel.dataset.lcdPage || 0) > 0) { setLcdPage(livePanel, 0); }
-          else { closePanel(); }
-        }
       };
       mainDoc.addEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true);
     }
@@ -809,6 +859,8 @@
         let item = null;
         for (let i = 0; i < OS_NAV.length; i++) { if (OS_NAV[i].v === v) { item = OS_NAV[i]; break; } }
         if (!item) return;
+        /* 从「街机小游戏」或「卡带机」切点底部/左侧主导航时，同步切回「系统面板」视图，防止画面死锁在掌机页 */
+        panel.dataset.displayMode = 'system';
         panel.dataset.activeMenuKey = item.menu || '';
         renderPanel(panel);
       });
@@ -828,24 +880,46 @@
         if (homeCard) homeCard.focus({ preventScroll: true });
       } catch (e) {}
     });
-    const galEntryBtn = panel.querySelector('[data-gal-open]');
-    if (galEntryBtn) galEntryBtn.addEventListener('click', function() {
-      /* 先进沉浸层，再收面板：反过来的话面板一收就把点击冒泡链断了。
-         开/关以 DOM 实际状态判断，不看存档里的 on，避免「点了没反应」。 */
-      let ok = false;
-      try { ok = galFlip() !== false; } catch (e) {
-        ok = false;
-        try { toast('沉浸模式没打开：' + String(e && e.message || e), 'warning'); } catch (e2) {}
-      }
-      if (ok !== false) { try { closePanel(); } catch (e) {} }
+    panel.querySelectorAll('[data-gal-open], [data-quick-gal]').forEach(function(galEntryBtn) {
+      galEntryBtn.addEventListener('click', function() {
+        /* 先进沉浸层，再收面板：反过来的话面板一收就把点击冒泡链断了。
+           开/关以 DOM 实际状态判断，不看存档里的 on，避免「点了没反应」。 */
+        let ok = false;
+        try { ok = galFlip() !== false; } catch (e) {
+          ok = false;
+          try { toast('沉浸模式没打开：' + String(e && e.message || e), 'warning'); } catch (e2) {}
+        }
+        if (ok !== false) { try { closePanel(); } catch (e) {} }
+      });
+    });
+    panel.querySelectorAll('[data-quick-cardmode]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const next = (getCardMode() === 'multi') ? 'single' : 'multi';
+        setCardMode(next);
+        try { toast('当前角色卡已切换为：' + (next === 'multi' ? '多人卡' : '单人卡') + '（已单独记住）', 'info'); } catch (e) {}
+        refreshPanel();
+      });
+    });
+    panel.querySelectorAll('[data-quick-mode]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const next = btn.getAttribute('data-quick-mode');
+        if (!next || !LUNAR_META[next]) return;
+        const s2 = getSettings();
+        s2.mode = next;
+        saveSettings(s2);
+        try { toast('游戏难度已切换为：' + LUNAR_META[next].name, 'info'); } catch (e) {}
+        refreshPanel();
+      });
     });
     if (typeof archiveBind === 'function') archiveBind(panel);
     if (panel.dataset.menuKeysBound !== '1') {
       panel.dataset.menuKeysBound = '1';
       panel.addEventListener('keydown', function(event) {
-        if ((event.key === 'Escape' || event.key === 'Backspace') && menuPage.style.display !== 'none') {
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if ((event.key === 'Escape' || event.key === 'Backspace') && menuPage && menuPage.style.display !== 'none') {
           event.preventDefault();
-          panel.querySelector('#moon-menu-back').click();
+          const bk = panel.querySelector('#moon-menu-back');
+          if (bk) bk.click();
         }
       });
     }
@@ -900,7 +974,7 @@ bindClick('#moon-phase-update', function() {
       const s2 = getSettings(); s2.antisl = !(s2.antisl === true); saveSettings(s2); refreshPanel();
     });
     bindClick('#moon-phase-extramodel', function() { openCustomAIConfigDialog(panel); });
-    bindClick('#moon-phase-cardmode', function() { const s2 = getSettings(); s2.cardMode = (s2.cardMode === 'multi') ? 'single' : 'multi'; saveSettings(s2); refreshPanel(); });
+    bindClick('#moon-phase-cardmode', function() { const next = (getCardMode() === 'multi') ? 'single' : 'multi'; setCardMode(next); refreshPanel(); });
     bindClick('#moon-phase-safetylock', function() { const s2 = getSettings(); s2.safetyLock = !getSafetyLock(); saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-autobootstrap', function() { const s2 = getSettings(); s2.autoBootstrap = (s2.autoBootstrap === false); saveSettings(s2); if (s2.autoBootstrap) { setTimeout(function() { autoBootstrapCharacter('first-reply'); }, 120); } refreshPanel(); });
     bindClick('#moon-phase-firstmeet', function() {
@@ -1240,11 +1314,11 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
         世界: { 时间: '2000年01月01日 · 星期六 · 00:00', 地点: '教室', _内部流逝天数: 0, _上次推进时间: '2000年01月01日 · 星期六 · 00:00' },
         角色: { '长谷川茗': { 好感度: 10, 肉体值: 0, 阶段值: 0, 嫉妒值: 0, 情绪: '', 心声: '……', 在场: true, 重要度: '主要', 对玩家称呼: '' } }
       };
-      const mockMes = 'Ta笑了笑。\n[Sylveina|L|+|1.5]\ns\n角色.长谷川茗.情绪=\n角色.长谷川茗.心声=今天真开心。\n角色.长谷川茗.对玩家称呼=小月\n世界.时间=2000年01月02日 · 星期日 · 21:30';
+      const mockMes = 'Ta笑了笑。\n[MoonPhase]\n世界.时间=2000年01月02日 · 星期日 · 21:30\n[角色|长谷川茗]\n情绪=😊\n心声=今天真开心。\n对玩家称呼=小月\n[/MoonPhase]\n角色.长谷川茗.心声=今天真开心。\n角色.长谷川茗.对玩家称呼=小月\n世界.时间=2000年01月02日 · 星期日 · 21:30';
       const res = ingestBackendVariables(mockMes, mockStat);
       const okTime = String(mockStat.世界.时间).indexOf('01月02日') >= 0;
       const okVoice = String(mockStat.角色['长谷川茗'].心声).indexOf('开心') >= 0;
-      const okEmoji = String(mockStat.角色['长谷川茗'].情绪) === '';
+      const okEmoji = String(mockStat.角色['长谷川茗'].情绪) === '😊';
       const okNick = String(mockStat.角色['长谷川茗'].对玩家称呼) === '小月';
       const repeatRes = ingestBackendVariables('角色.长谷川茗.心声=今天真开心。', mockStat);
       const okRepeat = (repeatRes.applied || []).indexOf('长谷川茗.心声重复') >= 0;
@@ -1258,31 +1332,43 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
        这两件的修法完全相反，以前只能靠猜。 */
     lines.push('<div class="mp-log-subhead">【测试9B】提示词注入（酒馆里现在有什么）</div>');
     try {
-      /* 酒馆把扩展提示词放在 window.extension_prompts；部分版本只在 context 上暴露，
-         两个都试，别因为读错地方就误报「没注入」。 */
-      let ep = null;
-      try { ep = mainWin && mainWin.extension_prompts; } catch (e) {}
-      if (!ep) { try { const c = getSTCtx(); ep = c && c.extensionPrompts; } catch (e) {} }
-      if (!ep) {
+      /* 酒馆 1.18+ 中 extension_prompts 与 ctx.extensionPrompts 可能各存一份或其中一份为空对象；
+         合并两处读取，避免读到空对象时误报「没进酒馆」。 */
+      const epList = [];
+      try { if (mainWin && mainWin.extension_prompts && typeof mainWin.extension_prompts === 'object') epList.push(mainWin.extension_prompts); } catch (e) {}
+      try { const c = getSTCtx(); if (c && c.extensionPrompts && typeof c.extensionPrompts === 'object' && epList.indexOf(c.extensionPrompts) < 0) epList.push(c.extensionPrompts); } catch (e) {}
+      try { if (window && window.extension_prompts && typeof window.extension_prompts === 'object' && epList.indexOf(window.extension_prompts) < 0) epList.push(window.extension_prompts); } catch (e) {}
+      if (!epList.length) {
         lines.push('（这个酒馆版本里读不到 extension_prompts，跳过）');
       } else {
+        const readEpKey = function(k) {
+          for (let ei = 0; ei < epList.length; ei++) {
+            const raw = epList[ei][k];
+            const val = raw && typeof raw === 'object' ? String(raw.value || '') : String(raw || '');
+            if (val.trim()) return raw;
+          }
+          return null;
+        };
+        const curChars = (readMvuLatest()?.stat_data?.角色) || {};
+        const hasAnyRealChar = Object.keys(curChars).some(function(k) { return curChars[k] && !isCharSkeleton(curChars[k]); });
         const probe = [
-          [PROMPT_KEY + '_core_rules', '核心规则'],
-          [PROMPT_KEY + '_event', '状态与标签格式'],
-          [PROMPT_KEY + '_voice', '心声提醒']
+          [PROMPT_KEY + '_core_rules', '核心规则', true],
+          [PROMPT_KEY + '_event', '状态与标签格式', hasAnyRealChar],
+          [PROMPT_KEY + '_voice', '心声提醒', hasAnyRealChar]
         ];
         const missing = [];
+        const skipped = [];
         const sizes = [];
         const illegal = [];
         probe.forEach(function(pair) {
-          const raw = ep[pair[0]];
+          const raw = readEpKey(pair[0]);
           const val = raw && typeof raw === 'object' ? String(raw.value || '') : String(raw || '');
           const pos = raw && typeof raw === 'object' ? Number(raw.position) : NaN;
-          if (!val.trim()) missing.push(pair[1]);
-          else {
+          if (!val.trim()) {
+            if (pair[2]) missing.push(pair[1]);
+            else skipped.push(pair[1] + '（尚无角色档案，首轮互动后自动注入）');
+          } else {
             sizes.push(pair[1] + ' ' + val.length + ' 字');
-            /* position 只有 0/2 会被酒馆放进 prompt（1 是聊天内注入）。
-               历史上脚本传的是 4，新版酒馆遇到这种值会整条丢弃 —— 现在这里直接点名。 */
             if (pos === 0 || pos === 1 || pos === 2) { /* ok */ }
             else illegal.push(pair[1] + '（position=' + (isNaN(pos) ? '未知' : pos) + '）');
           }
@@ -1290,7 +1376,7 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
         if (missing.length) {
           lines.push('✖ 没进酒馆：' + missing.join('、') + '。先确认这一轮真的发过对话；仍然缺就是被别的插件或提示词管理器挤掉了。');
         } else {
-          lines.push('✔ 三条都在：' + sizes.join('｜'));
+          lines.push('✔ 已进酒馆：' + (sizes.length ? sizes.join('｜') : '就绪') + (skipped.length ? '；待首轮：' + skipped.join('、') : ''));
         }
         if (illegal.length) {
           lines.push('✖ 位置不合法、会被酒馆静默丢掉：' + illegal.join('、') + '。这一版已统一成 0，若仍看到说明有旧版本覆盖。');

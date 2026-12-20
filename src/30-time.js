@@ -1,11 +1,21 @@
   /* ───────────────────────────────────────────────────────── */
-  function parseGameTime(str) {
+  function parseGameTime(str, fallbackYear) {
     if (!str || typeof str !== 'string') return null;
-    const re = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日[\s\S]*?(?:(上午|下午|中午|凌晨|早上|早晨|清晨|傍晚|晚上|夜里|夜间|深夜|午后|正午)\s*)?(\d{1,2})\s*(?:[:点时])\s*(?:(\d{1,2})\s*分?)?/;
-    const m = str.match(re);
-    if (!m) return null;
+    const reFull = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日[\s\S]*?(?:(上午|下午|中午|凌晨|早上|早晨|清晨|傍晚|晚上|夜里|夜间|深夜|午后|正午)\s*)?(\d{1,2})\s*(?:[:点时])\s*(?:(\d{1,2})\s*分?)?/;
+    const m = str.match(reFull);
+    let year, mo, da, period, hh, mm;
+    if (m) {
+      year = +m[1]; mo = +m[2]; da = +m[3]; period = m[4] || ''; hh = +m[5]; mm = (m[6] !== undefined && m[6] !== '') ? +m[6] : 0;
+    } else {
+      /* 兼容缺少年份或虚构纪年写法（如「4月2日 07:30」「木叶55年10月15日 · 星期五 · 16:45」）：
+         沿用当前世界年份（缺省 2000），仍严格要求明确的「月/日 + 时:分」，拒绝「明天早上」等非法模糊串。 */
+      const reShort = /(?:^|[^\d])(\d{1,2})\s*月\s*(\d{1,2})\s*日[^\r\n]{0,24}?(?:(上午|下午|中午|凌晨|早上|早晨|清晨|傍晚|晚上|夜里|夜间|深夜|午后|正午)\s*)?(\d{1,2})\s*(?:[:点时])\s*(\d{1,2})/;
+      const ms = str.match(reShort);
+      if (!ms) return null;
+      year = (isFinite(Number(fallbackYear)) && Number(fallbackYear) >= 1000) ? Math.floor(Number(fallbackYear)) : 2000;
+      mo = +ms[1]; da = +ms[2]; period = ms[3] || ''; hh = +ms[4]; mm = +ms[5];
+    }
     try {
-      let hh = +m[5]; const mm = (m[6] !== undefined && m[6] !== '') ? +m[6] : 0; const period = m[4] || '';
       if (period) {
         const isPM = /下午|午后|傍晚|晚上|夜里|夜间|深夜/.test(period);
         const isAM = /上午|早上|早晨|清晨|凌晨/.test(period);
@@ -14,8 +24,8 @@
         else if (isPM) { if (hh < 12) hh += 12; }
         else if (isAM) { if (hh === 12) hh = 0; }
       }
-      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
-      return new Date(+m[1], +m[2] - 1, +m[3], hh, mm);
+      if (mo < 1 || mo > 12 || da < 1 || da > 31 || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return new Date(year, mo - 1, da, hh, mm);
     } catch (e) { return null; }
   }
 

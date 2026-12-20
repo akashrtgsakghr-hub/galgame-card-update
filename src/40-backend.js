@@ -10,8 +10,10 @@
     return y + '年' + mo + '月' + da + '日 · 星期' + wd + ' · ' + hh + ':' + mm;
   }
 
-  /* ── 后台变量块：AI 写的「世界.时间=… / 角色.X.心声=…」在此被脚本吃进本地状态 ── */
-  const BACKEND_VAR_LINE_RE = /^[ \t>|]*(?:[-*·•][ \t]*)?(世界|角色)\s*[.．]\s*([^\r\n=＝:：]{1,60}?)\s*[=＝:：]\s*(.*?)[ \t]*$/gm;
+  /* ── 后台变量块：AI 写的「世界.时间=… / 角色.X.心声=…」在此被脚本吃进本地状态 ──
+     注意：[=＝:：] 后只匹配水平空白 [ \t]*，绝不能用 \s* —— 否则遇到空值行（如「情绪=\n心声=…」）
+     会跨行把下一整行吞成上一行的取值。 */
+  const BACKEND_VAR_LINE_RE = /^[ \t>|]*(?:[-*·•][ \t]*)?(世界|角色)[ \t]*[.．][ \t]*([^\r\n=＝:：]{1,60}?)[ \t]*[=＝:：][ \t]*(.*?)[ \t]*$/gm;
 
   function _cleanBackendValue(raw) {
     let v = String(raw == null ? '' : raw).trim();
@@ -68,11 +70,12 @@
         const field = parts[0];
         if (field === '时间' || field === '当前时间' || field === 'time') {
           const v = _cleanBackendValue(rawValue);
-          const d = parseGameTime(v);
+          const curDate = parseGameTime(statData.世界.时间);
+          const fallbackYear = curDate ? curDate.getFullYear() : 2000;
+          const d = parseGameTime(v, fallbackYear);
           if (!d) continue;
           const normalized = formatGameTime(d);
           if (normalized === statData.世界.时间) continue;
-          const curDate = parseGameTime(statData.世界.时间);
           // 世界时间只进不退，防止回忆/闪回里的旧日期把面板时间改回去
           if (curDate && d.getTime() < curDate.getTime()) continue;
           statData.世界.时间 = normalized;

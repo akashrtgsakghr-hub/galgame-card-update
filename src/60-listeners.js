@@ -210,6 +210,9 @@
         } catch (e) {}
       }, 1600);
       setTimeout(function() {
+        try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {}
+      }, 950);
+      setTimeout(function() {
         /* 已有真实玩家→回复的聊天才会补建骨架；只有开场白时 countAiReplies<1，直接返回 */
         Promise.resolve(autoBootstrapCharacter('chat-open'))
           .then(function() { return applyBackendVariablesFromLatest(); })
@@ -220,6 +223,7 @@
       setTimeout(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
     });
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 600);
+    setTimeout(function() { try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {} }, 1500);
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 2200);
     setTimeout(function() { refreshMessageSkins(); }, 2600);
   }
@@ -289,8 +293,8 @@
   /* 正文里所有「给脚本算账用」的标签，算完必须一起删。
      Sylveina 是主维度（好感），肉体和嫉妒是后加的两个分维度标签。
      漏剥哪一个，玩家就会在剧情里看到「[嫉妒|长谷川茗|L|+|2]」这种字样。 */
-  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜]/i;
-  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
+  const CALC_TAG_LINE_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|初见)\s*[|｜\u4e28\u2223]/i;
+  const CALC_TAG_STRIP_RE = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|初见)\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d]*[\]\u3015\u3011\uff3d]/gi;
 
   function stripSylveinaTagsFromMessage() {
     try {
@@ -311,6 +315,8 @@
       }
       if (!CALC_TAG_LINE_RE.test(src)) {
         if (!hit) return false;
+        /* 若仅清了 [MoonPhase] 块且末尾仍残留单独一行的 s 占位符，也一并清理 */
+        src = src.replace(/(?:^|\r?\n)[ \t]*s[ \t]*$/i, '');
         found.msg.mes = src.replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '');
         return true;
       }

@@ -15,7 +15,8 @@
       name = String(name || '').trim();
       if (!name || name.length > 24) return;
       if (blocked(name)) return;
-      if (isMulti && cardNameNow && name === cardNameNow && source === '角色卡') return;
+      if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(name)) return;
+      if (isMulti && cardNameNow && name === cardNameNow) return;
       if (seen[name]) { if (seen[name].indexOf(source) < 0) seen[name].push(source); return; }
       seen[name] = [source];
       out.push({ name: name, sources: seen[name] });
@@ -45,22 +46,30 @@
   }
 
   async function aiJudgeManualSelected(names) {
+    const dossier = (typeof moonPlayerDossier === 'function') ? moonPlayerDossier() : null;
     const ctx = getSTCtx() || {};
-    let card = '', opening = '', persona = '';
-    try {
-      const ch = ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
-      if (ch) card = ['名称：' + (ch.name || ''), '简介：' + String(ch.description || '').slice(0, 1200), '性格：' + String(ch.personality || '').slice(0, 600), '场景：' + String(ch.scenario || '').slice(0, 600)].join('\n');
-      opening = String(ch && ch.first_mes || '').slice(0, 1200);
-      persona = String(ctx.name1 || '');
-    } catch (e) {}
+    let card = '', opening = '', persona = '', playerName = '';
+    if (dossier) {
+      card = ['名称：' + (dossier.cardName || ''), '简介：' + (dossier.cardDesc || ''), '性格：' + (dossier.cardPersonality || ''), '场景：' + (dossier.scenario || '')].join('\n');
+      opening = dossier.opening || '';
+      persona = dossier.personaMerged || '';
+      playerName = dossier.playerName || '';
+    } else {
+      try {
+        const ch = ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
+        if (ch) card = ['名称：' + (ch.name || ''), '简介：' + String(ch.description || '').slice(0, 1200), '性格：' + String(ch.personality || '').slice(0, 600), '场景：' + String(ch.scenario || '').slice(0, 600)].join('\n');
+        opening = String(ch && ch.first_mes || '').slice(0, 1200);
+        playerName = String(ctx.name1 || '');
+      } catch (e) {}
+    }
     const list = names.join('、');
-    const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、开场白拆成结构化摘要。只做抽取和归纳，不评价、不写数值。';
-    const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":""}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
+    const SUM_SYS = '你是剧情资料的整理员。把给你的玩家人设、角色卡、开场白拆成结构化摘要。只做抽取和归纳，不评价、不写数值。用户人设是最高优先级。';
+    const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":""}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【玩家人设（最高优先级）】' + (playerName || '玩家') + '\n' + (persona || '(无)') + '\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
     let summary = '';
     try { const sr = await callOpeningModel('main', SUM_SYS, SUM_USER); summary = (typeof sr === 'string') ? sr : String((sr && (sr.content || sr.text)) || ''); } catch (e) { summary = ''; }
     try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summary); } catch (e) {}
-    const JUDGE_SYS = '你是关系数值的裁判。先写理由，再给数字。只输出 JSON 数组。';
-    const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0-100）：' + list + '\n【证据尺度】没有明确相处史、信任事实或共同经历时按陌生人处理，E通常为0~10；反复且具体的正向互动才可给10~30；30以上必须列明已经发生的共同经历；60以上必须有长期亲密关系事实；90以上必须有充分且持续的关系证据。不可仅因玩家人设有吸引力、角色可能喜欢某种类型或故事是恋爱向，就推断角色已经动心。负向经历应允许负值。理由必须引用人物设定、时间、地点和具体事实，不足的部分明确写证据不足。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"推断理由":""}]';
+    const JUDGE_SYS = '你是月相系统的正式建档核验裁判。严格遵守因果顺序：先查已发生事实（玩家人设 > 世界书 > 角色卡与开场白）→ 剥离性格热情与单次帮忙干扰 → 先定档 → 出数前终检 → 给数。只输出 JSON 数组。';
+    const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0至100），并给出符合该初始档位的第一人称心声：' + list + '\n【证据尺度与终检】此前互不相识或初见（哪怕刚救场/帮忙/外貌吸引）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。性格热情/缺爱只决定说话方式，不等于高好感；拿掉单次帮忙和性格后若实为初见，必须拉回 0~5。肉体值仅按已明确发生的身体亲密事实给，未发生一律 0。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"情绪":"😐","心声":"15~25字第一人称","推断理由":"≤40字，引原文事实或写仅初见无相处史"}]';
     let raw = '';
     try { const jr = await callOpeningModel('main', JUDGE_SYS, JUDGE_USER); raw = (typeof jr === 'string') ? jr : String((jr && (jr.content || jr.text)) || ''); } catch (e) { raw = ''; }
     let arr = null;
@@ -69,7 +78,13 @@
     (Array.isArray(arr) ? arr : []).forEach(function (it) {
       const nm = String(it && (it.名字 || it.name) || '').trim();
       if (!nm) return;
-      map[nm] = { E: Math.round(Number(it.好感度) || 0), B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))), why: String(it.推断理由 || '') };
+      map[nm] = {
+        E: Math.round(Number(it.好感度) || 0),
+        B: Math.max(0, Math.min(100, Math.round(Number(it.肉体值) || 0))),
+        emoji: String(it.情绪 || '😐').slice(0, 8),
+        voice: String(it.心声 || '').slice(0, 40),
+        why: String(it.推断理由 || '')
+      };
     });
     return map;
   }
@@ -170,7 +185,7 @@
           const ai = aiMap[p.name];
           const E = clampAffection(ai ? ai.E : p.E); const B = ai ? ai.B : p.B;
           const st = getRStageFromE(E);
-          return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: '😐', 心声: ai && ai.why ? ai.why.slice(0, 30) : '……' };
+          return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: (ai && ai.emoji) ? ai.emoji : '😐', 心声: (ai && ai.voice) ? ai.voice : '……' };
         });
         try { await applyMultiCardAdaptiveOpening(list); } catch (e) { toast('写入失败：' + (e && e.message || e), 'warning'); }
         try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}

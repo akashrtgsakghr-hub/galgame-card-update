@@ -478,7 +478,7 @@
          一行灰字，要等下一轮 stripSylveinaTagsFromMessage() 跑完、酒馆重渲染才消失。
          标签内容不排除圆括号：依据里带（…）太常见，排除就会半句截断。
          排除 < 是为了这层是 HTML，别一路吃到下一个标签上去。 */
-      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档)\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
+      const domCalcRe = /[\[\u3014\u3010\uff3b]\s*(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|初见)\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       /* 老版本那种用圆括号包起来的 Sylveina 标签 */
       const domLegacyParenSylRe = /[(（]\s*Sylveina\s*[|｜\u4e28\u2223][^）)<\r\n]+[)）](?:\s*(?:<br\s*\/?>|\r?\n|<\/p>\s*<p>)?\s*s(?=\s*(?:<\/p>|$)))?/gi;
       const domVoiceRe = /[\[\u3014\u3010\uff3b]\s*心声\s*[|\uff5c\u4e28\u2223]([^|\uff5c\u4e28\u2223\]\u3015\u3011\uff3d<\r\n]+)[|\uff5c\u4e28\u2223][^\]\u3015\u3011\uff3d<\r\n]*[\]\u3015\u3011\uff3d]/gi;
@@ -509,7 +509,7 @@
         const hasOrphanMoon = ((typeof MOON_ORPHAN_DETECT_RE !== 'undefined') && (MOON_ORPHAN_DETECT_RE.test(textSample) || MOON_ORPHAN_DETECT_RE.test(htmlSample)))
           || /世界\s*[.．]\s*(?:时间|地点|天气|温度)\s*[=＝]/.test(textSample)
           || /(?:MoonPhase|MoonStatus|月相状态)/i.test(textSample);
-        if (!hasMoonBlock && !hasOrphanMoon && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
+        if (!hasMoonBlock && !hasOrphanMoon && !/(?:Sylveina|肉体|嫉妒|转折|事件|判定|建档|初见|心声)\s*[|｜\u4e28\u2223]/i.test(textSample)) continue;
         const rawHtml = el.innerHTML;
         let stripped = rawHtml;
         if ((hasMoonBlock || hasOrphanMoon) && typeof stripMoonBlocksAndOrphansFromHtml === 'function') {

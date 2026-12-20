@@ -26,6 +26,7 @@
       EVENT_TAG_GLOBAL_RE,
       TURN_TAG_GLOBAL_RE,
       VOICE_TAG_GLOBAL_RE,
+      /[\[\u3014\u3010\uff3b]\s*初见\s*[|｜\u4e28\u2223][^\]\u3015\u3011\uff3d\r\n]*[\]\u3015\u3011\uff3d]/gi,
       (typeof BOOTSTRAP_TAG_GLOBAL_RE !== 'undefined') ? BOOTSTRAP_TAG_GLOBAL_RE : null
     ];
     for (let i = 0; i < tagRes.length; i++) {

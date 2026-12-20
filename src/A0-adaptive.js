@@ -1,4 +1,6 @@
   function shouldShowAdaptiveOpening() {
+    /* 开启自动建档时不再自动打断弹出开局向导：玩家回酒馆直接聊天即可自动立档 */
+    if (getSettings().autoBootstrap !== false) return null;
     if (getCardMode() === 'multi') return null;
     // ① 当前对话已有有效角色数据 → 不弹
     const data = readMvuLatest();
@@ -14,7 +16,7 @@
       if (raw) return null;
     } catch (e) {}
     const cardName = getCurrentCardName();
-    if (!cardName || cardName === '(未知卡牌)') return null;
+    if (!cardName || cardName === '(未知卡牌)' || looksLikeCardTitleNotPerson(cardName)) return null;
     return { charName: cardName, data: data };
   }
 
@@ -66,30 +68,58 @@
      这两个来源都是脚本自己要求 AI 输出的，不会误伤正文里的普通名词。 */
   const BOOTSTRAP_NAME_STOP = ['你', '我', '他', 'Ta', '它', '玩家', '用户', 'User', 'user', '旁白', '众人', '大家', '系统', '未知'];
 
-  /* 老存档修复：早期 AI 把模板里的「角色名称」当真人名写进了后台变量，
-     档案里就真有一个叫「角色名称」的角色 —— 状态栏上顶着四个大字，好感度也记在它头上。
-     这里把这类键改回卡名（单人卡），整块搬过去，_quota / 心声 / 阶段一个字段都不丢。
-     返回改了几个；调用方负责写盘。 */
+  /* 老存档修复：
+     1) 早期 AI 把模板里的「角色名称」当真人名写进了后台变量，搬回真卡名（前提是卡名不是多人卡/剧本名）；
+     2) 早期把多人卡剧本标题（例如「[文豪野犬] 如我所书」）误建成了人物档案，直接清掉这个假角色。
+     返回修改数量；调用方负责写盘。 */
   function repairPlaceholderCharKeys(statData) {
     if (!statData || !statData.角色 || typeof statData.角色 !== 'object') return 0;
     const chars = statData.角色;
+    let changed = 0;
+    const allKeys = Object.keys(chars);
+    /* ① 先清理误建成人物的多人卡标题（例：[文豪野犬] 如我所书） */
+    allKeys.forEach(function(k) {
+      if (looksLikeCardTitleNotPerson(k)) {
+        delete chars[k];
+        changed++;
+      }
+    });
     const keys = Object.keys(chars).filter(function(k) { return !isCharSkeleton(chars[k]); });
     const bad = keys.filter(function(k) { return isPlaceholderCharName(k); });
-    if (!bad.length) return 0;
+    if (!bad.length) return changed;
     const cardName = getAutoBootstrapCardName();
-    const canUseCard = !!cardName && !isPlaceholderCharName(cardName);
-    let renamed = 0;
+    const canUseCard = !!cardName && !isPlaceholderCharName(cardName) && !looksLikeCardTitleNotPerson(cardName) && getCardMode() !== 'multi';
     bad.forEach(function(oldKey, idx) {
+      if (!canUseCard) {
+        delete chars[oldKey];
+        changed++;
+        return;
+      }
       let target = '';
-      if (bad.length === 1 && canUseCard && !chars[cardName]) target = cardName;
-      else target = (canUseCard ? cardName : '角色') + '·' + (idx + 1);
+      if (bad.length === 1 && !chars[cardName]) target = cardName;
+      else target = cardName + '·' + (idx + 1);
       if (!target || chars[target]) target = '未命名角色' + (idx + 1);
       if (chars[target]) return;
       chars[target] = chars[oldKey];
       delete chars[oldKey];
-      renamed++;
+      changed++;
     });
-    return renamed;
+    return changed;
+  }
+
+  /* 打开聊天 / 启动时静默清掉旧存档里误建的「多人卡名假人物」（即使还没发过新消息） */
+  async function cleanBogusCardTitleChars() {
+    try {
+      const data = readMvuLatest();
+      if (!data || !data.stat_data || !data.stat_data.角色) return 0;
+      const changed = repairPlaceholderCharKeys(data.stat_data);
+      if (!changed) return 0;
+      await writeMvuLatest(data.stat_data);
+      try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
+      try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+      try { console.log('[月相] 已自动清理旧存档中的非人物/卡名假角色：' + changed + ' 个'); } catch (e) {}
+      return changed;
+    } catch (e) { return 0; }
   }
 
   const BOOTSTRAP_NAME_PLACEHOLDERS = [
@@ -112,8 +142,10 @@
   const BOOTSTRAP_NON_PERSON_EXACT = ['心绪', '情绪', '心情', '好感', '好感度', '肉体', '肉体值', '嫉妒', '嫉妒值', '阶段', '阶段值', '状态', '数值', '属性', '设定', '背景', '世界观', '大纲', '剧情', '主线', '支线', '初稿', '草稿', '终稿', '档案', '系统', '规则', '机制', '地图', '时间线', '年表', '备注', '说明', '指南', '提示词', '模板', '格式', '开场白', '玩家', '用户', '旁白', '路人', '群演', 'NPC', '主持人', '叙述者', '新角色名'];
   const BOOTSTRAP_NON_PERSON_SUFFIX_RE = /(?:系统|规则|机制|设定|数值|属性|好感度|好感|肉体值|嫉妒值|阶段值|心绪|情绪|状态|档案|地图|年表|时间线|大纲|草稿|初稿|终稿|说明|指南|教程|模板|提示词|备注|列表|清单|面板|菜单|章节)$/;
   function isNonPersonBootstrapName(v) {
-    const s = String(v == null ? '' : v).replace(/\s+/g, '').trim();
+    const raw = String(v == null ? '' : v).trim();
+    const s = raw.replace(/\s+/g, '').trim();
     if (!s) return true;
+    if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(raw)) return true;
     if (BOOTSTRAP_NON_PERSON_EXACT.indexOf(s) >= 0) return true;
     if (s.length <= 8 && BOOTSTRAP_NON_PERSON_SUFFIX_RE.test(s)) return true;
     return false;
@@ -298,9 +330,13 @@
       const st = readBootstrapState();
       const pendingNames = st.pending ? st.names.filter(Boolean) : [];
       const existingDone = [];
+      let worldTimeNow = '', worldPlaceNow = '';
       try {
         const d = readMvuLatest();
         const cs = (d && d.stat_data && d.stat_data.角色) || {};
+        const w = (d && d.stat_data && d.stat_data.世界) || {};
+        worldTimeNow = String(w.时间 || '').trim();
+        worldPlaceNow = String(w.地点 || '').trim();
         Object.keys(cs).forEach(function (k) {
           const c = cs[k];
           if (c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true)) {
@@ -327,19 +363,33 @@
       lines.push('');
       lines.push('【什么人算人物，什么不算（宁缺毋滥）】');
       lines.push('· 算：真实出场的角色，有正式名字，本轮有台词 / 动作 / 明确互动。');
-      lines.push('· 不算（绝不建档）：地点、组织、势力、物品、技能、设定、系统、规则、时间线、章节名；');
+      lines.push('· 不算（绝不建档）：地点、组织、势力、物品、技能、设定、系统、规则、时间线、章节名；多人卡/作品卡标题（如「[文豪野犬] 如我所书」这类剧本名或合集名）；');
       lines.push('  属性 / 数值 / 情绪词（如「心绪」「初稿」「好感度」「阶段值」）；提示词词条；玩家本人 / {{user}}；无名路人与群演。');
       lines.push('');
       lines.push('【静默输出格式（仅确实有新人物时才写）】');
-      lines.push('正文末尾统一放进 [MoonPhase]...[/MoonPhase]（不要用尖括号、不要写进代码块）：');
-      lines.push('[MoonPhase]');
-      lines.push('[角色|' + sampleName + ']');
-      lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
-      lines.push('[/MoonPhase]');
-      lines.push('（也兼容单行：[建档|角色名|好感度|肉体值|情绪|心声|依据]）');
+      if (!existingDone.length) {
+        lines.push('正文末尾统一放进 [MoonPhase]...[/MoonPhase]（不要用尖括号、不要写进代码块）：');
+        if (worldTimeNow || worldPlaceNow) {
+          lines.push('（当前世界基准：世界.时间=' + (worldTimeNow || '未记录') + '｜世界.地点=' + (worldPlaceNow || '未记录') + '，同一场景每轮只推进几分钟。）');
+        }
+        lines.push('[MoonPhase]');
+        lines.push('世界.时间=<延续当前世界时间，每轮只推几分钟>');
+        lines.push('世界.地点=<本轮结束时的地点>');
+        lines.push('[角色|' + sampleName + ']');
+        lines.push('在场=是');
+        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+        lines.push('[/MoonPhase]');
+      } else {
+        lines.push('将以下新人段落**直接并入本轮同一个 [MoonPhase]...[/MoonPhase] 块内**（不要另开第二个 [MoonPhase] 块）：');
+        lines.push('[角色|' + sampleName + ']');
+        lines.push('在场=是');
+        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+      }
+      lines.push('（仅兼容兜底单行 [建档|角色名|好感度|肉体值|情绪|心声|依据]，常规请一律写进 [MoonPhase] 块内）');
       lines.push('· 多名新人物：同一个 [MoonPhase] 块里每人一段 [角色|角色名] + 建档=，一个角色一段。');
       lines.push('· 角色名用本名，禁用「角色名称」「角色1」等占位词；一个角色只建一次。');
-      lines.push('· 建档字段顺序：好感度|肉体值|情绪(单个emoji)|心声(第一人称15~30字)|依据(≤40字，引原文)。');
+      lines.push('· 建档字段顺序：好感度|肉体值|情绪(单个emoji)|心声(第一人称15~25字)|依据(≤40字，引原文)。');
+      lines.push('· 重要：新人物首次建档当轮只写 建档=（可带 在场=是），不要在同一轮给这个新人再写 判定=，避免建档初始分与本轮加分叠加双算；从下一轮起再正常写 判定=。');
       lines.push('');
       lines.push('【核心铁律 · 因果顺序不可倒置（只认已经发生的事实）】');
       lines.push('先核查事实 → 剥离性格与单次情绪干扰 → 先定关系档位 → 通过终检闸门 → 最后落笔初始数字。');
@@ -601,7 +651,22 @@
          不再扫世界书标题 / 关键词、也不再猜「名字：台词」的说话人 ——
          那些靠字形和格式的猜法会把「心绪」「初稿」「旧城区地图」这类词条当成角色。
          谁是真人物由主 AI 按注入指令判断并输出 [建档|…] 标签。 */
-      const named = collectNamedCharsFromMessage(latestText);
+      /* 如果这一轮回复里 AI 已经直接写了某位新人的 建档= / [建档|…]，
+         就交给 applyBootstrapTagsFromLatest 直接以真实初始分落档，这里不再抢建 0 分骨架并重复弹「下一轮补齐」提示。 */
+      const explicitBootNames = {};
+      try {
+        if (typeof parseMoonPhaseBlocks === 'function') {
+          (parseMoonPhaseBlocks(latestText).bootstraps || []).forEach(function(b) {
+            if (b && b.charName) explicitBootNames[String(b.charName).trim()] = true;
+          });
+        }
+        if (typeof extractAllBootstrapTags === 'function') {
+          (extractAllBootstrapTags(latestText) || []).forEach(function(b) {
+            if (b && b.charName) explicitBootNames[String(b.charName).trim()] = true;
+          });
+        }
+      } catch (e) {}
+      const named = collectNamedCharsFromMessage(latestText).filter(function(n) { return !explicitBootNames[String(n || '').trim()]; });
       const pushName = function(n) {
         const v = String(n || '').trim();
         if (!v) return;
@@ -1011,7 +1076,7 @@ async function applyAdaptiveOpening(charName, values) {
     showLoadingDialog('正在梳理人物设定…');
     try {
       const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、用户人设、开场白（以及对话历史）拆成结构化摘要。只做抽取和归纳，不评价、不写数值、不编造没写的东西。';
-      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
+      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
       const st2 = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
       if (st2) { charInfo = '【摘要·请据此判断每个角色的关系，不要再问别的】\n' + st2; charFirstMes = '(见摘要)'; charScenario = ''; }
@@ -1019,10 +1084,14 @@ async function applyAdaptiveOpening(charName, values) {
     } catch (e) {}
     showLoadingDialog('正在梳理人物关系中…');
     const sysPrompt = [
-      '你是月相多维情感系统的「多人卡批量建档」助手。',
-      '【背景】玩家使用多人卡，剧情里会涉及多个角色。你需要通读上下文，识别实际出场并与玩家有互动的角色，为每个角色推断初始四维数值。',
+      '你是月相多维情感系统的「多人卡批量正式建档」助手。',
+      '【背景】玩家使用多人卡，剧情里会涉及多个角色。你需要通读上下文，识别真实出场并与玩家有互动的人物角色（严禁把地点、组织、物品、规则、属性词、无名路人当成角色），按严格事实核验规则为每个角色推断初始数值。',
+      '【因果核验铁律】严格按「查已发生事实（玩家人设 > 世界书 > 角色卡与开场白 > 对话历史）→ 剥离性格热情/缺爱与单次帮忙干扰 → 先定关系档位 → 出数前终检 → 给数」执行：',
+      '· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。',
+      '· 数值范围：好感度 -100~100；肉体值 0~100（仅按已明确发生的身体亲密事实给，未发生一律 0）；嫉妒值 0~100（无明确吃醋事实一律 0）。',
+      '· 终检闸门：拿掉「刚帮过忙/颜值/角色性格」后若实际只是初见，好感度必须拉回 0~5。',
       '【输出】严格 JSON 数组：',
-      '[{"名字":"角色正名","重要度":"主要"|"次要"|"NPC","好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~30字第一人称","推断理由":"≤80字"}]',
+      '[{"名字":"角色正名","重要度":"主要"|"次要"|"NPC","好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引原文事实或写仅初见无相处史"}]',
       '【重要度判定】与玩家存在情感线/性张力、且是玩家主要互动对象的角色 = 主要；有互动但非情感线（同伴、对手、老师等）= 次要；只做背景出场 = NPC。玩家明确点名要攻略的角色必须是主要。',
       '【硬性要求】名字必须是剧情里最常出现、最正式的那个名字；至少识别 1 个，最多 10 个；只输出 JSON 数组。'
     ].join('\n');

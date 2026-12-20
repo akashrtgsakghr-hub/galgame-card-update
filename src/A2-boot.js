@@ -15,7 +15,7 @@
       /* 魔棒菜单那一行用短名（SYSTEM_UI_NAME）：长标题留给面板抬头。
          菜单里塞二十多个字会被酒馆的菜单宽度挤成两行再截断，认不出是什么。 */
       div.innerHTML = '<span class="fa-fw extensionsMenuExtensionButton" style="font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;">🌕</span><span>' + SYSTEM_UI_NAME + '</span>';
-      div.addEventListener('click', function() { openPanel({ autoTour: true }); });
+      div.addEventListener('click', function() { openPanel(); });
       menu.appendChild(div);
       return true;
     };
@@ -51,7 +51,7 @@
       mask = mainDoc.createElement('div');
       mask.id = 'moon-phase-mask';
       mask.addEventListener('click', function(e) { if (e.target === mask) closePanel(); });
-      mainDoc.body.appendChild(mask);
+      (mainDoc.documentElement || mainDoc.body).appendChild(mask);
     }
     let panel = mask.querySelector('#moon-phase-panel');
     if (!panel) { panel = mainDoc.createElement('div'); panel.id = 'moon-phase-panel'; mask.appendChild(panel); }
@@ -215,46 +215,21 @@
     if (hasDone || alreadyRanThisSession) { _firstBootRunning = false; return; }
     try { mainWin.localStorage.setItem(FIRST_RUN_KEY, '1'); } catch(e) {}
 
-    showFirstBootDialog();
-    await sleep(1200);
-
-    // ① 自检
-    updateFirstBootProgress(1, '⏳ 正在扫描系统状态...');
-    await sleep(800);
-    let selfcheckHtml = '';
-    try { selfcheckHtml = await runSelfCheckWithArcade(); } catch(e) { selfcheckHtml = '<div style="color:#f87171">自检异常：' + String(e && e.message || e) + '</div>'; }
-    updateFirstBootProgress(1, '✔ 自检完成，请查看结果');
-    await showStepDialog('🔭 自检报告', selfcheckHtml, { confirmText: '✔ 看完了，下一步' });
-    updateFirstBootProgress(1, '✔ 自检通过');
-    await sleep(300);
-
-    // ② 测试
-    updateFirstBootProgress(2, '⏳ 正在运行综合测试...');
-    await sleep(800);
-    let testHtml = '';
-    try { testHtml = await runSimulationTest(); } catch(e) { testHtml = '<div style="color:#f87171">测试异常：' + String(e && e.message || e) + '</div>'; }
-    updateFirstBootProgress(2, '✔ 测试完成，请查看结果');
-    await showStepDialog('🧪 测试结果', testHtml, { confirmText: '✔ 看完了，下一步' });
-    updateFirstBootProgress(2, '✔ 测试通过');
-    await sleep(300);
-
-    // ③ 冲突扫描
-    updateFirstBootProgress(3, '⏳ 正在扫描全环境冲突...');
-    await sleep(800);
-    let scanHtml = '';
-    try { const r = await runConflictScan(); scanHtml = (r && r.html) || ''; } catch(e) { scanHtml = '<div style="color:#f87171">扫描异常：' + String(e && e.message || e) + '</div>'; }
-    updateFirstBootProgress(3, '✔ 冲突扫描完成，请查看结果');
-    await showStepDialog('🔍 冲突扫描', scanHtml, { confirmText: '✔ 看完了，下一步' });
-    updateFirstBootProgress(3, '✔ 冲突扫描通过');
-    await sleep(300);
-
-    // ④ 完成
-    updateFirstBootProgress(4, '✔ 全部检测完成，即将刷新页面...');
-    await sleep(1200);
-    closeFirstBootDialog();
+    /* 首次启动改为后台静默健康检查：不再连弹 3 个必点确认窗、也不强行刷新打断玩家聊天。
+       仅在真的发现环境异常时轻提示引导去「系统检修」；正常时只给一条温和就绪提示。 */
+    let hasIssue = false;
+    try {
+      const r = await runConflictScan();
+      if (r && r.hasConflict) hasIssue = true;
+    } catch (e) {}
     _firstBootRunning = false;
-    if (getSettings().autoReload !== false) safeReloadOnce('firstboot');
-    else toast('首次初始化完成。自动刷新已关闭，请手动刷新一次使初始化结果完整生效。', 'info');
+    try {
+      if (hasIssue) {
+        toast('🌕 ' + SYSTEM_UI_NAME + ' 已就绪（检测到可能有世界书冲突，可去「设置诊断 → 系统检修」查看）', 'warning');
+      } else {
+        toast('🌕 ' + SYSTEM_UI_NAME + ' 已就绪，回酒馆直接聊天就行！', 'success');
+      }
+    } catch (e) {}
   }
 
 

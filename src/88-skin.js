@@ -1141,7 +1141,7 @@
   border: 1px solid var(--frame-border);
   position: relative; padding: 14px 16px;
   display: flex; flex-direction: column; justify-content: space-between;
-}.mp-skin-book .washi-inner-box::before{ content:"+"; position:absolute; top:4px; left:6px; font-size: 9.5px; color:var(--frame-border); font-family:monospace; }.mp-skin-book .washi-inner-box::after{ content:"+"; position:absolute; bottom:4px; right:6px; font-size: 9.5px; color:var(--frame-border); font-family:monospace; }.mp-skin-book .washi-front{ z-index: 2; }.mp-skin-book .season-seal-btn{
+}.mp-skin-book .washi-inner-box::before{ content:"+"; position:absolute; top:4px; left:6px; font-size: 9.5px; color:var(--frame-border); font-family:monospace; }.mp-skin-book .washi-inner-box::after{ content:"+"; position:absolute; bottom:4px; right:6px; font-size: 9.5px; color:var(--frame-border); font-family:monospace; }.mp-skin-book .washi-front{ z-index: 2; }.mp-skin-book .card-stage:not(.is-flipped) .washi-back{ pointer-events: none; }.mp-skin-book .card-stage.is-flipped .washi-front{ pointer-events: none; visibility: hidden; }.mp-skin-book .card-stage.is-flipped .washi-back{ pointer-events: auto; z-index: 3; }.mp-skin-book .season-seal-btn{
   position: absolute; top: 14px; left: 16px; z-index: 5;
   background: transparent; border: none; color: var(--ink-secondary);
   font-size: 9.5px; letter-spacing: 0.1em; cursor: pointer;
@@ -1162,16 +1162,18 @@
   font-size: 10.5px; letter-spacing: 0.1em; line-height: 1.35;
   color: var(--ink-poem-trans); opacity: 0.85; padding-top: 2px;
 }.mp-skin-book .front-author-lockup{
-  position: absolute; left: 18px; bottom: 16px; z-index: 3;
+  position: absolute; left: 18px; right: 132px; bottom: 16px; z-index: 3;
+  max-width: calc(100% - 150px);
   display: flex; flex-direction: column; gap: 4px;
 }.mp-skin-book .char-latin-name{
   font-family: 'Cinzel', serif; font-size: 12.5px; font-weight: 600;
   letter-spacing: 0.14em; text-transform: uppercase;
   color: var(--ink-secondary); line-height: 1;
-}.mp-skin-book .signature-row{ display: flex; align-items: baseline; gap: 8px; }.mp-skin-book .char-handwritten-signature{
+}.mp-skin-book .signature-row{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }.mp-skin-book .char-handwritten-signature{
   font-family: 'Yuji Boku', 'Noto Serif SC', serif;
-  font-size: 23px; letter-spacing: 0.14em;
-  color: var(--ink-primary); line-height: 1;
+  font-size: clamp(15px, 4.2vw, 22px); letter-spacing: 0.1em;
+  color: var(--ink-primary); line-height: 1.2;
+  overflow-wrap: anywhere; word-break: break-word;
 }.mp-skin-book .hanko-seal{
   width: 14px; height: 14px;
   display: inline-flex; justify-content: center; align-items: center;
@@ -1925,43 +1927,85 @@
 
 /* ── 简讯：底部通栏 ───────────────────────────────────────── */
 .mp-skin-prophet .mpp-briefs {
-  margin-top: 6px;
-  padding-top: 4px;
-  border-top: 1px solid var(--mpp-rule);
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 2px double var(--mpp-rule);
 }
 .mp-skin-prophet .mpp-briefs-head {
-  font: 600 7.5px/1.4 "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font: 600 8px/1.4 "Noto Sans SC", "Microsoft YaHei", sans-serif;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  margin-bottom: 2px;
+  color: var(--mpp-seal);
+  margin-bottom: 5px;
 }
 .mp-skin-prophet .mpp-briefs-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  column-gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
 }
 .mp-skin-prophet .mpp-brief {
   display: flex;
-  gap: 5px;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 9.5px;
-  line-height: 1.6;
-  padding: 1px 0;
-  border-bottom: 1px dotted rgba(23, 19, 14, .32);
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1.55;
+  padding: 7px 9px;
+  border: 1px solid var(--mpp-hair);
+  border-left: 2px solid var(--mpp-seal);
+  background: rgba(163, 130, 63, .055);
   min-width: 0;
 }
-.mp-skin-prophet .mpp-brief:last-child { border-bottom: 0; }
-.mp-skin-prophet .mpp-brief span:first-child {
+.mp-skin-prophet .mpp-brief-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px dotted rgba(23, 19, 14, .28);
+}
+.mp-skin-prophet .mpp-brief-name {
   font-weight: 600;
+  font-size: 11.5px;
+  color: var(--mpp-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mp-skin-prophet .mpp-brief span:last-child {
-  color: var(--mpp-ink-3);
+.mp-skin-prophet .mpp-brief-stage {
+  font-size: 9px;
+  color: var(--mpp-seal);
   white-space: nowrap;
+  flex: 0 0 auto;
+}
+.mp-skin-prophet .mpp-brief-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 9px;
+  color: var(--mpp-ink-2);
   font-variant-numeric: tabular-nums;
+}
+.mp-skin-prophet .mpp-brief-nums span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mp-skin-prophet .mpp-brief-nums em {
+  font-style: normal;
+  font-size: 7.5px;
+  color: var(--mpp-ink-3);
+}
+.mp-skin-prophet .mpp-brief-nums b {
+  font-weight: 600;
+  font-size: 10.5px;
+  color: var(--mpp-ink);
+}
+.mp-skin-prophet .mpp-brief-voice {
+  font-size: 10px;
+  line-height: 1.5;
+  font-style: italic;
+  color: var(--mpp-ink);
+  overflow-wrap: anywhere;
 }
 
 /* ── 页脚 ─────────────────────────────────────────────────── */
@@ -2404,8 +2448,9 @@
 .mp-skin-dibao .db-banner {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 0 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 4px 140px 10px 0;
   border-bottom: 1px solid var(--db-hair);
 }
 .mp-skin-dibao .db-fish {
@@ -2597,40 +2642,89 @@
   text-align: right;
 }
 
-/* ── 另讯：其他在场角色 ───────────────────────────────────── */
+/* ── 另讯：其他在场角色（全员完整四维与心声） ───────────────── */
 .mp-skin-dibao .db-briefs {
-  margin-top: 10px;
-  padding-top: 8px;
+  margin-top: 11px;
+  padding-top: 9px;
   border-top: 1px solid var(--db-hair);
 }
 .mp-skin-dibao .db-briefs-title {
   font-size: 10.5px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   color: var(--db-seal);
-  margin: 0 0 5px;
+  margin: 0 0 7px;
+}
+.mp-skin-dibao .db-briefs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 8px;
 }
 .mp-skin-dibao .db-brief {
   display: flex;
-  gap: 8px;
-  justify-content: space-between;
-  align-items: baseline;
+  flex-direction: column;
+  gap: 5px;
   font-size: 10.5px;
-  line-height: 1.7;
-  padding: 2px 0;
+  line-height: 1.65;
+  padding: 8px 10px;
+  background: var(--db-l2);
+  border: 1px solid var(--db-hair);
+  border-left: 2px solid var(--db-seal);
+  border-radius: 2px;
   color: var(--db-fg-soft);
 }
-.mp-skin-dibao .db-brief + .db-brief { border-top: 1px dotted var(--db-hair); }
+.mp-skin-dibao .db-brief-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px dotted var(--db-hair);
+}
 .mp-skin-dibao .db-brief-name {
   color: var(--db-fg);
   font-weight: var(--db-fw);
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mp-skin-dibao .db-brief-num {
-  flex: 0 0 auto;
-  font-variant-numeric: tabular-nums;
+.mp-skin-dibao .db-brief-stage {
+  font-size: 9.5px;
+  color: var(--db-seal);
   white-space: nowrap;
+  flex: 0 0 auto;
+}
+.mp-skin-dibao .db-brief-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.mp-skin-dibao .db-brief-nums span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mp-skin-dibao .db-brief-nums em {
+  font-style: normal;
+  font-size: 8.5px;
+  color: var(--db-fg-soft);
+}
+.mp-skin-dibao .db-brief-nums b {
+  font-weight: var(--db-fw);
+  font-size: 12px;
+  color: var(--db-fg);
+}
+.mp-skin-dibao .db-brief-nums b.is-seal {
+  color: var(--db-seal);
+}
+.mp-skin-dibao .db-brief-voice {
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--db-fg);
+  padding-left: 7px;
+  border-left: 1px solid var(--db-hair-strong);
+  overflow-wrap: anywhere;
 }
 
 /* ── 书口页脚 ─────────────────────────────────────────────── */
@@ -2640,6 +2734,7 @@
   gap: 10px;
   margin-top: 10px;
   padding-top: 7px;
+  padding-right: 56px;
   border-top: 1px solid var(--db-hair);
   font-size: 9.5px;
   letter-spacing: 0.1em;
@@ -2651,10 +2746,10 @@
    没有「拖拽 / 点赞」控件，微弹落在真实的落章反馈上。 */
 .mp-skin-dibao .db-seal {
   position: absolute;
-  right: 18px;
-  bottom: 10px;
-  width: 46px;
-  height: 46px;
+  right: 14px;
+  bottom: 38px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: 1px solid var(--db-seal-soft);
@@ -2699,6 +2794,7 @@
 /* ── 窄屏：竖排退化成横排，四格改两格 ───────────────────── */
 @media (max-width: 600px) {
   .mp-skin-dibao .db-leaf { padding: 12px 11px 56px; }
+  .mp-skin-dibao .db-banner { padding-right: 0; }
   .mp-skin-dibao .db-ear {
     position: static;
     max-width: none;
@@ -2726,7 +2822,7 @@
   .mp-skin-dibao .db-dossier { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mp-skin-dibao .db-cell:nth-child(2) { border-right: 0; }
   .mp-skin-dibao .db-cell:nth-child(-n+2) { border-bottom: 1px solid var(--db-hair); }
-  .mp-skin-dibao .db-seal { width: 38px; height: 38px; font-size: 21px; right: 12px; bottom: 9px; }
+  .mp-skin-dibao .db-seal { width: 38px; height: 38px; font-size: 21px; right: 14px; bottom: 30px; }
   .mp-skin-dibao .db-banner-vol { display: none; }
 }
 
@@ -3504,6 +3600,11 @@
    收起态不再是一张书签：这是一张可以翻面的明信片。
    正反两面是同一块贝壳：乳白、极淡虹彩、同心层理。银只压在正面那行英文上。
    背面才是人物近况；点一下绕 Y 轴翻过去。两面都不描边、不用纯白。 */
+.mp-skin-calista .cl-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 .mp-skin-calista .cl-pc {
   position: relative;
   width: 100%;
@@ -3539,6 +3640,9 @@
   -webkit-backface-visibility: hidden;
 }
 .mp-skin-calista .cl-pc-back { transform: rotateY(180deg); }
+.mp-skin-calista .cl-pc:not(.is-flipped) .cl-pc-back { pointer-events: none; }
+.mp-skin-calista .cl-pc.is-flipped .cl-pc-front { pointer-events: none; visibility: hidden; }
+.mp-skin-calista .cl-pc.is-flipped .cl-pc-back { pointer-events: auto; z-index: 2; }
 
 /* ── 正面：珍珠贝母底托 + 银质压印字 ───────────────────────
    底托跟背面是同一块贝壳：乳白、泛很淡的虹彩、有同心层理。
@@ -4152,7 +4256,7 @@
   function skinFallbackName(idx) {
     let card = '';
     try { card = String(getCurrentCardName() || '').trim(); } catch (e) { card = ''; }
-    if (!card || card === '(未知卡牌)' || skinIsPlaceholderName(card)) card = '';
+    if (!card || card === '(未知卡牌)' || skinIsPlaceholderName(card) || (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(card))) card = '';
     return card || ('未命名角色' + ((Number(idx) || 0) + 1));
   }
 
@@ -4165,6 +4269,7 @@
       if (!name || /^\d+$/.test(name)) name = String(skinField(obj, ['名字', '姓名', '名称', 'name']) || '').trim();
       if (!name) name = '角色' + (idx + 1);
       if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
+      if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(name)) return;
       /* 早期 AI 把「角色名称」当真人名写进来过：显示时回落到卡名，别在状态栏上挂四个占位字 */
       if (skinIsPlaceholderName(name)) name = skinFallbackName(idx);
       const c = Object.assign({}, obj);
@@ -4728,6 +4833,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return IMP_ORDER[a.data['重要度']] - IMP_ORDER[b.data['重要度']];
   });
 
+  if (charList.length > 1) {
+    setText('.tkt-hook-stub-id', '#' + String(msgId).padStart(3, '0') + ' · ' + charList.length + '人');
+  }
+
   var rosterEl = root.querySelector('.tkt-hook-roster');
   if (rosterEl) {
     rosterEl.innerHTML = '';
@@ -4761,7 +4870,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
             '<span class="tkt-entity-name">' + skinEsc(name) + '</span>' +
             '<span class="tkt-pill ' + (present ? 'active' : '') + '">' + (present ? 'ON SITE' : 'OFF SITE') + '</span>' +
             '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">' + skinEsc(imp) + '</span>' +
-            (envy > 0 ? '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">暗涌 ' + envy + '</span>' : '') +
+            '<span class="tkt-pill" style="border-color:var(--t-dim);color:var(--t-dim);">暗涌 ' + envy + '</span>' +
           '</div>' +
           '<div style="font-size:15px;filter:drop-shadow(0 1px 2px rgba(18, 20, 26, 0.1));">' + skinEsc(emoji) + '</div>' +
         '</div>' +
@@ -5169,12 +5278,23 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '</div>';
 
     if (others && others.length) {
-      html += '<div class="mpp-briefs"><div class="mpp-briefs-head">本市简讯</div>' +
+      html += '<div class="mpp-briefs"><div class="mpp-briefs-head">同场人物档案 · 另 ' + others.length + ' 人</div>' +
         '<div class="mpp-briefs-grid">' +
         others.map(function(item) {
-          return '<div class="mpp-brief"><span>' + skinEsc(item.name) + (item.present === false ? '（未在场）' : '') +
-            '　' + skinEsc(item.stage) +
-            '</span><span>好感 ' + item.affection + '</span></div>';
+          const moodTxt = item.mood && item.mood !== '—' ? (' ' + skinEsc(item.mood)) : '';
+          return '<div class="mpp-brief">' +
+            '<div class="mpp-brief-top">' +
+              '<span class="mpp-brief-name">' + skinEsc(item.name) + moodTxt + (item.present === false ? '（未在场）' : '') + '</span>' +
+              '<span class="mpp-brief-stage">' + skinEsc(item.stage) + '</span>' +
+            '</div>' +
+            '<div class="mpp-brief-nums">' +
+              '<span><em>好感</em><b>' + skinEsc(String(item.affection)) + '</b></span>' +
+              '<span><em>欲望</em><b>' + skinEsc(String(item.body)) + '</b></span>' +
+              '<span><em>阶段</em><b>' + skinEsc(item.stageVal > 0 ? ('+' + item.stageVal) : String(item.stageVal)) + '</b></span>' +
+              '<span><em>暗涌</em><b>' + skinEsc(String(item.envy)) + '</b></span>' +
+            '</div>' +
+            '<div class="mpp-brief-voice">「' + skinEsc(item.voice || '……') + '」</div>' +
+          '</div>';
         }).join('') +
         '</div></div>';
     }
@@ -5230,23 +5350,29 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
     const leadName = prophetPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
-    const leadHeadlinePreview = leadName + ' · ' + prophetStageOf(getRStageFromE(Number(lead.好感度) || 0).r).head;
+    const leadHeadlinePreview = leadName + ' · ' + prophetStageOf(getRStageFromE(Number(lead.好感度) || 0).r).head + (visibleNames.length > 1 ? (' · 在场 ' + visibleNames.length + ' 人') : '');
     const foldWithPreview = '<button type="button" class="mpp-fold" aria-expanded="' + (keepOpen ? 'true' : 'false') + '">' +
       '<span class="mpp-fold-emblem" aria-hidden="true">' + PROPHET_EMBLEM + '</span>' +
       '<span class="mpp-fold-title">预言家日报</span>' +
       '<span class="mpp-fold-sub">' + skinEsc(leadHeadlinePreview) + '</span>' +
       '<span class="mpp-fold-hint"><span class="mpp-fold-closed">展开今日头版</span><span class="mpp-fold-open">收起</span></span>' +
       '</button>';
-    /* 楼内头版只显示在场角色，不设人数上限；离场人物可点完整特刊查看 */
+    /* 楼内头版显示全员在场角色完整四维与心声，不设人数上限；离场人物可点完整特刊查看 */
     const others = visibleNames.filter(function(n) {
       return n !== leadName;
     }).map(function(n) {
       const c = chars[n] || {};
+      const st = prophetStageOf(c.阶段值);
       return {
         name: n,
         present: c.在场 !== false,
-        stage: prophetStageOf(c.阶段值).name,
-        affection: prophetNum(c.好感度)
+        stage: st.name,
+        stageVal: prophetNum(c.阶段值),
+        affection: prophetNum(c.好感度),
+        body: prophetNum(c.肉体值),
+        envy: prophetNum(c.嫉妒值),
+        mood: prophetText(c.情绪, ''),
+        voice: prophetText(c.心声, '……')
       };
     });
 
@@ -5282,7 +5408,18 @@ var worldData = (rawVars && rawVars['世界']) || {};
       const lead = chars[leadName] || {};
       const others = names.filter(function(n) { return n !== leadName; }).map(function(n) {
         const c = chars[n] || {};
-        return { name: n, present: c.在场 !== false, stage: prophetStageOf(c.阶段值).name, affection: prophetNum(c.好感度) };
+        const st = prophetStageOf(c.阶段值);
+        return {
+          name: n,
+          present: c.在场 !== false,
+          stage: st.name,
+          stageVal: prophetNum(c.阶段值),
+          affection: prophetNum(c.好感度),
+          body: prophetNum(c.肉体值),
+          envy: prophetNum(c.嫉妒值),
+          mood: prophetText(c.情绪, ''),
+          voice: prophetText(c.心声, '……')
+        };
       });
       const theme = getProphetTheme();
       const fullCardsHtml = names.map(function(n) {
@@ -5314,13 +5451,14 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
       const mask = mainDoc.createElement('div');
       mask.id = 'moon-prophet-full-mask';
+      mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483654 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:12px !important;box-sizing:border-box !important;';
       mask.innerHTML =
-        '<div class="mpp-full-shell mp-skin-prophet" data-theme="' + theme + '">' +
-          '<div class="mpp-full-topbar">' +
+        '<div class="mpp-full-shell mp-skin-prophet" data-theme="' + theme + '" style="width:min(980px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;position:relative;">' +
+          '<div class="mpp-full-topbar" style="position:sticky;top:0;z-index:8;">' +
             '<span>📰 预言家日报 · 完整特刊阅读模式</span>' +
             '<div class="mpp-full-actions">' +
               '<button type="button" class="mpp-full-btn" data-mpp-full-theme="1">' + (theme === 'night' ? '切羊皮纸白昼' : '切灯下夜间') + '</button>' +
-              '<button type="button" class="mpp-full-btn" data-mpp-full-close="1">✕ 合上报纸</button>' +
+              '<button type="button" class="mpp-full-btn" data-mpp-full-close="1" aria-label="关闭预言家日报">✕ 合上报纸</button>' +
             '</div>' +
           '</div>' +
           article +
@@ -5608,12 +5746,23 @@ var worldData = (rawVars && rawVars['世界']) || {};
     };
 
     const briefsHtml = others.length
-      ? '<div class="db-briefs"><p class="db-briefs-title">另讯</p>' +
+      ? '<div class="db-briefs"><p class="db-briefs-title">同场另录 · 另 ' + others.length + ' 人</p><div class="db-briefs-grid">' +
         others.map(function(o) {
-          return '<div class="db-brief"><span class="db-brief-name">' + skinEsc(o.name) +
-            (o.present === false ? '（未在场）' : '') + ' · ' + skinEsc(o.stage) + '</span>' +
-            '<span class="db-brief-num">好感 ' + o.affection + '</span></div>';
-        }).join('') + '</div>'
+          const moodTxt = o.mood && o.mood !== '未录' && o.mood !== '—' ? (' ' + skinEsc(o.mood)) : '';
+          return '<div class="db-brief">' +
+            '<div class="db-brief-top">' +
+              '<span class="db-brief-name">' + skinEsc(o.name) + moodTxt + (o.present === false ? '（未在场）' : '') + '</span>' +
+              '<span class="db-brief-stage">' + skinEsc(o.stage) + '</span>' +
+            '</div>' +
+            '<div class="db-brief-nums">' +
+              '<span><em>好感</em><b>' + skinEsc(String(o.affection)) + '</b></span>' +
+              '<span><em>体气</em><b>' + skinEsc(String(o.body)) + '</b></span>' +
+              '<span><em>等第</em><b class="is-seal">' + skinEsc((o.stageVal > 0 ? '+' + o.stageVal : o.stageVal) + ' 阶') + '</b></span>' +
+              '<span><em>暗涌</em><b>' + skinEsc(String(o.envy)) + '</b></span>' +
+            '</div>' +
+            '<div class="db-brief-voice">「' + skinEsc(o.voice || '……') + '」</div>' +
+          '</div>';
+        }).join('') + '</div></div>'
       : '';
 
     return '<article class="db-leaf">' +
@@ -5693,6 +5842,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
     const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const foldMeta = vol.han + ' · 第 ' + vol.num + ' 号' + (visibleNames.length > 1 ? (' · 在场 ' + visibleNames.length + ' 人') : '');
+    const foldFull = '<button type="button" class="db-fold" aria-expanded="' + (keepOpen ? 'true' : 'false') + '">' +
+      '<span class="db-fold-ico" aria-hidden="true">' + DIBAO_FISH + '</span>' +
+      '<span class="db-fold-title">月相邸报</span>' +
+      '<span class="db-fold-meta">' + skinEsc(foldMeta) + '</span>' +
+      '<span class="db-fold-hint"><span class="db-fold-closed">展阅</span><span class="db-fold-open">收卷</span></span>' +
+      '</button>';
     const leadName = dibaoPickLead(visibleNames, chars);
     const lead = chars[leadName] || {};
     const others = visibleNames.filter(function(n) {
@@ -5703,14 +5859,19 @@ var worldData = (rawVars && rawVars['世界']) || {};
         name: n,
         present: c.在场 !== false,
         stage: dibaoStageOf(c.阶段值).name,
-        affection: dibaoNum(c.好感度)
+        stageVal: dibaoNum(c.阶段值),
+        affection: dibaoNum(c.好感度),
+        body: dibaoNum(c.肉体值),
+        envy: dibaoNum(c.嫉妒值),
+        mood: dibaoText(c.情绪, '未录'),
+        voice: dibaoText(c.心声, '……')
       };
     });
 
     const leaf = dibaoLeafHtml(leadName, lead, world, others, msgId);
 
     scope.classList.toggle('is-open', !!keepOpen);
-    scope.innerHTML = '<div class="db-wrap">' + fold +
+    scope.innerHTML = '<div class="db-wrap">' + foldFull +
       '<div class="db-body"' + (keepOpen ? '' : ' hidden') + '>' +
       '<div class="db-body-clip">' + leaf + '</div></div></div>';
     return true;
@@ -5782,11 +5943,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
      两面都在 DOM 里，翻面只是旋转，不重建，也不打断已读位置。 */
   function clPostcardHtml(o) {
     const flip = !!o.open;
-    return '<div class="cl-pc' + (flip ? ' is-flipped' : '') + '" data-cl-flip="1" role="button" tabindex="0"' +
-      ' aria-expanded="' + (flip ? 'true' : 'false') + '" aria-label="少女心绪 · 轻点翻到背面">' +
+    const charAttr = o.charKey ? (' data-cl-char="' + skinEsc(o.charKey) + '"') : '';
+    const kicker = o.kicker || 'POST&nbsp;CARD';
+    return '<div class="cl-pc' + (flip ? ' is-flipped' : '') + '" data-cl-flip="1"' + charAttr + ' role="button" tabindex="0"' +
+      ' aria-expanded="' + (flip ? 'true' : 'false') + '" aria-label="少女心绪 · ' + skinEsc(o.charKey || '') + ' · 轻点翻到背面">' +
       '<div class="cl-pc-inner">' +
         '<div class="cl-pc-face cl-pc-front">' +
-          '<span class="cl-pc-kicker">POST&nbsp;CARD</span>' +
+          '<span class="cl-pc-kicker">' + kicker + '</span>' +
           '<span class="cl-pc-en">' +
             '<b class="cl-pc-en-main">' + o.enMain + '</b>' +
             '<em class="cl-pc-en-sub">' + o.enSub + '</em>' +
@@ -5801,7 +5964,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     '</div>';
   }
 
-  function renderCalistaSkin(scope, statData, msgId, keepOpen) {
+  function renderCalistaSkin(scope, statData, msgId, keepOpen, flippedMap) {
     if (!scope) return false;
 
     const src = statData || {};
@@ -5821,11 +5984,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     const theme = getClTheme();
     scope.setAttribute('data-theme', theme);
-    scope.classList.toggle('is-open', !!keepOpen);
-
-    const bodyId = 'mp-cl-body-' + (msgId || 0);
 
     if (!names.length) {
+      scope.classList.toggle('is-open', !!keepOpen);
       const emptyBack =
         '<div class="cl-pc-back-head"><span class="cl-pc-back-kicker">REVERSE&nbsp;·&nbsp;人物近况</span></div>' +
         '<div class="cl-empty"><b>还没有人物档案</b>先点面板里的「一键建档案」<br>建好之后这张卡会自己长出数值</div>';
@@ -5842,122 +6003,101 @@ var worldData = (rawVars && rawVars['世界']) || {};
       return false;
     }
 
-    /* 只显示在场角色、不设人数上限；若全员离场则兜底保留主角一张防止空屏 */
+    /* 只显示在场角色、不设人数上限；每人一张独立可翻明信片（与月氏藏书票一致） */
     const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
     const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
 
-    /* 主角：在场且重要度/好感最高的那个 */
-    let leadName = visibleNames[0];
-    let best = -Infinity;
-    visibleNames.forEach(function(n) {
-      const c = chars[n] || {};
-      const e = Number(c.好感度);
-      /* 先看档案里标了「主要」的那个，再比在场，最后比好感 */
-      const score = (c.重要度 === '主要' ? 1000 : 0) +
-                    (c.在场 === false ? -10000 : 0) +
-                    (isFinite(e) ? e : 0);
-      if (score > best) { best = score; leadName = n; }
+    /* 主角排第一：先看档案里标了「主要」的那个，再比在场，最后比好感 */
+    const orderedNames = visibleNames.slice().sort(function(a, b) {
+      const ca = chars[a] || {};
+      const cb = chars[b] || {};
+      const sa = (ca.重要度 === '主要' ? 1000 : 0) + (ca.在场 === false ? -10000 : 0) + (isFinite(Number(ca.好感度)) ? Number(ca.好感度) : 0);
+      const sb = (cb.重要度 === '主要' ? 1000 : 0) + (cb.在场 === false ? -10000 : 0) + (isFinite(Number(cb.好感度)) ? Number(cb.好感度) : 0);
+      return sb - sa;
     });
-
-    const lead = chars[leadName] || {};
-    const stage = clStageOf(lead.阶段值);
-    const affection = clNum(lead.好感度);
-    const affectionPct = Math.max(0, Math.min(100, Number(lead.好感度) || 0));
-
-    const others = visibleNames.filter(function(n) {
-      return n !== leadName;
-    }).map(function(n) {
-      const c = chars[n] || {};
-      return {
-        name: n,
-        present: c.在场 !== false,
-        stage: clStageOf(c.阶段值).name,
-        affection: clNum(c.好感度)
-      };
-    });
-
-    const initial = String(clPlain(lead.英文名, '') || leadName).trim().charAt(0).toUpperCase() || 'C';
-    const coverEn = String(clPlain(lead.英文名, '') || '').trim();
-    const coverTitle = coverEn || leadName;
-    const coverCjk = coverEn ? '' : ' is-cjk';
-    const inScene = lead.在场 === false ? '不在场' : '在场';
-    const subLine = stage.known ? stage.name + ' · ' + inScene : inScene;
 
     const metaBits = [];
     if (clPlain(world.时间, '')) metaBits.push('<span>' + skinEsc(clPlain(world.时间, '')) + '</span>');
     if (clPlain(world.地点, '')) metaBits.push('<span>' + skinEsc(clPlain(world.地点, '')) + '</span>');
     if (clPlain(world.天气, '')) metaBits.push('<span>' + skinEsc(clPlain(world.天气, '')) + '</span>');
     if (clPlain(world.温度, '')) metaBits.push('<span>' + skinEsc(clPlain(world.温度, '')) + '</span>');
+    const metaHtml = metaBits.length ? '<div class="cl-meta">' + metaBits.join('') + '</div>' : '';
 
-    const voice = clPlain(lead.心声, '……');
-
-    const othersHtml = others.length
-      ? '<div class="cl-others">' + others.map(function(o) {
-          return '<div class="cl-other"><span><b>' + skinEsc(o.name) + '</b>' +
-            (o.present === false ? '（未在场）' : '') + '　' + skinEsc(o.stage) + '</span>' +
-            '<i>' + skinEsc(o.affection) + '</i></div>';
-        }).join('') + '</div>'
-      : '';
-
-    /* 背面：贝母纸上的近况。正面只有英文，信息全在这一面。 */
     const ringR = 19;
     const ringC = 2 * Math.PI * ringR;
-    const ringHtml = '<span class="cl-pc-ring" aria-hidden="true">' +
-      '<svg width="44" height="44" viewBox="0 0 44 44">' +
-        '<circle cx="22" cy="22" r="' + ringR + '" fill="none" stroke="var(--cl-hair-2)" stroke-width="2"/>' +
-        '<circle class="cl-ring-arc" cx="22" cy="22" r="' + ringR + '" fill="none" stroke="var(--cl-ink-2)" stroke-width="2.2" ' +
-          'stroke-linecap="round" stroke-dasharray="' + ringC.toFixed(1) + '" ' +
-          'stroke-dashoffset="' + (ringC - ringC * affectionPct / 100).toFixed(2) + '" ' +
-          'transform="rotate(-90 22 22)"/>' +
-      '</svg></span>';
+    const hasMap = !!(flippedMap && typeof flippedMap === 'object' && Object.keys(flippedMap).length > 0);
+    let anyOpen = false;
 
-    const backHtml =
-      '<div class="cl-pc-back-head">' +
-        '<span class="cl-pc-back-kicker">REVERSE&nbsp;·&nbsp;人物近况</span>' +
-        '<span class="cl-stagechip">' +
-          (stage.known ? 'LV.' + stage.num + ' · ' + skinEsc(stage.name) : '关系未录') +
-        '</span>' +
-      '</div>' +
-      '<div class="cl-pc-identity">' +
-        '<b class="cl-pc-name">' + skinEsc(leadName) + '</b>' +
-        (coverEn && String(coverEn).trim().toLowerCase() !== String(leadName).trim().toLowerCase()
-          ? '<span class="cl-pc-enname">' + skinEsc(coverEn) + '</span>' : '') +
-        (clPlain(lead.情绪, '') && clPlain(lead.情绪, '') !== '—'
-          ? '<span class="cl-pc-mood">' + skinEsc(clPlain(lead.情绪, '')) + '</span>' : '') +
-      '</div>' +
-      '<div class="cl-pc-hero">' +
-        '<span class="cl-pc-big">' + skinEsc(affection) + '<small>/100</small></span>' +
-        '<span class="cl-pc-label">好感</span>' +
-        '<span class="cl-pc-leader" aria-hidden="true"></span>' +
-        ringHtml +
-      '</div>' +
-      '<div class="cl-row3">' +
-        '<div class="cl-tile"><span class="cl-k">欲念</span><span class="cl-v">' + skinEsc(clNum(lead.肉体值)) + '</span></div>' +
-        '<div class="cl-tile"><span class="cl-k">关系</span><span class="cl-v">' +
-          (stage.known ? (stage.num > 0 ? '+' + stage.num : String(stage.num)) : '—') + '</span></div>' +
-        '<div class="cl-tile"><span class="cl-k">醋意</span><span class="cl-v">' + skinEsc(clNum(lead.嫉妒值)) + '</span></div>' +
-      '</div>' +
-      '<blockquote class="cl-voice"><span class="cl-voice-mark">“</span>' + clTypeChars(voice) + '</blockquote>' +
-      (metaBits.length ? '<div class="cl-meta">' + metaBits.join('') + '</div>' : '') +
-      othersHtml +
-      '<div class="cl-pc-back-foot">' +
-        '<span class="cl-pc-hint">轻点翻回正面</span>' +
-        '<button type="button" class="cl-theme" data-cl-theme="1" aria-label="切换深浅">' +
-          (theme === 'night' ? '浅色' : '深色') +
-        '</button>' +
-      '</div>';
+    const cardsHtml = orderedNames.map(function(charName, idx) {
+      const ch = chars[charName] || {};
+      const stage = clStageOf(ch.阶段值);
+      const affection = clNum(ch.好感度);
+      const affectionPct = Math.max(0, Math.min(100, Number(ch.好感度) || 0));
+      const coverEn = String(clPlain(ch.英文名, '') || '').trim();
+      const voice = clPlain(ch.心声, '……');
+      const isOpen = hasMap ? !!flippedMap[charName] : !!keepOpen;
+      if (isOpen) anyOpen = true;
 
-    scope.innerHTML =
-      '<div class="cl-wrap">' +
-        clPostcardHtml({
-          open: !!keepOpen,
-          enMain: skinEsc(String(coverEn || 'CALISTA').toUpperCase()),
-          enSub: 'A NOTE ON THE TIDE<br>SHELL · SILVER · SALT<br>TO BE READ SLOWLY',
-          num: String((Number(msgId) || 0) + 1).padStart(2, '0'),
-          back: backHtml
-        }) +
-      '</div>';
+      const ringHtml = '<span class="cl-pc-ring" aria-hidden="true">' +
+        '<svg width="44" height="44" viewBox="0 0 44 44">' +
+          '<circle cx="22" cy="22" r="' + ringR + '" fill="none" stroke="var(--cl-hair-2)" stroke-width="2"/>' +
+          '<circle class="cl-ring-arc" cx="22" cy="22" r="' + ringR + '" fill="none" stroke="var(--cl-ink-2)" stroke-width="2.2" ' +
+            'stroke-linecap="round" stroke-dasharray="' + ringC.toFixed(1) + '" ' +
+            'stroke-dashoffset="' + (ringC - ringC * affectionPct / 100).toFixed(2) + '" ' +
+            'transform="rotate(-90 22 22)"/>' +
+        '</svg></span>';
 
+      const backHtml =
+        '<div class="cl-pc-back-head">' +
+          '<span class="cl-pc-back-kicker">REVERSE&nbsp;·&nbsp;人物近况' +
+            (orderedNames.length > 1 ? ('&nbsp;·&nbsp;' + (idx + 1) + '/' + orderedNames.length) : '') +
+          '</span>' +
+          '<span class="cl-stagechip">' +
+            (stage.known ? 'LV.' + stage.num + ' · ' + skinEsc(stage.name) : '关系未录') +
+          '</span>' +
+        '</div>' +
+        '<div class="cl-pc-identity">' +
+          '<b class="cl-pc-name">' + skinEsc(charName) + '</b>' +
+          (coverEn && String(coverEn).trim().toLowerCase() !== String(charName).trim().toLowerCase()
+            ? '<span class="cl-pc-enname">' + skinEsc(coverEn) + '</span>' : '') +
+          (clPlain(ch.情绪, '') && clPlain(ch.情绪, '') !== '—'
+            ? '<span class="cl-pc-mood">' + skinEsc(clPlain(ch.情绪, '')) + '</span>' : '') +
+        '</div>' +
+        '<div class="cl-pc-hero">' +
+          '<span class="cl-pc-big">' + skinEsc(affection) + '<small>/100</small></span>' +
+          '<span class="cl-pc-label">好感</span>' +
+          '<span class="cl-pc-leader" aria-hidden="true"></span>' +
+          ringHtml +
+        '</div>' +
+        '<div class="cl-row3">' +
+          '<div class="cl-tile"><span class="cl-k">欲念</span><span class="cl-v">' + skinEsc(clNum(ch.肉体值)) + '</span></div>' +
+          '<div class="cl-tile"><span class="cl-k">关系</span><span class="cl-v">' +
+            (stage.known ? (stage.num > 0 ? '+' + stage.num : String(stage.num)) : '—') + '</span></div>' +
+          '<div class="cl-tile"><span class="cl-k">醋意</span><span class="cl-v">' + skinEsc(clNum(ch.嫉妒值)) + '</span></div>' +
+        '</div>' +
+        '<blockquote class="cl-voice"><span class="cl-voice-mark">“</span>' + clTypeChars(voice) + '</blockquote>' +
+        metaHtml +
+        '<div class="cl-pc-back-foot">' +
+          '<span class="cl-pc-hint">轻点翻回正面</span>' +
+          '<button type="button" class="cl-theme" data-cl-theme="1" aria-label="切换深浅">' +
+            (theme === 'night' ? '浅色' : '深色') +
+          '</button>' +
+        '</div>';
+
+      const cardNum = String((Number(msgId) || 0) + 1).padStart(2, '0') + (orderedNames.length > 1 ? ('-' + String(idx + 1).padStart(2, '0')) : '');
+      return clPostcardHtml({
+        open: isOpen,
+        charKey: charName,
+        kicker: orderedNames.length > 1 ? ('POST&nbsp;CARD&nbsp;·&nbsp;' + String(idx + 1).padStart(2, '0') + '/' + String(orderedNames.length).padStart(2, '0')) : 'POST&nbsp;CARD',
+        enMain: skinEsc(String(coverEn || 'CALISTA').toUpperCase()),
+        enSub: 'A NOTE ON THE TIDE<br>SHELL · SILVER · SALT<br>TO BE READ SLOWLY',
+        num: cardNum,
+        back: backHtml
+      });
+    }).join('');
+
+    scope.classList.toggle('is-open', anyOpen);
+    scope.innerHTML = '<div class="cl-wrap">' + cardsHtml + '</div>';
     return true;
   }
 
@@ -6071,7 +6211,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         '<div class="card-washi washi-back">' +
           '<div class="washi-inner-box">' +
             '<div class="back-header">' +
-              '<span class="back-header-title">CHRONICLE INDEX' + (charData.在场 === false ? ' · 未在场' : '') + '</span>' +
+              '<span class="back-header-title">' + skinEsc(signName) + ' · CHRONICLE' + (charData.在场 === false ? ' · 未在场' : '') + '</span>' +
               '<span class="back-header-stage">' + (emoji && emoji !== '—' ? skinEsc(emoji) + ' ' : '') + '【' + skinEsc(stageName) + '】</span>' +
             '</div>' +
             '<div class="back-metrics-grid">' +
@@ -6150,7 +6290,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return parts.join('|');
   }
 
-  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap) {
+  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap, clFlippedMap) {
     if (!mesEl || !mesEl.querySelector) return;
     if (mesEl.getAttribute('is_user') === 'true') return;
     const textEl = mesEl.querySelector('.mes_text');
@@ -6193,7 +6333,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       } else if (skin === 'dibao') {
         renderDibaoSkin(holder.querySelector('.mp-skin-dibao'), statData, msgId, !!keepOpen);
       } else if (skin === 'calista') {
-        renderCalistaSkin(holder.querySelector('.mp-skin-calista'), statData, msgId, !!keepOpen);
+        renderCalistaSkin(holder.querySelector('.mp-skin-calista'), statData, msgId, !!keepOpen, clFlippedMap);
       } else {
         renderBookSkin(holder.querySelector('.mp-skin-book'), statData, bookFlippedMap);
       }
@@ -6243,6 +6383,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       const existing = mesEl.querySelector('.' + SKIN_HOLDER_CLASS);
       let keepOpen = false;
       let bookFlippedMap = null;
+      let clFlippedMap = null;
       if (existing) {
         if (!opts.force && existing.getAttribute('data-mp-sig') === sig) continue;
         /* 数据变了要重画，但玩家已经展开或翻面的 5 套状态卡都不该自己合上 */
@@ -6255,9 +6396,17 @@ var worldData = (rawVars && rawVars['世界']) || {};
             if (bk) bookFlippedMap[bk] = true;
           }
         }
+        const clFlipped = existing.querySelectorAll('.cl-pc.is-flipped');
+        if (clFlipped && clFlipped.length) {
+          clFlippedMap = {};
+          for (let ci = 0; ci < clFlipped.length; ci++) {
+            const ck = clFlipped[ci].getAttribute('data-cl-char');
+            if (ck) clFlippedMap[ck] = true;
+          }
+        }
         if (existing.parentNode) existing.parentNode.removeChild(existing);
       }
-      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap);
+      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap, clFlippedMap);
     }
   }
 
@@ -6310,7 +6459,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
           card.classList.toggle('is-flipped', next);
           card.setAttribute('aria-expanded', String(next));
           const holder = card.closest('.mp-skin-calista');
-          if (holder) holder.classList.toggle('is-open', next);
+          if (holder) holder.classList.toggle('is-open', !!holder.querySelector('.cl-pc.is-flipped'));
           return;
         }
         const stage = t.closest('[data-flip]');
@@ -6325,17 +6474,22 @@ var worldData = (rawVars && rawVars['世界']) || {};
         const target = e.target;
         if (!target || !target.closest) return;
 
-        /* 面板里的皮肤选择 */
+        /* 面板里的皮肤选择（同步首页快捷条与设置页里的全部皮肤按钮） */
         const pick = target.closest('[data-skin-pick]');
         if (pick) {
           const id = setSkinId(pick.getAttribute('data-skin-pick'));
           ensureSkinStyle(id);
-          const group = pick.parentNode;
-          if (group && group.querySelectorAll) {
-            const buttons = group.querySelectorAll('[data-skin-pick]');
+          const panelScope = mainDoc.getElementById('moon-phase-panel') || pick.parentNode;
+          if (panelScope && panelScope.querySelectorAll) {
+            const buttons = panelScope.querySelectorAll('[data-skin-pick]');
             for (let i = 0; i < buttons.length; i++) {
               const on = buttons[i].getAttribute('data-skin-pick') === id;
-              buttons[i].style.cssText = skinPickStyle(on);
+              if (buttons[i].classList && buttons[i].classList.contains('mp-qpill')) {
+                buttons[i].classList.toggle('active', on);
+                buttons[i].setAttribute('aria-pressed', String(on));
+              } else {
+                buttons[i].style.cssText = skinPickStyle(on);
+              }
             }
           }
           const descEl = mainDoc.querySelector('#moon-phase-skin-desc');
@@ -6397,23 +6551,29 @@ var worldData = (rawVars && rawVars['世界']) || {};
           const scope = clHolder.querySelector('.mp-skin-calista');
           const themeBtn = target.closest('[data-cl-theme]');
           if (themeBtn && scope) {
+            e.stopPropagation();
             const cur = scope.getAttribute('data-theme') === 'night' ? 'night' : 'day';
             setClTheme(cur === 'night' ? 'day' : 'night');
-            /* 换深浅只是换纸，不重放「点开」那一套动画 */
+            /* 换深浅只是换纸，不重放「点开」那一套动画，且保住每张卡独立的翻面态 */
             scope.classList.remove('is-tapped');
+            const fMap = {};
+            const flippedNow = scope.querySelectorAll('.cl-pc.is-flipped');
+            for (let ci = 0; ci < flippedNow.length; ci++) {
+              const ck = flippedNow[ci].getAttribute('data-cl-char');
+              if (ck) fMap[ck] = true;
+            }
             let mid = 0;
             try { mid = Number((clHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e2) {}
-            renderCalistaSkin(scope, getSkinStatData(), mid, true);
+            renderCalistaSkin(scope, getSkinStatData(), mid, true, fMap);
             return;
           }
           const card = target.closest('[data-cl-flip]');
           if (!card) return;
-          /* 明信片：点一下绕 Y 轴翻过去，再点翻回来。
-             翻面是纯 CSS 旋转，不重建 DOM，已读位置与主题都不受影响。 */
+          /* 明信片：每张独立绕 Y 轴翻面，不重建 DOM，互不影响 */
           const next = !card.classList.contains('is-flipped');
           card.classList.toggle('is-flipped', next);
           card.setAttribute('aria-expanded', String(next));
-          if (scope) scope.classList.toggle('is-open', next);
+          if (scope) scope.classList.toggle('is-open', !!scope.querySelector('.cl-pc.is-flipped'));
           return;
         }
 

@@ -35,14 +35,15 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.14';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.14 重新建档文案修复打进安装包：已有档案时明确走「重新建档 / 重新校准」】\n" +
-    "这一版是把 v5.21.13 之后补的「已有档案仍显示像被拒绝」的文案修复正式打进安装包，功能与 v5.21.13 相同；已经装了 v5.21.13 的可在面板点检查更新，或直接用这次的 moon-phase.js 替换。老存档、角色卡、世界书与皮肤都保留。\n" +
-    "- **已有档案时的入口不再像拒绝**：一键建档案弹窗顶部改为横幅列出「✅ 当前已有档案：角色名（好感 X/100）」，主按钮改为「🔄 重新建档（AI 重新校准）」并标明会覆盖现有数值；没有档案时保持原来的首次建档流程。\n" +
-    "- **二级确认与结果弹窗同步改口**：标题为「🔁 重新建档 · 重新校准」，正文说明会用 AI 重新读一遍世界书、角色卡与本轮剧情并覆盖现有档案；按钮为「取消 / 重新建档并覆盖」，结果弹窗在已有档案时显示「重新建档 · 确认覆盖 / 确认覆盖」，完成后提示「建档完成 / 重新建档完成」。\n" +
-    "- **关闭弹窗不写入**：保留右上角 × 与遮罩关闭，点 × 取消不会覆盖现有档案。\n" +
-    "- **其余同 v5.21.13**：主 AI 自己判断谁是人并输出建档块、非人物词条过滤、0 分新人初见骰延后到首次实际涨好感、旧版预判档案清理、状态按聊天隔离。\n" +
-    "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板点检查更新，或替换 moon-phase.js。";
+  const MOON_FORMULA_VERSION = '5.21.15';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.15 多人卡全面升级：五套状态卡全员完整展示、不再把卡名认成人、上手更省心】\n" +
+    "这一版重点解决大家玩多人卡时最烦的三件事：状态卡只显示主角一个人、把角色卡标题误建成假人物、刚装完弹窗太多。老存档、角色卡、世界书和皮肤全部兼容，不用重开。\n" +
+    "- **五套状态卡皮肤全都真正支持多人**：不再只有「月氏藏书票」能看全员。「少女心绪」升级成一人一张独立可翻明信片，各自看完整好感、欲念、关系、醋意和逐字心声；「预言家日报」「朱丝栏邸报」「晨昏票根」也全部把同场每位角色的四项数值与完整心声摆出来，顺带修好了日报完整版大报弹窗漏字、明信片翻面后深浅按钮点不动和邸报红章压字的问题。\n" +
+    "- **不再把多人卡名字认成人物**：像「[文豪野犬] 如我所书」这类带作品名、合集名、模拟器名的角色卡会自动认成多人卡，绝不再把卡名建成假角色；旧存档里已经误建的卡名假人物，打开聊天会自动帮你清干净，真角色数值原样保留。\n" +
+    "- **每张卡单独记住单人/多人**：切到单人卡还是单人，切到多人卡还是多人，不用来回手动切。\n" +
+    "- **开箱更省心，常用操作一步到位**：装好后不再连弹三个确认窗也不强行刷新，直接回酒馆聊天就会自动建档；面板首页直接放了一排快捷开关（单/多人卡、难度、状态卡皮肤、全屏看剧情），常用功能点一下就行；不常用的进阶设置默认收起，子页顶栏精简成 1～2 个标签，手机窄屏排版也修好了不再偏出屏幕，按 Esc 也能直接收起面板。\n" +
+    "- **聊天正文与结算更稳**：修好了空情绪行吞掉心声、短日期/架空纪年读不出、偶发标签或孤立字母 s 残留在正文里、以及建档当轮多弹重复提示的问题。\n" +
+    "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板点版本徽章直接一键更新。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -374,16 +375,95 @@
     for (const n in statData.角色) { if (hasLegacyFields(statData.角色[n])) list.push(n); }
     return list;
   }
+  function getCurrentCardKey() {
+    try {
+      const ctx = getSTCtx();
+      const c = ctx && ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
+      const key = c ? String(c.avatar || c.name || '').trim() : '';
+      if (key && key !== '(未知卡牌)') return key;
+    } catch (e) {}
+    return '';
+  }
+  function getCurrentCardRawName() {
+    try {
+      const ctx = getSTCtx();
+      const c = ctx && ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
+      return c ? String(c.name || '').trim() : '';
+    } catch (e) {}
+    return '';
+  }
+  /* 识别「作品/剧本/世界观卡名」而不是真人名（例：[文豪野犬] 如我所书、火影忍者模拟器、xxx群像） */
+  function looksLikeCardTitleNotPerson(v) {
+    const raw = String(v == null ? '' : v).trim();
+    if (!raw) return false;
+    if (/^[\[\【「『《（(][^\]\】」』》）)]{1,24}[\]\】」』》）)]\s*\S/.test(raw)) return true;
+    if (/^[《【「『].+[》】」』]$/.test(raw)) return true;
+    const compact = raw.replace(/\s+/g, '');
+    if (compact.length >= 4 && /(?:模拟器|群像|合集|世界观|多人卡|全员向?|大乱斗|异闻录|编年史|如我所书|学院篇|同人世界|无限流|攻略系统|扮演世界|冒险团|剧场版|系列卡)$/i.test(compact)) return true;
+    return false;
+  }
+  function isAutoMultiCard() {
+    try {
+      const name = getCurrentCardRawName();
+      if (name && looksLikeCardTitleNotPerson(name)) return true;
+      if (typeof wbCharacterCandidates === 'function') {
+        const cands = wbCharacterCandidates();
+        if (Array.isArray(cands) && cands.length >= 3) {
+          const cardMatchesOne = name && cands.some(function(c) { return c && c.name === name; });
+          if (!cardMatchesOne) return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
   function getSettings() {
     try { const raw = mainWin.localStorage.getItem(SETTINGS_KEY); if (raw) return Object.assign({}, DEFAULT_SETTINGS, JSON.parse(raw)); } catch (e) {}
     return Object.assign({}, DEFAULT_SETTINGS);
   }
-  function saveSettings(s) { try { mainWin.localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch (e) {} }
+  function saveSettings(s) {
+    try {
+      const next = Object.assign({}, s || {});
+      let prev = null;
+      try { const raw = mainWin.localStorage.getItem(SETTINGS_KEY); if (raw) prev = JSON.parse(raw); } catch (e2) {}
+      const prevCardMode = (prev && prev.cardMode) || DEFAULT_SETTINGS.cardMode;
+      const key = getCurrentCardKey();
+      if (key && next.cardMode && prevCardMode !== next.cardMode) {
+        if (!next.cardModes || typeof next.cardModes !== 'object') next.cardModes = {};
+        next.cardModes[key] = next.cardMode === 'multi' ? 'multi' : 'single';
+      }
+      mainWin.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch (e) {}
+  }
   function getCurrentMode() { return getSettings().mode || 'hell'; }
   function getAntiSL() { return getSettings().antisl === true; }
   function getSafetyLock() { return getSettings().safetyLock !== false; }
   function getExtraModelMode() { return getSettings().extraModel || 'auto'; }
-  function getCardMode() { return getSettings().cardMode || 'single'; }
+  function getCardModeInfo() {
+    const s = getSettings();
+    const key = getCurrentCardKey();
+    const map = (s.cardModes && typeof s.cardModes === 'object') ? s.cardModes : null;
+    if (key && map && (map[key] === 'single' || map[key] === 'multi')) {
+      return { mode: map[key], source: 'card', auto: false, key: key };
+    }
+    if (isAutoMultiCard()) {
+      return { mode: 'multi', source: 'auto', auto: true, key: key };
+    }
+    return { mode: s.cardMode === 'multi' ? 'multi' : 'single', source: 'global', auto: false, key: key };
+  }
+  function getCardMode() { return getCardModeInfo().mode; }
+  function setCardMode(mode) {
+    const next = mode === 'multi' ? 'multi' : 'single';
+    const s = getSettings();
+    const key = getCurrentCardKey();
+    if (key) {
+      if (!s.cardModes || typeof s.cardModes !== 'object') s.cardModes = {};
+      s.cardModes[key] = next;
+    } else {
+      s.cardMode = next;
+    }
+    saveSettings(s);
+    return next;
+  }
   function getEventPacing() {
     const v = getSettings().eventPacing || 'And';
     if (v === 'slow') return 'Adi'; if (v === 'normal') return 'And'; if (v === 'fast') return 'All'; return v;

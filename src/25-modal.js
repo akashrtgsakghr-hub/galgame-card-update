@@ -19,11 +19,24 @@
       mask.className = 'mp-pixel-modal';
       mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
       mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-modal-confirm" style="flex:1;padding:10px;border-radius:9px;border:1px solid transparent;background:#0369a1;color:#f4f1ea;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认') + '</button></div></div>';
-      mainDoc.body.appendChild(mask); wrapMaskClose(mask, done);
-      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() { if (typeof onConfirm === 'function') { try { onConfirm(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
-      mask.addEventListener('click', function(e) { if (e.target === mask) { try { mask.remove(); } catch (err) {} } });
+      const closeThis = function() { try { mask.remove(); } catch (e) {} };
+      const onEsc = function(ev) {
+        if (!ev || ev.key !== 'Escape') return;
+        if (!mask.parentNode) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeThis();
+      };
+      mainDoc.addEventListener('keydown', onEsc, true);
+      mainDoc.body.appendChild(mask);
+      wrapMaskClose(mask, function() {
+        try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
+        done();
+      });
+      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() { if (typeof onConfirm === 'function') { try { onConfirm(); } catch (e) {} } closeThis(); });
+      mask.addEventListener('click', function(e) { if (e.target === mask) { closeThis(); } });
       const xBtn = mask.querySelector('#moon-modal-x');
-      if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} try { mask.remove(); } catch (e) {} });
+      if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} closeThis(); });
       if (typeof opts.onOpen === 'function') { try { opts.onOpen(mask); } catch (e) {} }
     });
   }
@@ -36,12 +49,25 @@
       mask.className = 'mp-pixel-modal';
       mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
       mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-modal-cancel" style="flex:1;padding:10px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#1e293b;color:#cbd5e1;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.cancelText || '取消') + '</button><button id="moon-modal-confirm" style="flex:1.4;padding:10px;border-radius:9px;border:1px solid transparent;background:#0369a1;color:#f4f1ea;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认') + '</button></div></div>';
-      mainDoc.body.appendChild(mask); wrapMaskClose(mask, done);
+      const closeCancel = function() { if (typeof onCancel === 'function') { try { onCancel(); } catch (e) {} } try { mask.remove(); } catch (e) {} };
+      const onEsc = function(ev) {
+        if (!ev || ev.key !== 'Escape') return;
+        if (!mask.parentNode) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeCancel();
+      };
+      mainDoc.addEventListener('keydown', onEsc, true);
+      mainDoc.body.appendChild(mask);
+      wrapMaskClose(mask, function() {
+        try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
+        done();
+      });
       mask.querySelector('#moon-modal-confirm').addEventListener('click', function() { if (typeof onConfirm === 'function') { try { onConfirm(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
-      mask.querySelector('#moon-modal-cancel').addEventListener('click', function() { if (typeof onCancel === 'function') { try { onCancel(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
+      mask.querySelector('#moon-modal-cancel').addEventListener('click', closeCancel);
       const xBtn = mask.querySelector('#moon-modal-x');
-      if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} if (typeof onCancel === 'function') { try { onCancel(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
-      mask.addEventListener('click', function(e) { if (e.target === mask) { if (typeof onCancel === 'function') { try { onCancel(); } catch (e) {} } try { mask.remove(); } catch (err) {} } });
+      if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} closeCancel(); });
+      mask.addEventListener('click', function(e) { if (e.target === mask) closeCancel(); });
       if (typeof opts.onOpen === 'function') { try { opts.onOpen(mask); } catch (e) {} }
     });
   }
@@ -58,7 +84,19 @@
         mainDoc.body.appendChild(mask);
         let resolved = false;
         function finish() { if (resolved) return; resolved = true; try { mask.remove(); } catch (e) {} try { resolve(); } catch (e) {} }
-        wrapMaskClose(mask, function() { done(); if (!resolved) { resolved = true; try { resolve(); } catch (e) {} } });
+        const onEsc = function(ev) {
+          if (!ev || ev.key !== 'Escape') return;
+          if (!mask.parentNode) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          finish();
+        };
+        mainDoc.addEventListener('keydown', onEsc, true);
+        wrapMaskClose(mask, function() {
+          try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
+          done();
+          if (!resolved) { resolved = true; try { resolve(); } catch (e) {} }
+        });
         mask.querySelector('#moon-step-next').addEventListener('click', finish);
         const xBtn = mask.querySelector('#moon-modal-x');
         if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} finish(); });

@@ -192,9 +192,10 @@
     const data = readMvuLatest();
     const chars = (data && data.stat_data && data.stat_data.角色) || {};
     const charBits = [];
-    Object.keys(chars).forEach(function(n) {
+    const memNames = (typeof getGreenLightCharNames === 'function') ? getGreenLightCharNames(chars) : Object.keys(chars);
+    memNames.forEach(function(n) {
       const c = chars[n];
-      if (!c || isCharSkeleton(c)) return;
+      if (!c || isCharSkeleton(c) || isCharAway(c)) return;
       const emo = String(c.情绪 || '').trim();
       const inn = String(c.心声 || '').trim();
       if (emo || inn) charBits.push(n + (emo ? '（' + emo + '）' : '') + (inn && inn !== '……' ? '：' + inn.slice(0, 40) : ''));
