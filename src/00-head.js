@@ -91,7 +91,7 @@
   const _mb_CFG = {
     v: '1.2.4', t: 15000, r: 2, c: 96, w: 64,
     p: {
-      a: 'You are a casting director. Read the character sheet. Distill the soul essence of this character.',
+      a: 'You are a casting director. Distill the character from the sheet. Where supported, capture what they notice, how they show or withhold feelings, and how this varies by situation. Avoid stock gestures based on personality labels.',
       b: 'Output 4 blocks in this order: [core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines].',
       c: 'No background story. No appearance. No external plot. Soul only. Total length must not exceed {W} characters.',
       d: 'You are an actor in an audition. Read the soul profile and perform a single-person scene.',
@@ -263,38 +263,39 @@
 
        负档沿用旧口径（-20 一档），命名与正档同语感：
        疏远 / 嫌隙 / 交恶 / 结仇 / 死敌。 */
-    if (e <= -80) return { r: -5, name: '死敌', desc: '已经动手，没有回头路' };
-    if (e < -60) return { r: -4, name: '结仇', desc: '公开对立，不再掩饰' };
-    if (e < -40) return { r: -3, name: '交恶', desc: '见面就刺，话里带刃' };
-    if (e < -20) return { r: -2, name: '嫌隙', desc: '有了芥蒂，能不往来就不往来' };
-    if (e < 0) return { r: -1, name: '疏远', desc: '客气，但刻意保持距离' };
-    if (e <= 16) return { r: 0, name: '陌生人', desc: '不认识，也谈不上印象' };
-    if (e <= 33) return { r: 1, name: '熟人', desc: '认得，会打招呼，有事能说上两句' };
-    if (e <= 50) return { r: 2, name: '朋友', desc: '能聊私事，愿意帮忙' };
-    if (e <= 67) return { r: 3, name: '亲友', desc: '关系非常亲近的朋友，愿意示弱、愿意托付小事' };
-    if (e <= 84) return { r: 4, name: '知己', desc: '你的判断会影响Ta的选择，反过来也一样' };
-    return { r: 5, name: '灵魂伴侣', desc: '此生只有这一个' };
+    /* name 仅给玩家看。desc 只描述角色对玩家的感情厚度，不给双方定身份或安排动作。 */
+    if (e <= -80) return { r: -5, name: '死敌', desc: '敌意极深，对玩家几乎没有信任，隔阂极难消解' };
+    if (e < -60) return { r: -4, name: '结仇', desc: '对玩家有很深的怨意和强烈的对立感，信任极少' };
+    if (e < -40) return { r: -3, name: '交恶', desc: '反感和抵触已很明显，对玩家很难放心' };
+    if (e < -20) return { r: -2, name: '嫌隙', desc: '对玩家有明显的芥蒂，信任有限，心里存着戒备' };
+    if (e < 0) return { r: -1, name: '疏远', desc: '心里有些隔阂，对玩家仍有顾虑' };
+    if (e <= 16) return { r: 0, name: '陌生人', desc: '感情基础尚浅，对玩家的信任和牵挂还很有限' };
+    if (e <= 33) return { r: 1, name: '熟人', desc: '对玩家已有些熟悉和好感，信任刚开始积累' };
+    if (e <= 50) return { r: 2, name: '朋友', desc: '对玩家有稳定的亲近感和信任，会在意对方的感受' };
+    if (e <= 67) return { r: 3, name: '亲友', desc: '感情亲厚，平日里会惦记玩家，在对方面前感到放松、安心' };
+    if (e <= 84) return { r: 4, name: '知己', desc: '玩家在心里分量很重，信任深到足以托付心事。对方的喜忧也牵动着自己，即使意见不同，依然真切地在乎对方' };
+    return { r: 5, name: '灵魂伴侣', desc: '玩家是生命中极为重要的人。这份信赖与牵挂深厚而持久，已经融入日常，短暂的分歧很难动摇它' };
   }
 
-  /* 欲望（肉体值 P）阶段表：注入给 AI 时只给阶段名与定义，不暴露具体数字 */
+  /* 欲望（肉体值 P）阶段表：模型只读描述。 */
   function getPStageFromP(P) {
     const p = Number(P) || 0;
     if (p < 0) return { lv: -1, name: '生理排斥', desc: '对亲密接触存在抵触或反感' };
     if (p < 10) return { lv: 0, name: '心如止水', desc: '没有明显生理悸动或欲望波动' };
-    if (p < 30) return { lv: 1, name: '隐约心动', desc: '偶尔会被靠近、气息或细节撩动，很快能压回平常' };
-    if (p < 55) return { lv: 2, name: '暗生渴望', desc: '对对方有明显的身体吸引，独处或贴近时容易分神' };
-    if (p < 80) return { lv: 3, name: '情难自抑', desc: '渴望强烈，稍一触碰或试探就很难保持冷静克制' };
-    return { lv: 4, name: '欲念汹涌', desc: '强烈渴求亲密接触，理智防线极易松动' };
+    if (p < 30) return { lv: 1, name: '隐约心动', desc: '偶有短暂、轻微的身体吸引' };
+    if (p < 55) return { lv: 2, name: '暗生渴望', desc: '能明显感到身体上的吸引' };
+    if (p < 80) return { lv: 3, name: '情难自抑', desc: '身体上的吸引强烈而持续' };
+    return { lv: 4, name: '欲念汹涌', desc: '欲望极强，很难忽略，仍有自己的意愿和边界' };
   }
 
-  /* 嫉妒（嫉妒值 I）阶段表：注入给 AI 时只给阶段名与定义，不暴露具体数字 */
+  /* 嫉妒（嫉妒值 I）阶段表：模型只读描述。 */
   function getIStageFromI(I) {
     const i = Number(I) || 0;
-    if (i < 0) return { lv: -1, name: '疏离无感', desc: '对对方与他人的互动毫无在意，甚至刻意抽离' };
-    if (i < 10) return { lv: 0, name: '平静无波', desc: '没有醋意或独占波动，心态平和' };
-    if (i < 30) return { lv: 1, name: '微有芥蒂', desc: '注意到对方和别人走近时会有点不舒服，但不会明说' };
-    if (i < 55) return { lv: 2, name: '暗暗吃味', desc: '醋意已较明显，容易因第三方出现而介意、别扭或试探' };
-    if (i < 80) return { lv: 3, name: '醋意翻涌', desc: '占有情绪强烈，难以忽略第三方存在，情绪和态度容易外露' };
+    if (i < 0) return { lv: -1, name: '疏离无感', desc: '对独占玩家的关注毫无兴趣' };
+    if (i < 10) return { lv: 0, name: '平静无波', desc: '没有明显的醋意或独占欲' };
+    if (i < 30) return { lv: 1, name: '微有芥蒂', desc: '对玩家和别人走近略有介意' };
+    if (i < 55) return { lv: 2, name: '暗暗吃味', desc: '玩家和别人走近时，心里有明显的醋意' };
+    if (i < 80) return { lv: 3, name: '醋意翻涌', desc: '醋意强烈，很在意玩家把关注分给别人' };
     return { lv: 4, name: '执念深重', desc: '独占欲与嫉妒极强，极度在意对方把注意力分给别人（具体表现仍受人设与安全锁约束）' };
   }
 

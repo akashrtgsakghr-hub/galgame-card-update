@@ -181,7 +181,7 @@
          老存档里 _firstMeetDone=false 的角色不许截胡，否则新人只能吃兜底档位。 */
       const firstMeetPending = activeCharNames.filter(function(n) {
         const c = chars[n];
-        return c && c._quota && c._quota._初见待结算 === true && c._quota._firstMeetDone !== true;
+        return c && c._quota && c._quota._初见待结算 === true && needsFirstMeet(c);
       });
       const firstMeetTagOwner = firstMeetPending.length ? firstMeetPending[0] : null;
 
@@ -192,14 +192,14 @@
         const ch = chars[name];
         if (!ch || isCharSkeleton(ch)) continue;
         if (!ch._quota) ch._quota = {};
-        if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
         const oldEBeforeTurn = Number(ch.好感度) || 0;
 
         /* 三段式自动建档的 0 分新人：初见骰延后到第一次真正生效的正向判定，
-           不在开场、建档或普通回合流逝时预掷。已有初始分之人的待结算逻辑照旧。 */
-        const deferFirstMeet = ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true && ch._quota._firstMeetDone !== true;
-        if (!deferFirstMeet) {
+           不在开场、建档或普通回合流逝时预掷。已有关系不再重复结算初见。 */
+        const firstMeetDue = needsFirstMeet(ch);
+        const deferFirstMeet = firstMeetDue && ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true;
+        if (firstMeetDue && !deferFirstMeet) {
           try {
             /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
                这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
@@ -469,8 +469,12 @@
           try { toast('《' + request.charName + '》可以进行周目结算了 —— 系统面板 → 人物图鉴与存档 → 回忆与结局，点「结算这一局」', 'success'); } catch (e) {}
         }
       });
-      if (gateLogs.length) { try { injectGateNotice(gateLogs); } catch (e) {} }
-      if (eventLogs.length) { try { injectGateNotice(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })); } catch (e) {} }
+      // 两类提醒共用一个提示位置。同一回合分别写入会让剧情事件覆盖初见、破门或冷战。
+      if (gateLogs.length || eventLogs.length) {
+        try {
+          injectGateNotice(gateLogs.concat(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })));
+        } catch (e) {}
+      }
       if (changedChars.length) {
         try {
           const msg = changedChars.map(function(c) {

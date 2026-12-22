@@ -423,6 +423,8 @@ function injectReversePrompt() {
     lines.push('当前积分：' + rvNum(role.points, 0));
     if (role.task && role.task.status === 'active') {
       const t = role.task;
+      if (t.agent) lines.push('下述任务只属于「' + String(t.agent).slice(0, 80) + '」。其他人各按自己的立场回应，不能代做，也不要把离场的人拉回现场。');
+      lines.push('任务目标不代表角色已有这种感受或已采取行动。是否尝试、如何表达要看本人的性格、边界和眼前剧情，任务可以失败。');
       lines.push('当前任务：' + String(t.title).slice(0, 40) + '｜' + String(t.desc || '').slice(0, 80) +
         '｜剩 ' + rvNum(t.remaining, 0) + ' 回合｜奖励 ' + rvNum(t.reward, 0));
       if (t.needItem) {

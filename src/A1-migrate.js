@@ -207,7 +207,7 @@
     const chatCtx = collectChatHistoryContext(6000);
     const charsDump = names.map(function(n) {
       const ch = chars[n] || {};
-      return '- ' + n + ' | E' + (ch.好感度 || 0) + ' P' + (ch.肉体值 || 0) + ' R' + (ch.阶段值 || 0) + ' I' + (ch.嫉妒值 || 0);
+      return '- ' + n + ' | ' + (isCharSkeleton(ch) ? '尚未建档' : describeFeelingsForPrompt(ch));
     }).join('\n');
     const sysPrompt = '你是月相多维情感系统的「变量整理」助手。判断每个条目应该怎么处理。\n【输出】严格 JSON：{"keep":[],"rename":[{"from":"旧","to":"新","reason":""}],"delete":[{"name":"","reason":""}],"merge":[{"froms":[],"to":"","reason":""}]}\n只输出 JSON。';
     const userPrompt = '【角色卡】\n' + charInfo + '\n\n【当前角色表】\n' + charsDump + '\n\n【聊天上下文】\n' + (chatCtx.chat || '(无)');

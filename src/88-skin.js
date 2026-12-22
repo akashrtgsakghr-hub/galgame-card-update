@@ -5469,6 +5469,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
       };
       const onEsc = function(ev) {
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
         if (ev && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFull(); }
       };
       mask.addEventListener('click', function(ev) {
@@ -5485,7 +5486,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         }
       });
       mainDoc.addEventListener('keydown', onEsc, true);
-      (mainDoc.body || mainDoc.documentElement).appendChild(mask);
+      mountMoonOverlay(mask);
     } catch (e) {}
   }
 

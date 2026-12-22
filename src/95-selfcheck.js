@@ -726,7 +726,7 @@
         if (!mask || !mask.classList.contains('open')) return;
         const livePanel = mask.querySelector('#moon-phase-panel');
         if (!livePanel) return;
-        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
         const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
         const isInputInPanel = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && ev.target && livePanel.contains(ev.target);
         const flashLive = function(sel) {
@@ -915,7 +915,7 @@
     if (panel.dataset.menuKeysBound !== '1') {
       panel.dataset.menuKeysBound = '1';
       panel.addEventListener('keydown', function(event) {
-        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
         if ((event.key === 'Escape' || event.key === 'Backspace') && menuPage && menuPage.style.display !== 'none') {
           event.preventDefault();
           const bk = panel.querySelector('#moon-menu-back');
@@ -1096,11 +1096,11 @@ bindClick('#moon-phase-update', function() {
       _names.forEach(function(n) {
         const q = (_chars[n] && _chars[n]._quota) || {};
         if (q._初见) _done.push(n + ' 1d20=' + q._初见.骰 + ' → E' + (q._初见.投入 >= 0 ? '+' : '') + q._初见.投入 + '（' + q._初见.档 + '·' + q._初见.来源 + '）');
-        else if (q._firstMeetDone !== true) _pending.push(n);
+        else if (needsFirstMeet(_chars[n])) _pending.push(n + (q._初见等首次加好感 ? '（首次涨好感时）' : ''));
       });
       info('初见骰子：' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI档位') + (firstMeetFloorOn() ? ' · 失败保底 1d4' : ' · 无保底'));
       if (_done.length) info('　已结算：' + _done.join('；'));
-      if (_pending.length) info('　待结算：' + _pending.join('、') + '（下一轮入场时掷）');
+      if (_pending.length) info('　待结算：' + _pending.join('、'));
     } catch (e) {}
     info('演绎规则：' + getCoreRuleHint());
     info('词条释义：' + getGlossaryHint());
@@ -1574,14 +1574,13 @@ const stateKey = getChatStateKey();
     const rows = names.map(function(n, i) {
       const ch = chars[n];
       const imp = String(ch.重要度 || '主要');
-      const present = ch.在场 !== false;
-      /* 初见骰子的可见状态：掷过就写骰点和投入；没掷过就明确写着「待结算」，
-         免得玩家又以为是「脚本没生效」。自己往变量里加的人也能在这里补一次。 */
+      const present = !isCharAway(ch);
+      /* 既有关系可能没有初见骰记录，是否待结算与自动判定使用同一口径。 */
       const fm = ch._quota && ch._quota._初见;
-      const fmDone = !!fm || (ch._quota && ch._quota._firstMeetDone === true);
+      const fmDone = !needsFirstMeet(ch);
       const fmTxt = fm
         ? ('初见 1d20=' + fm.骰 + (fm.档 ? '（' + fm.档 + '）' : '') + ' → E' + (fm.投入 >= 0 ? '+' : '') + fm.投入 + '　' + String(fm.来源 || ''))
-        : (fmDone ? '初见已结算（旧存档，无骰点记录）' : '初见未结算 · 下一轮入场自动掷');
+        : (fmDone ? '无需自动掷初见骰' : (ch._quota && ch._quota._初见等首次加好感 ? '初见待结算 · 首次涨好感时掷' : '初见待结算'));
       return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">' +
         '<b style="font:600 12.5px/1.3 var(--k-font-pixel,monospace);color:#efe6ec;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
@@ -2065,6 +2064,8 @@ const stateKey = getChatStateKey();
       a: '多半是这轮 AI 没写时间。<br>想马上修：<b>角色与存档 → 查看 / 修改档案</b>，直接手写时间、地点、内心话，保存立刻生效。' },
     { cat: 'number', q: 'AI 把别人当主角了', keys: ['次要', '重要度', '角色定位', '攻略对象', '认错'],
       a: '<b>角色与存档 → 查看 / 修改档案</b>，把Ta改成<b>主要</b>。<br>改完 AI 下一轮就会围着Ta写，<b>不用重开档</b>。' },
+    { cat: 'number', q: '好感很高就一定是恋爱吗？', keys: ['感情厚度', '知己', '灵魂伴侣', '好感', '亲情', '友情'],
+      a: '面板里的阶段名给你看。AI 收到的是角色对你的信任、在意或隔阂有多深。比如 75 好感显示「知己」，可以是很挂念你的家人，也可以是彼此信任的搭档。具体关系看角色设定和你们的经历。' },
     { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
       a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],

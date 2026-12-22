@@ -703,7 +703,7 @@
 
   function collectCurrentSceneContextForCg() {
     const latestAi = getLatestAiMessage();
-    const latestScene = latestAi && latestAi.msg ? String(latestAi.msg.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/[\[\(【〔]\s*Sylveina\|[\s\S]*$/i, '').trim() : '';
+    const latestScene = latestAi && latestAi.msg ? storyTextForPrompt(latestAi.msg.mes).replace(/[\[\(【〔]\s*Sylveina\|[\s\S]*$/i, '').trim() : '';
     const hist = collectChatHistoryContext(2800);
     return {
       latestScene: latestScene.slice(-1800),
@@ -717,7 +717,7 @@
       if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
-      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请将此刻的画面写成一枚值得收藏的恋爱剧情成就与默认横构图 CG 提示词。';
+      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
       result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
@@ -1011,7 +1011,7 @@
     if (confirmed(/(你|user|玩家)(已|彻底|已经)?(死了|停止了呼吸|失去心跳|永远闭上|咽下了最后一口气|倒在血泊中|牺牲了|殒命|离世)/i) || /(?:user已死|玩家死亡)/i.test(special)) return { triggered: true, type: 'UserDeathEnd', reason: '玩家在此刻迎来了生命的终点' };
     if (charDeathHit || (ch && ch.在场 === false && /死亡|消逝/.test(special))) return { triggered: true, type: 'CharDeathEnd', reason: '角色【' + charName + '】于此刻迎来终局' };
     /* 圆满有两条路，任一条走到头都算：
-         ① 好感满 100；② 关系走到第 5 阶段（告白 / 恋人）。
+         ① 好感满 100；② 关系走到第 5 阶段。
        以前这里是「且」——E 满但 R 卡在 4 的人会一直等下去，永远等不到提示。 */
     if (E >= 100 || R >= 5) return { triggered: true, type: 'HE', reason: E >= 100 ? '好感达到圆满（100）' : '关系推进到第 5 阶段' };
     if (E <= -80 && R <= -4) return { triggered: true, type: 'BE', reason: '关系跌入无法挽回的仇视深渊' };
@@ -1025,36 +1025,33 @@
     saveEndingArchive(archive);
     return true;
   }
-  function buildChatboxEndingPrompt(charName, ch, endingType, reason) {
-    const E = Number(ch && ch.好感度) || 0;
-    const P = Number(ch && ch.肉体值) || 0;
-    const R = Number(ch && ch.阶段值) || 0;
-    const I = Number(ch && ch.嫉妒值) || 0;
+  function buildChatboxEndingPrompt(charName, ch, endingType) {
+    const feelings = describeFeelingsForPrompt(ch || {});
     const worldTime = String(readVar('世界.时间', '终幕时刻'));
     const routeMeta = ENDING_ROUTE_META[endingType] || ENDING_ROUTE_META.TE;
     const directorRule = [
       '═══════════════════════════════════',
       '🎬【最高优先级 · 日系 Galgame 周目终局报幕指令】',
-      '玩家已触发本周目终局结算。请结合当前剧情脉络，为角色《' + charName + '》撰写一段充满日系视觉小说余韵的终幕演出正文（严禁代替玩家说话或行动）。',
+      '玩家已触发本周目终局结算。沿用双方已有关系，不输出数值。请结合当前剧情脉络，为角色《' + charName + '》撰写一段充满日系视觉小说余韵的终幕演出正文。用这个人自己的口吻写独白，心里所想不必全说出口。严禁代替玩家说话或行动。',
       '在正文结束后，你必须在回复的最末尾另起一行，严格输出以下单行或多行 `[GalgameEnding|...]` 报幕标签（本系统脚本内置正则会将其自动替换渲染为日系经典 Galgame 结局报幕 Staff Roll 画面）：',
-      '[GalgameEnding|结局名=四至十二字诗意结局名|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|四维=E:' + E + '/P:' + P + '/R:' + R + '/I:' + I + '|转折=一句话概括本周目最核心的命运分歧点（40字内）|复盘=本周目两人羁绊与结局的抒情复盘总结（120字内）|独白=角色在此刻对着玩家说出的第一人称终幕心声独白（80字内）|CG=horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel ending CG, ' + charName + ', 根据当前终幕画面生成的英文横构图场景描述]',
+      '[GalgameEnding|结局名=四至十二字诗意结局名|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|转折=一句话概括本周目最核心的命运分歧点（40字内）|复盘=本周目两人羁绊与结局的抒情复盘总结（120字内）|独白=按角色平日口吻写此刻的第一人称内心独白（80字内）|CG=horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel ending CG, ' + charName + ', 根据当前终幕画面生成的英文横构图场景描述]',
       '═══════════════════════════════════'
     ].join('\n');
 
     const chatboxText = [
       '【🌌 周目终局结算 · 进入日系 Galgame 结局报幕演出】',
-      '▸ 攻略角色：《' + charName + '》｜结局路线：' + routeMeta.badge + '（' + (reason || '世界线收束') + '）',
-      '▸ 终局四维：好感(E)=' + E + ' / 肉体(P)=' + P + ' / 阶段(R)=' + R + ' / 嫉妒(I)=' + I + '｜世界时间：' + worldTime,
-      '请根据我们至今为止的故事脉络，演绎本周目的终幕场景，并在回复末尾输出 [GalgameEnding|结局名=...|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|四维=E:' + E + '/P:' + P + '/R:' + R + '/I:' + I + '|转折=...|复盘=...|独白=...|CG=horizontal composition, 16:9 aspect ratio, widescreen, ...] 结局报幕标签。'
+      '▸ 角色：《' + charName + '》｜结局路线：' + routeMeta.badge,
+      '▸ ' + feelings + '｜世界时间：' + worldTime,
+      '请根据我们至今为止的故事脉络，演绎本周目的终幕场景，并在回复末尾输出 [GalgameEnding|结局名=...|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|转折=...|复盘=...|独白=...|CG=horizontal composition, 16:9 aspect ratio, widescreen, ...] 结局报幕标签。'
     ].join('\n');
 
     return { directorRule: directorRule, chatboxText: chatboxText };
   }
 
-  function injectAndSendEndingPromptToChatbox(charName, ch, endingType, reason) {
+  function injectAndSendEndingPromptToChatbox(charName, ch, endingType) {
     // 玩家真的发起了周目结算，才允许把这轮报幕归档进图鉴
     try { armEndingFlow(); } catch (e) {}
-    const built = buildChatboxEndingPrompt(charName, ch, endingType || 'TE', reason || '玩家主动结算周目');
+    const built = buildChatboxEndingPrompt(charName, ch, endingType || 'TE');
     callSetPrompt(PROMPT_KEY + '_ending_director', built.directorRule, 0, 0, false);
 
     // 关闭掌机主面板，方便玩家直接在酒馆聊天窗口观看报幕生成
@@ -1106,21 +1103,21 @@
     const routeMeta = ENDING_ROUTE_META[endingType] || ENDING_ROUTE_META.TE;
     const keyMoment = (record && record.keyMoment) || '命运分歧点上的最终抉择';
     const summary = (record && record.summary) || '漫长的相遇与抉择，在此刻成为这一周目的最终注脚。';
-    const monologue = (record && record.monologue) || '倘若时光倒流，我仍会记得与你相遇的这一刻。';
+    const monologue = (record && record.monologue) || '未记录';
     const worldTime = (record && record.totalTime) || String(readVar('世界.时间', '未记录'));
 
     const directorRule = [
       '【📖 日系 Galgame 终局后日谈番外指令（本回合最高优先级）】',
       '上一回合玩家与角色「' + charName + '」已完成本周目终局结算（结局：《' + endingTitle + '》，路线：' + routeMeta.badge + '）。现在玩家点击了「查看后日谈」，请你立即在当前聊天对话内创作一篇 **5000字～8000字** 的完整结局后番外（After Story）：',
       '1. **叙事视角（核心要求）**：必须严格以角色「' + charName + '」的视角（第一人称“我”或极度贴合Ta内心的专属主视角）进行创作，细腻展现Ta在结局落幕之后的所见、所感、回忆与内心独白。',
-      '2. **剧情内容与篇幅（5000～8000字完整番外）**：重点讲述《' + endingTitle + '》结局之后发生的事情——包含「序幕·终局余温」「第一幕·日常与季节流转」「第二幕·旧物与心底回响」「终幕·致未来的誓言/回望」四个自然篇章，细节丰满、情感真挚克制，总篇幅务必达到 **5000字～8000字**，绝不可敷衍缩写。',
+      '2. **剧情内容与篇幅（5000～8000字完整番外）**：承接《' + endingTitle + '》的结局。按这个人的性格、口吻和经历写往后的日常与选择，保留故事已确定的关系和边界。分序幕、第一幕、第二幕、终幕四个自然篇章，细节丰满，总篇幅 **5000字～8000字**。',
       '3. **内置正则美化包裹格式（必须严格遵守）**：请将整篇后日谈番外完整包裹在 `<GalgameEpilogue title="自拟诗意后日谈标题" char="' + charName + '" ending="' + endingTitle + '">...此处写5000到8000字完整后日谈正文（可正常分段与使用小标题）...</GalgameEpilogue>` 标签内输出，以便脚本内置正则引擎将其渲染为日系 Galgame After Story 番外阅读卡。本回合无需输出 `[MoonPhase]` 状态块。'
     ].join('\n');
 
     const chatboxText = [
       '【📖 开启终局后日谈番外 · 《' + charName + '》视角长篇创作（5000～8000字）】',
       '▸ 承接周目结局：《' + endingTitle + '》（' + routeMeta.badge + '）｜终局时间：' + worldTime,
-      '▸ 命运分歧回顾：' + keyMoment + '｜终幕独白：「' + monologue + '」',
+      '▸ 结局回顾：' + storyTextForPrompt(summary).slice(0, 240) + '｜核心转折：' + keyMoment + '｜终幕独白：「' + monologue + '」',
       '▸ 请以《' + charName + '》的第一人称视角（或贴合角色内心的视角），顺着上一轮的终局结算，在当前对话内完整创作一篇 **5000字～8000字** 的结局后完整番外（讲述这个结局后面发生的故事、生活细节与内心回响），并使用 `<GalgameEpilogue title="后日谈标题" char="' + charName + '" ending="' + endingTitle + '">...完整番外正文...</GalgameEpilogue>` 标签包裹输出。'
     ].join('\n');
 
@@ -1210,7 +1207,7 @@
           if (chatBtn) {
             chatBtn.addEventListener('click', function() {
               closeFeatureModal(mask);
-              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType, eReason); }, 160);
+              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
             });
           }
         }
@@ -1255,7 +1252,7 @@
     const history = collectChatHistoryContext(6000);
     const chatTail = String(history && history.chat || '').slice(-6000);
     const systemPrompt = '你是日系视觉小说的剧本监督。请根据提供的当前角色和聊天脉络，写一张简洁、尊重玩家设定的周目结算卡。只输出 JSON：title（结局名，最多40字）、summary（复盘，最多160字）、monologue（角色第一人称独白，最多100字）、cgPrompt（根据当前画面生成的横构图图片提示词，默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG，最多800字）、keyMoment（核心转折，最多120字）。不要替玩家补写行动或台词。';
-    const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局类型：' + String(endingType).slice(0, 40) + '\n四维：好感 ' + (Number(ch.好感度) || 0) + '，肉体 ' + (Number(ch.肉体值) || 0) + '，阶段 ' + (Number(ch.阶段值) || 0) + '，嫉妒 ' + (Number(ch.嫉妒值) || 0) + '\n游戏时间：' + String(readVar('世界.时间', '未记录')) + '\n\n聊天脉络：\n' + chatTail;
+    const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局类型：' + String(endingType).slice(0, 40) + '\n' + describeFeelingsForPrompt(ch) + '。沿用故事中的关系，感情深浅不决定关系性质。独白用这个人一贯的口吻，贴合此刻经历。\n游戏时间：' + String(readVar('世界.时间', '未记录')) + '\n\n聊天脉络：\n' + chatTail;
     /* 后台静默调用：优先玩家自己填的 API，其次酒馆静默接口。
        玩家点「结算」就是要把这个对话收尾，不该再往聊天框里塞一段提示词、
        让他自己去按发送、然后盯着主模型演一遍。 */
@@ -1349,9 +1346,9 @@
     record = record || {};
     const settings = getSettings(), targetWords = Math.max(1500, Math.min(8000, Number(settings.epilogueTargetWords) || 8000));
     const chapters = [
-      { title: '第一幕 · 离去之日', focus: '结局之后最初的数月，角色如何面对离别、失常与生活留下的痕迹。' },
-      { title: '第二幕 · 岁月风蚀', focus: '数年流逝，角色如何带着两人共同经历的记忆继续生活。' },
-      { title: '第三幕 · 终局回响', focus: '多年后的回望、最终的释怀，以及角色如何理解这段关系。' }
+      { title: '第一幕 · 终幕之后', focus: '承接终幕，从角色会留意的一件小事写起，呈现最初数月的生活。' },
+      { title: '第二幕 · 岁月流转', focus: '几年间的经历如何影响角色在意的事与自己的选择。' },
+      { title: '第三幕 · 终局回响', focus: '多年后，按角色如今的处境和一贯的表达方式，为这段故事收尾。' }
     ];
     let novel = '# 《' + (record.title || '终局') + ' · 后日谈》\n\n> 结局：' + (record.endingType || '') + ' · 角色：' + charName + '\n\n';
     showLoadingDialog('正在后台写后日谈（目标约 ' + targetWords + ' 字）…');
@@ -1359,8 +1356,8 @@
     try {
       for (let i = 0; i < chapters.length; i++) {
         const chapter = chapters[i]; updateLoadingDialogText('正在撰写 ' + chapter.title + '（' + (i + 1) + '/' + chapters.length + '）…');
-        const systemPrompt = '你是擅长克制抒情的日系视觉小说作者。写一段约 ' + Math.ceil(targetWords / 3) + ' 字的后日谈正文。只写角色与世界，不代替玩家发言或行动。';
-        const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局：' + String(record.title || '').slice(0, 80) + '\n核心转折：' + String(record.keyMoment || '').slice(0, 200) + '\n角色心声：' + String(record.monologue || '').slice(0, 200) + '\n本章：' + chapter.title + '\n重点：' + chapter.focus;
+        const systemPrompt = '你是日系视觉小说作者。写一段约 ' + Math.ceil(targetWords / 3) + ' 字的后日谈正文。沿用结局已确定的关系和事实，从角色自己的口吻、经历和处境出发写感受与选择。只写角色与世界，不代替玩家发言或行动。';
+        const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局：' + String(record.title || '').slice(0, 80) + '\n路线：' + String(record.endingType || '').slice(0, 40) + '\n结局回顾：' + storyTextForPrompt(record.summary || '').slice(0, 240) + '\n核心转折：' + String(record.keyMoment || '').slice(0, 200) + '\n角色心声：' + String(record.monologue || '').slice(0, 200) + '\n本章：' + chapter.title + '\n重点：' + chapter.focus;
         let body = '';
         /* 后台口径：优先玩家自己填的 API，其次酒馆静默接口，全都没有就返回空 —— 不弹配置窗 */
         try {

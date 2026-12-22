@@ -94,7 +94,7 @@
      为什么要抽取而不是再调一次模型：记忆整理每 3 回合一次，如果每次都调模型，
      长聊天的 token 与等待成本会翻倍。这里用确定性抽取，稳定、免费、可测试。 */
   function galCondenseForMemory(text, maxLen) {
-    const clean = galCleanMessage(text).replace(/\s+/g, ' ').trim();
+    const clean = galCleanMessage(storyTextForPrompt(text)).replace(/\s+/g, ' ').trim();
     if (!clean) return '';
     const limit = maxLen || 220;
     if (clean.length <= limit) return clean;
@@ -208,19 +208,20 @@
     if (choices.length) parts.push('【玩家选择记录 · 已确认】\n' + choices.map(function(c) { return '· ' + c.text; }).join('\n') + '\n这些是玩家亲自点选的行动/回答。后续剧情应承认其结果，不得擅自替换、否认或重复询问已经明确作出的选择。');
 
     // ③ 最近三回合
-    const recent = mem.turns.slice(-3);
+    const memoryText = function(item) { return storyTextForPrompt(item.text); };
+    const recent = mem.turns.slice(-3).map(memoryText).filter(Boolean);
     if (recent.length) {
-      parts.push('【最近三回合】\n' + recent.map(function(t) { return '· ' + t.text; }).join('\n'));
+      parts.push('【最近三回合】\n· ' + recent.join('\n· '));
     }
     // ④ 阶段摘要（取最近 3 条）
-    const stages = mem.stages.slice(-3);
+    const stages = mem.stages.slice(-3).map(memoryText).filter(Boolean);
     if (stages.length) {
-      parts.push('【阶段摘要】\n' + stages.map(function(stage) { return '· ' + stage.text; }).join('\n'));
+      parts.push('【阶段摘要】\n· ' + stages.join('\n· '));
     }
     // ⑤ 长期记忆（取最近 2 条）
-    const longs = mem.long.slice(-2);
+    const longs = mem.long.slice(-2).map(memoryText).filter(Boolean);
     if (longs.length) {
-      parts.push('【长期剧情记忆】\n' + longs.map(function(l) { return '· ' + l.text; }).join('\n'));
+      parts.push('【长期剧情记忆】\n· ' + longs.join('\n· '));
     }
     if (!parts.length) return '';
     return '═══════════════════════════════════\n' +

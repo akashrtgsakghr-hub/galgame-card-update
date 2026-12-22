@@ -97,7 +97,7 @@ function openWorldbookManager(initialPage) {
     '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
     '<div class="mpwb-body" id="moon-wb-body"></div>' +
     '</div>';
-  mainDoc.body.appendChild(mask);
+  mountMoonOverlay(mask);
   _wbUi = {
     page: initialPage || 'list',
     bookId: '',
@@ -116,7 +116,7 @@ function openWorldbookManager(initialPage) {
     if (!ev || ev.key !== 'Escape') return;
     if (!mainDoc.getElementById('moon-wb-mask')) return;
     /* 若工坊上方又弹出了二次确认 modal，先让 modal 处理 */
-    if (mainDoc.getElementById('moon-modal-mask')) return;
+    if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
     ev.preventDefault();
     ev.stopPropagation();
     closeWorldbookManager();

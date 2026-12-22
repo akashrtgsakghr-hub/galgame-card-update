@@ -51,7 +51,7 @@
       mask = mainDoc.createElement('div');
       mask.id = 'moon-phase-mask';
       mask.addEventListener('click', function(e) { if (e.target === mask) closePanel(); });
-      (mainDoc.documentElement || mainDoc.body).appendChild(mask);
+      mountMoonOverlay(mask);
     }
     let panel = mask.querySelector('#moon-phase-panel');
     if (!panel) { panel = mainDoc.createElement('div'); panel.id = 'moon-phase-panel'; mask.appendChild(panel); }
@@ -63,7 +63,7 @@
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
     }
-    // 显式压在 Galgame 沉浸层（2147483000）之上，但低于各种弹窗（2147483650+）
+    // 显式压在 Galgame 沉浸层之上，低于同级弹窗。
     try { mask.style.zIndex = '2147483645'; } catch (e) {}
     mask.classList.add('open');
     /* 第一次从菜单打开时自动走一遍聚光灯引导；看完 / 跳过都写 introSeen，不再打扰 */
@@ -164,7 +164,7 @@
       '<span id="moon-firstboot-step4">○ 完成</span>' +
       '</div>' +
       '</div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
   }
 
   function updateFirstBootProgress(step, text) {

@@ -182,6 +182,10 @@
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
     trySubscribe('message_swiped', onMessageDeletedOrSwiped);
     trySubscribe('chat_changed', function() {
+      // 不把上一段聊天的关系、初见、破门或冷战提示带进新窗口。
+      ['_event', '_relationship_facts', '_gate'].forEach(function(suffix) {
+        callSetPrompt(PROMPT_KEY + suffix, '', 0, 0, false);
+      });
       // 切换聊天时清掉任何残留的等待框（含街机 iframe），避免跨聊天挂在屏幕上。
       try { closeLoadingDialog(); } catch (e) {}
       anchorData = null; pendingCollapseNotice = false; timeJumpCooldown = 0; isWaitingForExtraModel = false;

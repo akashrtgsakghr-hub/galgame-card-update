@@ -377,13 +377,13 @@
         lines.push('世界.地点=<本轮结束时的地点>');
         lines.push('[角色|' + sampleName + ']');
         lines.push('在场=是');
-        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
         lines.push('[/MoonPhase]');
       } else {
         lines.push('将以下新人段落**直接并入本轮同一个 [MoonPhase]...[/MoonPhase] 块内**（不要另开第二个 [MoonPhase] 块）：');
         lines.push('[角色|' + sampleName + ']');
         lines.push('在场=是');
-        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
       }
       lines.push('（仅兼容兜底单行 [建档|角色名|好感度|肉体值|情绪|心声|依据]，常规请一律写进 [MoonPhase] 块内）');
       lines.push('· 多名新人物：同一个 [MoonPhase] 块里每人一段 [角色|角色名] + 建档=，一个角色一段。');
@@ -396,15 +396,15 @@
       lines.push('严禁先拍高分再凑理由；推理只在内部完成，不要写进正文，也不要为建档改剧情。');
       lines.push('证据优先级：玩家人设 > 本轮已激活世界书 > 角色卡与开场白 > 已有对话。');
       lines.push('');
-      lines.push('【初始数值怎么定】');
-      lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10，陌生人档）。');
+      lines.push('【仅给本轮新人物确定初始数值，已有档案按当前感情厚度延续】');
+      lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10）。');
       lines.push('· 泛泛之交（同学 / 同事 / 邻居，无深交事件）→ 10~30，按熟悉度取低；超 30 须引原文。');
       lines.push('· 相处数月至三年，有明确共同经历 → 25~45；相处三年以上（青梅 / 发小 / 长期搭档，须引原文）→ 50~70。');
       lines.push('· 长期亲密（血亲 / 从小一起长大 / 十年以上挚友 / 恋人夫妻，须引原文）→ 60 以上（65~85）。');
       lines.push('· 明确冲突、背叛、决裂（须引原文）→ 负值（轻度 -25~-5，深仇 -60~-30）。');
       lines.push('· 肉体值只按原文已明确写出的身体亲密事实给；初见 / 没写过一律 0。');
-      lines.push('· 性格不等于好感：热情、温柔、缺爱、嘴硬心软只决定说话方式，不等于高好感；引不出原文的共处史一律按初见算。');
-      lines.push('· 单次事件不等于长期信任：初见时的解围、帮忙、夸奖只带来短暂感激，不能跳过相处直接给 30 / 50+。');
+      lines.push('· 性格影响角色如何理解和表达感情。别凭热情或寡言推断亲疏，心声按各人的口吻和眼前处境写。引不出原文的共处史一律按初见算。');
+      lines.push('· 初见时的解围、帮忙、夸奖会让各人有不同感受，单次事件不足以证明长期信任，不能跳过相处直接给 30 / 50+。');
       lines.push('· 出数前终检：拿掉「刚帮过忙 / 颜值 / 角色性格」后若实际只是初见，好感度必须拉回 0~5；否则打回重判。');
       callSetPrompt(key, lines.join('\n'), 0, 1, false);
       return true;
@@ -804,9 +804,7 @@
           for (let i = 0; i < made.length; i++) {
             const n = made[i];
             const ch = sd.角色[n];
-            if (!ch || !ch._quota || ch._quota._firstMeetDone === true) continue;
-            /* 等着主 AI 写档案的那一批不掷：初始值由 [建档|…] 给 */
-            if (ch._quota._开局待判定 === true) continue;
+            if (!needsFirstMeet(ch) || !ch._quota || ch._quota._初见等首次加好感 === true) continue;
             try {
               const inv = await processFirstMeetForChar(n, ch, getCurrentMode(), {
                 allowScriptRoll: true,
@@ -954,7 +952,17 @@
       });
   }
 
-async function applyAdaptiveOpening(charName, values) {
+  function syncBootstrapFirstMeet(ch, known, deferred) {
+    const q = ch._quota;
+    q._开局待判定 = false;
+    // 非零起点含此前相处的结果。零分重建也不能让已经结算过的角色再投一次。
+    const pending = !known && (Number(ch.好感度) || 0) === 0 && needsFirstMeet(ch);
+    q._firstMeetDone = !pending;
+    q._初见待结算 = pending;
+    q._初见等首次加好感 = pending && (deferred === true || q._初见等首次加好感 === true);
+  }
+
+  async function applyAdaptiveOpening(charName, values) {
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色 || !data.stat_data.角色[charName]) {
       await forceBootstrapVariables(charName, values);
@@ -969,15 +977,7 @@ async function applyAdaptiveOpening(charName, values) {
     ch.心声 = values.voice;
     if (!ch._quota) ch._quota = {};
     ch._quota.自适应开局已完成 = true;
-    /* AI 读完整段聊天后给出的 E，本身就是「初见 + 相处」累计的结果，
-       再让初见骰叠一次就是双算。只有它估出来正好是 0（真的还是陌生人）时，
-       才把这一笔留给下一次掷骰，避免玩家点完适配还是从零爬。 */
-    if ((Number(ch.好感度) || 0) !== 0) {
-      ch._quota._firstMeetDone = true;
-      try { delete ch._quota._初见待结算; } catch (e) { ch._quota._初见待结算 = false; }
-    } else {
-      ch._quota._初见待结算 = true;
-    }
+    syncBootstrapFirstMeet(ch, values.已有关系, values.初见延后);
     if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
     if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
@@ -1021,8 +1021,6 @@ async function applyAdaptiveOpening(charName, values) {
           表白期已通过: values.表白期已通过 || false, 表白期冷却至: '',
           自适应开局已完成: true,
           _playerConfession: false,
-          _firstMeetDone: (Number(values.e) || 0) !== 0,
-          _初见待结算: (Number(values.e) || 0) === 0,
           _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
           _timelineCompleted: values.已触发时间线事件名 || [],
           _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
@@ -1043,13 +1041,13 @@ async function applyAdaptiveOpening(charName, values) {
       ch._quota.表白期排除 = values.表白期排除 || false;
       ch._quota.自适应开局已完成 = true;
       if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
-      if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
       if (!ch._quota._eventState) {
         ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
       }
       ch._quota._timelineCompleted = values.已触发时间线事件名 || [];
       if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
     }
+    syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
     if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
@@ -1092,7 +1090,8 @@ async function applyAdaptiveOpening(charName, values) {
       '· 终检闸门：拿掉「刚帮过忙/颜值/角色性格」后若实际只是初见，好感度必须拉回 0~5。',
       '【输出】严格 JSON 数组：',
       '[{"名字":"角色正名","重要度":"主要"|"次要"|"NPC","好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引原文事实或写仅初见无相处史"}]',
-      '【重要度判定】与玩家存在情感线/性张力、且是玩家主要互动对象的角色 = 主要；有互动但非情感线（同伴、对手、老师等）= 次要；只做背景出场 = NPC。玩家明确点名要攻略的角色必须是主要。',
+      '【心声】按各人平日的口吻、在意的事和眼前处境分别写。亲疏相近也不套用同一种反应。',
+      '【重要度判定】玩家主要互动对象或剧情核心人物 = 主要，参与支线互动 = 次要，只做背景出场 = NPC。不限关系类型。玩家明确点名要攻略的角色必须是主要。',
       '【硬性要求】名字必须是剧情里最常出现、最正式的那个名字；至少识别 1 个，最多 10 个；只输出 JSON 数组。'
     ].join('\n');
     let userPrompt = '【角色卡信息】\n' + charInfo + '\n\n';
@@ -1200,7 +1199,6 @@ async function applyAdaptiveOpening(charName, values) {
         ch._quota.自适应开局已完成 = true;
         ch._quota._开局待判定 = false;
         ch._quota._playerConfession = ch._quota._playerConfession === undefined ? false : ch._quota._playerConfession;
-        if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
         if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
         if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
@@ -1229,8 +1227,6 @@ async function applyAdaptiveOpening(charName, values) {
                初见是给真·陌生人用的：拿 1d20 决定「十几年兄妹」的起始值没有意义，
                而且同一段关系建两次会给出两个完全不同的数（实测 18 和 75）。
                判定给了 0 分也不补骰 —— 0 分是「这个人对他没感觉」，不是「还没见过」。 */
-            _firstMeetDone: item.已有关系 === true || (Number(item.好感度) || 0) !== 0,
-            _初见待结算: item.已有关系 !== true && (Number(item.好感度) || 0) === 0,
             _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
             _timelineCompleted: [],
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
@@ -1241,8 +1237,6 @@ async function applyAdaptiveOpening(charName, values) {
           statData.角色[name]._quota._自动建档来源 = String(item.自动建档来源);
           statData.角色[name]._quota._autoBootstrapped = true;
         }
-        /* 初见骰子不预掷：0 分新人等第一次实际涨好感时再结算。 */
-        if (item.初见延后 === true) statData.角色[name]._quota._初见等首次加好感 = true;
         /* 关系底子：建档时从人设/世界书里认定的既有关系。
            之后的注入会带一行「你和他相处三年了」，避免 AI 按 E 的数值
            把老熟人演成刚认识（投喂被嫌弃就是这么来的）。 */
@@ -1255,6 +1249,7 @@ async function applyAdaptiveOpening(charName, values) {
           };
         }
       }
+      syncBootstrapFirstMeet(statData.角色[name], item.已有关系, item.初见延后);
     });
     const ok = await writeMvuLatest(statData);
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */

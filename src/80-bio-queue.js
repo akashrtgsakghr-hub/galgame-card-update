@@ -38,7 +38,7 @@
         const lines = [];
         for (let i = ctx.chat.length - 1; i >= 0 && lines.length < 3; i--) {
           const m = ctx.chat[i]; if (!m) continue;
-          let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
+          let text = storyTextForPrompt(m.mes);
           if (!text) continue;
           if (text.length > 300) text = text.slice(0, 300) + '……';
           lines.unshift((m.is_user ? '【玩家】' : '【角色】') + text);
@@ -65,11 +65,19 @@
     const m = text.match(/```(?:[a-zA-Z]*)?\s*([\s\S]*?)```/); if (m) text = m[1].trim();
     return text;
   }
-  async function _mb_rewriteForR(charName, oldBio, newR, newRStageName, wordLimit, chatHistory) {
+  async function _mb_rewriteForR(charName, oldBio, depthDescription, wordLimit, chatHistory) {
     const provider = getAdaptModelPref();
-    const stageInfo = (typeof getRStageFromE === 'function') ? getRStageFromE((Number(newR) || 0) * 17) : null;
-    const stageDesc = (stageInfo && stageInfo.desc) ? '（' + stageInfo.desc + '）' : '';
-    const sysPrompt = ['你是一位剧组选角导演。这个角色的脚本关系阶段记录刚刚发生变化。', '请维护灵魂小传中的人物理解，但不要把关系阶段转换成行为命令。', '', '【当前关系阶段】' + (newRStageName || (stageInfo && stageInfo.name) || '未定') + stageDesc, '', '【重写要求】', '1. 保留【底色】中的核心性格、价值观、边界与说话声线，不得为了阶段变化改变人格。', '2. 不因阶段变化自动改写角色对玩家的亲密程度、主动性、服从度、占有欲或告白倾向。', '3. 若最近剧情确实出现新的关系事实，只能补充已经发生的事实；没有发生的内容不得推断或编造。', '4. 总字数不超过 ' + wordLimit + ' 字', '5. 只输出小传内容，不要任何前言后记、不要 markdown、不要复述角色卡', '', '【格式】保留原来的四块结构：[core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines]'].join('\n');
+    const sysPrompt = [
+      '你是一位剧组选角导演，请根据角色对玩家的感情变化维护灵魂小传。',
+      '【当前感情厚度】' + depthDescription,
+      '【重写要求】',
+      '1. 保留性格、价值观、边界和说话习惯。只修正已过时的亲疏感。结合原小传与剧情，保留这个人表达或掩饰感情的特点，不因感情加深就统一改得更外向、更直白。',
+      '2. 深厚感情可以是亲情、友情、同伴情或爱情。沿用原有关系，不擅自改成恋爱、顺从或独占，也不替玩家决定感受。',
+      '3. 只补充剧情已确认的事实，不编造共同经历，不预设下一步行动。不要写分值或系统分析。',
+      '4. 总字数不超过 ' + wordLimit + ' 字',
+      '5. 只输出小传内容，不要任何前言后记、不要 markdown、不要复述角色卡',
+      '【格式】保留原来的四块结构：[core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines]'
+    ].join('\n');
     const userPrompt = '【角色名】' + charName + '\n\n【当前小传】\n' + oldBio + (chatHistory ? '\n\n【最近剧情参考】\n' + chatHistory : '') + '\n\n请输出重写后的小传。';
     const reply = await callOpeningModel(provider, sysPrompt, userPrompt);
     let text = String(reply || '').trim();
@@ -93,20 +101,19 @@
       const data = readMvuLatest();
       const ch = data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[charName];
       if (!ch) continue;
-      const newR = Number(ch.阶段值) || 0;
       const newStage = getRStageFromE(Number(ch.好感度) || 0);
       for (let j = 0; j < bios.length; j++) {
         const b = bios[j];
         try {
           const oldCurrent = String(b.versions.current.content || '');
           if (!oldCurrent) continue;
-          const revised = await _mb_rewriteForR(charName, oldCurrent, newR, newStage.name, b.wordLimit || 260, chatHistory);
+          const revised = await _mb_rewriteForR(charName, oldCurrent, newStage.desc, b.wordLimit || 260, chatHistory);
           if (!revised || !revised.trim()) continue;
           if (!b.versions || typeof b.versions !== 'object') b.versions = {};
           if (!Array.isArray(b.versions.history)) b.versions.history = [];
           b.versions.history.push({ content: oldCurrent, generatedAt: b.versions.current.generatedAt || b.createdAt || now, rValue: b.versions.current.rValue !== undefined ? b.versions.current.rValue : null });
           if (b.versions.history.length > 10) b.versions.history = b.versions.history.slice(-10);
-          b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newR, wordLimit: b.wordLimit || 260 };
+          b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newStage.r, wordLimit: b.wordLimit || 260 };
           b.updatedAt = now; b._pendingRewriteNotice = true; rewritten++;
         } catch (e) { console.warn('[Doki] R 重写失败：', e); }
       }
@@ -273,7 +280,7 @@
     mask.innerHTML = '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;font-family:sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">🎬 试镜中</div>' +
       '<div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:6px;">' + html + '</div></div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
     function closeMask() { try { mask.remove(); } catch (e) {} }
     mask.querySelector('#moon-aud-retry').addEventListener('click', async function() {
       const fb = String(mask.querySelector('#moon-aud-feedback').value || '').trim();

@@ -1,3 +1,17 @@
+  /* 供模型回看的正文副本。旧版报幕与未清理的状态块可能带有四维总值。
+     先摘掉整块再截取，避免只剩半行数据。不要替换正文里的自然称呼。 */
+  function storyTextForPrompt(mes) {
+    const text = stripMoonOrphanBlocksFromText(String(mes || '')).text;
+    return text.replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '')
+      .replace(/<Commands>[\s\S]*?<\/Commands>/gi, '')
+      .replace(/<StatusPlaceHolderImpl\s*\/?>/gi, '')
+      .replace(GALGAME_ENDING_BRACKET_RE, '').replace(GALGAME_ENDING_XML_RE, '')
+      .replace(/[\[〔【［]\s*Sylveina\s*[|｜:：][^\]〕】］\r\n]*[\]〕】］]/gi, '')
+      .replace(/^[ \t]*▸[ \t]*攻略角色[：:][^\r\n]*结局路线[：:][^\r\n]*/gm, '')
+      .replace(/^[ \t]*▸[ \t]*终局四维[：:][^\r\n]*/gm, '')
+      .trim();
+  }
+
   function collectChatHistoryContext(maxChars) {
     maxChars = maxChars || 4000;
     const out = { chat: '', playerName: '', playerPersona: '' };
@@ -12,7 +26,7 @@
         const lines = []; let total = 0;
         for (let i = ctx.chat.length - 1; i >= 0 && total < maxChars; i--) {
           const m = ctx.chat[i]; if (!m) continue;
-          let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').trim();
+          let text = storyTextForPrompt(m.mes);
           if (!text) continue;
           if (text.length > 600) text = text.slice(0, 600) + '……';
           lines.unshift((m.is_user ? '【玩家】' : '【角色】') + text);

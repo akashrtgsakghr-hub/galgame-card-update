@@ -118,9 +118,8 @@
     layer.appendChild(live);
     layer.appendChild(spot);
     layer.appendChild(card);
-    /* 挂到 body：面板本身是滚动容器，放在里面会被裁掉，
-       某些祖先还有 backdrop-filter，会把 fixed 变成相对它的绝对定位。 */
-    (mainDoc.body || panel).appendChild(layer);
+    /* 与主面板同级，避开面板滚动裁切和主题的独立图层。 */
+    mountMoonOverlay(layer);
 
     const st = {
       panel: panel,
@@ -135,6 +134,7 @@
       resizeObs: null,
       reposition: function() { positionTour(st); },
       onKey: function(e) {
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
         if (e.key === 'Escape') { e.preventDefault(); closeTour(true); return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); stepTour(st, 1); return; }
         if (e.key === 'ArrowLeft') { e.preventDefault(); stepTour(st, -1); return; }

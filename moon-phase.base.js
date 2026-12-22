@@ -91,7 +91,7 @@
   const _mb_CFG = {
     v: '1.2.4', t: 15000, r: 2, c: 96, w: 64,
     p: {
-      a: 'You are a casting director. Read the character sheet. Distill the soul essence of this character.',
+      a: 'You are a casting director. Distill the character from the sheet. Where supported, capture what they notice, how they show or withhold feelings, and how this varies by situation. Avoid stock gestures based on personality labels.',
       b: 'Output 4 blocks in this order: [core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines].',
       c: 'No background story. No appearance. No external plot. Soul only. Total length must not exceed {W} characters.',
       d: 'You are an actor in an audition. Read the soul profile and perform a single-person scene.',
@@ -263,38 +263,39 @@
 
        负档沿用旧口径（-20 一档），命名与正档同语感：
        疏远 / 嫌隙 / 交恶 / 结仇 / 死敌。 */
-    if (e <= -80) return { r: -5, name: '死敌', desc: '已经动手，没有回头路' };
-    if (e < -60) return { r: -4, name: '结仇', desc: '公开对立，不再掩饰' };
-    if (e < -40) return { r: -3, name: '交恶', desc: '见面就刺，话里带刃' };
-    if (e < -20) return { r: -2, name: '嫌隙', desc: '有了芥蒂，能不往来就不往来' };
-    if (e < 0) return { r: -1, name: '疏远', desc: '客气，但刻意保持距离' };
-    if (e <= 16) return { r: 0, name: '陌生人', desc: '不认识，也谈不上印象' };
-    if (e <= 33) return { r: 1, name: '熟人', desc: '认得，会打招呼，有事能说上两句' };
-    if (e <= 50) return { r: 2, name: '朋友', desc: '能聊私事，愿意帮忙' };
-    if (e <= 67) return { r: 3, name: '亲友', desc: '关系非常亲近的朋友，愿意示弱、愿意托付小事' };
-    if (e <= 84) return { r: 4, name: '知己', desc: '你的判断会影响Ta的选择，反过来也一样' };
-    return { r: 5, name: '灵魂伴侣', desc: '此生只有这一个' };
+    /* name 仅给玩家看。desc 只描述角色对玩家的感情厚度，不给双方定身份或安排动作。 */
+    if (e <= -80) return { r: -5, name: '死敌', desc: '敌意极深，对玩家几乎没有信任，隔阂极难消解' };
+    if (e < -60) return { r: -4, name: '结仇', desc: '对玩家有很深的怨意和强烈的对立感，信任极少' };
+    if (e < -40) return { r: -3, name: '交恶', desc: '反感和抵触已很明显，对玩家很难放心' };
+    if (e < -20) return { r: -2, name: '嫌隙', desc: '对玩家有明显的芥蒂，信任有限，心里存着戒备' };
+    if (e < 0) return { r: -1, name: '疏远', desc: '心里有些隔阂，对玩家仍有顾虑' };
+    if (e <= 16) return { r: 0, name: '陌生人', desc: '感情基础尚浅，对玩家的信任和牵挂还很有限' };
+    if (e <= 33) return { r: 1, name: '熟人', desc: '对玩家已有些熟悉和好感，信任刚开始积累' };
+    if (e <= 50) return { r: 2, name: '朋友', desc: '对玩家有稳定的亲近感和信任，会在意对方的感受' };
+    if (e <= 67) return { r: 3, name: '亲友', desc: '感情亲厚，平日里会惦记玩家，在对方面前感到放松、安心' };
+    if (e <= 84) return { r: 4, name: '知己', desc: '玩家在心里分量很重，信任深到足以托付心事。对方的喜忧也牵动着自己，即使意见不同，依然真切地在乎对方' };
+    return { r: 5, name: '灵魂伴侣', desc: '玩家是生命中极为重要的人。这份信赖与牵挂深厚而持久，已经融入日常，短暂的分歧很难动摇它' };
   }
 
-  /* 欲望（肉体值 P）阶段表：注入给 AI 时只给阶段名与定义，不暴露具体数字 */
+  /* 欲望（肉体值 P）阶段表：模型只读描述。 */
   function getPStageFromP(P) {
     const p = Number(P) || 0;
     if (p < 0) return { lv: -1, name: '生理排斥', desc: '对亲密接触存在抵触或反感' };
     if (p < 10) return { lv: 0, name: '心如止水', desc: '没有明显生理悸动或欲望波动' };
-    if (p < 30) return { lv: 1, name: '隐约心动', desc: '偶尔会被靠近、气息或细节撩动，很快能压回平常' };
-    if (p < 55) return { lv: 2, name: '暗生渴望', desc: '对对方有明显的身体吸引，独处或贴近时容易分神' };
-    if (p < 80) return { lv: 3, name: '情难自抑', desc: '渴望强烈，稍一触碰或试探就很难保持冷静克制' };
-    return { lv: 4, name: '欲念汹涌', desc: '强烈渴求亲密接触，理智防线极易松动' };
+    if (p < 30) return { lv: 1, name: '隐约心动', desc: '偶有短暂、轻微的身体吸引' };
+    if (p < 55) return { lv: 2, name: '暗生渴望', desc: '能明显感到身体上的吸引' };
+    if (p < 80) return { lv: 3, name: '情难自抑', desc: '身体上的吸引强烈而持续' };
+    return { lv: 4, name: '欲念汹涌', desc: '欲望极强，很难忽略，仍有自己的意愿和边界' };
   }
 
-  /* 嫉妒（嫉妒值 I）阶段表：注入给 AI 时只给阶段名与定义，不暴露具体数字 */
+  /* 嫉妒（嫉妒值 I）阶段表：模型只读描述。 */
   function getIStageFromI(I) {
     const i = Number(I) || 0;
-    if (i < 0) return { lv: -1, name: '疏离无感', desc: '对对方与他人的互动毫无在意，甚至刻意抽离' };
-    if (i < 10) return { lv: 0, name: '平静无波', desc: '没有醋意或独占波动，心态平和' };
-    if (i < 30) return { lv: 1, name: '微有芥蒂', desc: '注意到对方和别人走近时会有点不舒服，但不会明说' };
-    if (i < 55) return { lv: 2, name: '暗暗吃味', desc: '醋意已较明显，容易因第三方出现而介意、别扭或试探' };
-    if (i < 80) return { lv: 3, name: '醋意翻涌', desc: '占有情绪强烈，难以忽略第三方存在，情绪和态度容易外露' };
+    if (i < 0) return { lv: -1, name: '疏离无感', desc: '对独占玩家的关注毫无兴趣' };
+    if (i < 10) return { lv: 0, name: '平静无波', desc: '没有明显的醋意或独占欲' };
+    if (i < 30) return { lv: 1, name: '微有芥蒂', desc: '对玩家和别人走近略有介意' };
+    if (i < 55) return { lv: 2, name: '暗暗吃味', desc: '玩家和别人走近时，心里有明显的醋意' };
+    if (i < 80) return { lv: 3, name: '醋意翻涌', desc: '醋意强烈，很在意玩家把关注分给别人' };
     return { lv: 4, name: '执念深重', desc: '独占欲与嫉妒极强，极度在意对方把注意力分给别人（具体表现仍受人设与安全锁约束）' };
   }
 
@@ -718,6 +719,20 @@
   }
 
   // 收集对话历史上下文（给 AI 用）
+  /* 供模型回看的正文副本。旧版报幕与未清理的状态块可能带有四维总值。
+     先摘掉整块再截取，避免只剩半行数据。不要替换正文里的自然称呼。 */
+  function storyTextForPrompt(mes) {
+    const text = stripMoonOrphanBlocksFromText(String(mes || '')).text;
+    return text.replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '')
+      .replace(/<Commands>[\s\S]*?<\/Commands>/gi, '')
+      .replace(/<StatusPlaceHolderImpl\s*\/?>/gi, '')
+      .replace(GALGAME_ENDING_BRACKET_RE, '').replace(GALGAME_ENDING_XML_RE, '')
+      .replace(/[\[〔【［]\s*Sylveina\s*[|｜:：][^\]〕】］\r\n]*[\]〕】］]/gi, '')
+      .replace(/^[ \t]*▸[ \t]*攻略角色[：:][^\r\n]*结局路线[：:][^\r\n]*/gm, '')
+      .replace(/^[ \t]*▸[ \t]*终局四维[：:][^\r\n]*/gm, '')
+      .trim();
+  }
+
   function collectChatHistoryContext(maxChars) {
     maxChars = maxChars || 4000;
     const out = { chat: '', playerName: '', playerPersona: '' };
@@ -732,7 +747,7 @@
         const lines = []; let total = 0;
         for (let i = ctx.chat.length - 1; i >= 0 && total < maxChars; i--) {
           const m = ctx.chat[i]; if (!m) continue;
-          let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').trim();
+          let text = storyTextForPrompt(m.mes);
           if (!text) continue;
           if (text.length > 600) text = text.slice(0, 600) + '……';
           lines.unshift((m.is_user ? '【玩家】' : '【角色】') + text);
@@ -2126,6 +2141,19 @@
   function firstMeetMode() { try { return getSettings().firstMeetMode === 'dice' ? 'dice' : 'hybrid'; } catch (e) { return 'hybrid'; } }
   function firstMeetFloorOn() { try { return getSettings().firstMeetFloor !== false; } catch (e) { return true; } }
 
+  /* 自动提示和自动掷骰必须认同一批新人。旧档可能已有感情记录，却还挂着待结算。
+     真正延后的新人即使先扣了分，也可以等到第一次正向判定。面板主动补掷单独处理。 */
+  function needsFirstMeet(ch) {
+    if (isCharSkeleton(ch)) return false;
+    const q = ch._quota || {};
+    if (q._firstMeetDone === true || q._初见 || q._开局待判定 === true) return false;
+    const prior = ch._关系先验 || {};
+    if (prior.已有关系 === true || prior.共处时长 ||
+        (prior.关系 && !/^(?:陌生人?|初见|初识|不认识|无|未知)$/.test(String(prior.关系).trim()))) return false;
+    const e = Number(ch.好感度) || 0;
+    return e === 0 || (e < 0 && q._初见待结算 === true && q._初见等首次加好感 === true);
+  }
+
   /* ── 初见骰子：全系统唯一的掷骰入口 ──────────────────────
      档位（优势/劣势）可以由 AI 给——它读过角色卡，判断「玩家设定踩中了哪些喜好」是它的强项；
      但最终数值一定在这里掷出来，AI 写的任何「好感度=XX」都不进这条链路。
@@ -2238,6 +2266,11 @@
   }
   /* ───────────────────────────────────────────────────────── */
   const modalQueue = []; let isModalShowing = false;
+  /* 面板和弹窗要做同级节点。酒馆主题若给 body 设置 transform 或 isolation，
+     body 里的弹窗即使层级再高，也会被挂在 html 下的主面板盖住。 */
+  function mountMoonOverlay(layer) {
+    (mainDoc.documentElement || mainDoc.body).appendChild(layer);
+  }
   /* 右上角 ×：弹窗一直有底部的「关闭 / 取消」，但玩家找不到时会觉得「退不出去」。
      统一给所有弹窗补一个显眼的 ×，它只负责关掉当前弹窗（不触发确认写入）。 */
   const MOON_MODAL_X_BTN = '<button type="button" id="moon-modal-x" aria-label="关闭" title="关闭" style="position:absolute;top:10px;right:12px;z-index:2;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.65);color:#cbd5e1;font-size:16px;line-height:1;cursor:pointer;font-family:inherit;padding:0;">×</button>';
@@ -2249,9 +2282,29 @@
     try { task(onDone); } catch (e) { try { console.warn('[Doki] 弹窗任务异常：', e); } catch (e2) {} onDone(); }
   }
 
+  /* 只有列表主动打开的子窗才借用它的队列位置。临时摘下列表而不调用
+     已包装的 remove()，这样勾选、滚动和监听器都保留，后台公告继续排队。 */
+  function presentMoonDialog(parentMask, render) {
+    if (!parentMask) return enqueueModal(render);
+    if (mainDoc.getElementById('moon-modal-mask') !== parentMask) return;
+    const focused = mainDoc.activeElement;
+    const scrolls = [parentMask.firstElementChild, parentMask.querySelector('[data-moon-scroll]')]
+      .filter(Boolean).map(function(el) { return { el: el, top: el.scrollTop }; });
+    parentMask.parentNode.removeChild(parentMask);
+    const finish = function(committed) {
+      if (committed) { parentMask.remove(); return; }
+      mountMoonOverlay(parentMask);
+      scrolls.forEach(function(item) { item.el.scrollTop = item.top; });
+      if (focused && parentMask.contains(focused)) {
+        try { focused.focus({ preventScroll: true }); } catch (e) {}
+      }
+    };
+    try { render(finish); } catch (e) { finish(false); throw e; }
+  }
+
   function showModalDialog(title, html, onConfirm, opts) {
     opts = opts || {};
-    enqueueModal(function(done) {
+    presentMoonDialog(opts.parentMask, function(done) {
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
@@ -2266,7 +2319,7 @@
         closeThis();
       };
       mainDoc.addEventListener('keydown', onEsc, true);
-      mainDoc.body.appendChild(mask);
+      mountMoonOverlay(mask);
       wrapMaskClose(mask, function() {
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
         done();
@@ -2281,7 +2334,8 @@
 
   function showModalDialogCancelable(title, html, onConfirm, onCancel, opts) {
     opts = opts || {};
-    enqueueModal(function(done) {
+    presentMoonDialog(opts.parentMask, function(done) {
+      let committed = false;
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
@@ -2296,12 +2350,23 @@
         closeCancel();
       };
       mainDoc.addEventListener('keydown', onEsc, true);
-      mainDoc.body.appendChild(mask);
+      mountMoonOverlay(mask);
       wrapMaskClose(mask, function() {
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
-        done();
+        done(committed);
       });
-      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() { if (typeof onConfirm === 'function') { try { onConfirm(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
+      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() {
+        if (typeof onConfirm === 'function') {
+          try {
+            const result = onConfirm();
+            if (opts.parentMask && result === false) return;
+            committed = true;
+          } catch (e) {
+            if (opts.parentMask) { toast('操作失败，请重试', 'warning'); return; }
+          }
+        }
+        mask.remove();
+      });
       mask.querySelector('#moon-modal-cancel').addEventListener('click', closeCancel);
       const xBtn = mask.querySelector('#moon-modal-x');
       if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} closeCancel(); });
@@ -2319,7 +2384,7 @@
         mask.className = 'mp-pixel-modal';
         mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
         mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;max-height:60dvh;overflow-y:auto;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-step-next" style="flex:1;padding:11px;border-radius:9px;border:1px solid transparent;background:linear-gradient(135deg,#0369a1,#0c4a6e);color:#f4f1ea;font-size:12.5px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认，进行下一步') + '</button></div></div>';
-        mainDoc.body.appendChild(mask);
+        mountMoonOverlay(mask);
         let resolved = false;
         function finish() { if (resolved) return; resolved = true; try { mask.remove(); } catch (e) {} try { resolve(); } catch (e) {} }
         const onEsc = function(ev) {
@@ -2474,7 +2539,7 @@
     mask.innerHTML = withArcade
       ? '<div class="mp-arcade-box" style="position:relative;"><button type="button" id="moon-arcade-dismiss" aria-label="收起小游戏" style="position:absolute;right:9px;top:9px;z-index:5;border:1px solid #bd82a9;background:#211525;color:#ffe8f5;padding:7px 10px;font:12px monospace;cursor:pointer;">收起 ×</button><div class="mp-arcade-brand">★ MOON ARCADE ★</div><div class="mp-arcade-title" id="moon-loading-text">' + text + '</div><div class="mp-arcade-hud"><span>SCORE <b id="moon-arcade-score">00000</b></span><span>HI <b id="moon-arcade-hi-score">' + String(getArcadeHighScore()).padStart(5, '0') + '</b></span></div><div class="mp-arcade-record-time" id="moon-arcade-record-time">RECORD TIME · ' + formatArcadeRecordTime(getArcadeRecord().achievedAt, getArcadeHighScore()) + '</div><iframe id="moon-arcade-frame" class="mp-arcade-frame" title="离线像素小游戏" sandbox="allow-scripts"></iframe><div class="mp-arcade-session-stats" id="moon-arcade-session-stats"></div><div class="mp-arcade-state" id="moon-arcade-state">空格 / ↑ / 点击游戏画面跳跃</div><div class="mp-arcade-foot">本地离线运行 · 成绩按当前聊天保存 · 收起后可从系统面板随时再玩</div></div>'
       : '<div class="mp-loading-box"><div style="margin-bottom:12px;" id="moon-loading-text">⏳ ' + text + '</div><div class="mp-loading-track"><div class="mp-loading-bar"></div></div><div style="font-size:10.5px;color:#d68cbd;margin-top:8px;">请稍候</div></div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
     if (withArcade) {
       mountArcadeRunner(mask);
       const dismiss = mask.querySelector('#moon-arcade-dismiss');
@@ -2793,22 +2858,19 @@ async function _collectAllWorldbooks(includeDisabled) {
     for (const g of gateLogs) {
       if (g.type === 'event_update' && g.event && g.event.type === 'first_meet') {
         const r = g.event.result;
-        const stName = (typeof getRStageFromE === 'function' && r && r.newE !== undefined) ? getRStageFromE(r.newE).name : '';
-        lines.push('【' + g.char + '】初见判定完成（' + (r.tier || '已结算') + (stName ? '，当前关系阶段：' + stName : '') + '）。');
-        lines.push('  → 叙事要求：根据新的关系阶段自然演绎角色对玩家的第一印象，不要在正文里提及骰点或具体数值。');
+        lines.push('【' + g.char + '】初见判定已结算（' + (r.tier || '已结算') + '），感情厚度以本轮资料为准。保留已有经历，正文不提骰点或分值。');
       } else if (g.type === 'event_update' && g.event && g.event.type === 'debuff') {
         const r = g.event.result;
-        const afterStage = (typeof getRStageFromE === 'function' && r && r.newE !== undefined) ? getRStageFromE(r.newE).name : '';
-        lines.push('【' + g.char + '】玩家触发核心雷点，进入冷战期 ' + r.days + ' 天' + (afterStage ? '（当前关系阶段：' + afterStage + '）' : '') + '。');
+        lines.push('【' + g.char + '】玩家触发核心雷点，进入冷战期 ' + r.days + ' 天。');
         lines.push('  → 状态说明：冷战标记、持续时间与脱困条件由脚本记录；不规定角色必须采取何种具体言行，不要在正文中猜测数值变化。');
       }
       if (g.type === 'gate_enter') {
-        lines.push('【' + g.char + '】已到达当前关系阶段（' + getRStageFromE(g.E).name + '）的破门节点。');
+        lines.push('【' + g.char + '】已到达破门节点。');
         lines.push('  → 进入破门期：本档的关系权限尚未解锁（表白、承诺这类"跨档"内容要等这次破门）。关系与状态照常随剧情走，不冻结。');
         lines.push('  → 状态说明：破门期只影响解锁，不规定角色必须如何回应玩家。');
       } else if (g.type === 'gate_success') {
         lines.push('【' + g.char + '】破门成功！由' + g.side + '掷骰成功。');
-        lines.push('  → 本档关系权限已解锁（当前阶段：' + getRStageFromE(g.E != null ? g.E : (Number(g.newR) || 0) * 17).name + '）。');
+        lines.push('  → 本次关系权限已解锁，保留双方原有的关系性质。');
         lines.push('  → 状态说明：解锁只代表"可以走到这一步"，具体关系表现仍由角色性格和实际剧情决定。');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + String(r.result || '').replace(/E\s*-\s*\d+(?:\.\d+)?/gi, '关系受损')); }
       } else if (g.type === 'gate_roll') {
@@ -2844,7 +2906,12 @@ async function _collectAllWorldbooks(includeDisabled) {
      「不得谈长期承诺」这类禁令。做法本身能防住「数值封顶了、演出还在往前冲」，
      但它假设关系是从零长起来的——遇到「设定里就是相处三年的兄妹」，
      这套禁令会把老熟人判成越界，而且和玩家自己的世界书正文打架。
-     现在只给数值和阶段名，演到什么程度交给世界书与玩家设定。 */
+     在所有叙事入口共用纯描述，避免把玩家界面的名称当成双方身份。 */
+  function describeFeelingsForPrompt(ch) {
+    return '感情厚度：' + getRStageFromE(ch.好感度).desc +
+      '｜欲望：' + getPStageFromP(ch.肉体值).desc +
+      '｜醋意：' + getIStageFromI(ch.嫉妒值).desc;
+  }
 
   /* ── 角色档案绿灯触发筛选（按需注入） ────────────────────────────────
      规则：像酒馆绿灯世界书一样，只把「本轮最近对话里提到、或被酒馆世界书激活」的
@@ -2951,13 +3018,16 @@ async function _collectAllWorldbooks(includeDisabled) {
   function injectEventPrompt() {
     try {
       const data = readMvuLatest();
-      if (!data || !data.stat_data || !data.stat_data.角色) return;
-      const chars = data.stat_data.角色;
+      const chars = data && data.stat_data && data.stat_data.角色;
+      if (!chars || !Object.keys(chars).some(function(k) {
+        return k !== '示例角色' && k !== 'You' && k !== '你' && !isCharSkeleton(chars[k]);
+      })) {
+        callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
+        return;
+      }
       const world = data.stat_data.世界 || {};
-      const allActiveKeys = Object.keys(chars).filter(function(k) { return k !== '示例角色' && k !== 'You' && k !== '你'; });
-      if (allActiveKeys.length === 0) return;
       /* 绿灯按需触发：只注入最近对话提到或世界书激活的角色档案，未提及角色不占上下文 */
-      const activeKeys = getGreenLightCharNames(chars);
+      const activeKeys = getGreenLightCharNames(chars).filter(function(n) { return !isCharSkeleton(chars[n]); });
       if (activeKeys.length === 0) {
         /* 全员离场 ≠ 什么都不用告诉 AI。以前这里直接置空，模型连 [MoonPhase] 模板、
            世界时间推进规则都看不到，只好瞎编时间或把角色凭空拉回来。
@@ -2979,38 +3049,29 @@ async function _collectAllWorldbooks(includeDisabled) {
         callSetPrompt(PROMPT_KEY + '_event', sp.join('\n'), 0, 1, false);
         return;
       }
-      const multiCard = getCardMode() === 'multi';
       const lines = [];
-      /* ── 当前状态：只注入各维度所处阶段及对应阶段定义，不向 AI 暴露具体数值 ────────── */
-      lines.push('════ 当前状态 · 唯一事实来源（只提供阶段与定义，不提供具体数值） ════');
+      lines.push('════ 本轮角色状态 · 各人对玩家的感受 ════');
       activeKeys.forEach(function(name) {
         const ch = chars[name]; if (!ch) return;
-        const E = Number(ch.好感度) || 0; const P = Number(ch.肉体值) || 0;
-        const I = Number(ch.嫉妒值) || 0; const R = Number(ch.阶段值) || 0;
-        const stage = getRStageFromE(E);
-        const pStage = getPStageFromP(P);
-        const iStage = getIStageFromI(I);
         const address = String(ch.对玩家称呼 || '').trim();
         const _trHead = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
         const _coolHead = [];
         if (_trHead && _trHead.正冷却 > 0) _coolHead.push('正向冷却剩 ' + _trHead.正冷却 + ' 轮');
         if (_trHead && _trHead.负冷却 > 0) _coolHead.push('负向冷却剩 ' + _trHead.负冷却 + ' 轮');
-        lines.push('· ' + name +
-          '｜关系阶段：' + stage.name + '（' + stage.desc + '）' +
-          '｜欲望阶段：' + pStage.name + '（' + pStage.desc + '）' +
-          '｜嫉妒阶段：' + iStage.name + '（' + iStage.desc + '）' +
+        lines.push('· ' + name + '｜' + describeFeelingsForPrompt(ch) +
           '｜情绪 ' + String(ch.情绪 || '😐') + '｜' + (isCharAway(ch) ? '不在场' : '在场') +
           (_coolHead.length ? '｜' + _coolHead.join('，') : '') +
           (address ? '｜已登记对玩家称呼「' + address + '」' : ''));
         if (address) {
           lines.push('  对玩家的专属称呼已固定为「' + address + '」；后续自然使用，不要擅自更改，也不要每句话都重复。');
-        } else if (E >= 58 || R >= 3) {
-          lines.push('  关系已达到可形成专属称呼的阶段。本轮请根据角色性格与相处经历，创造一个专属称呼，并在 [MoonPhase] 的 [角色|' + name + '] 段内加一行：对玩家称呼=<称呼>（只生成一次，不用模板化的“亲爱的”）。');
+        } else if (!isCharAway(ch) && getRStageFromE(ch.好感度).r >= 3) {
+          lines.push('  按既有关系、角色习惯和相处经历登记对玩家的称呼，可沿用原称呼，无需在正文特意改口。仅首次在 [MoonPhase] 的 [角色|' + name + '] 段内加一行：对玩家称呼=<称呼>。');
         }
       });
-      lines.push('→ 脚本只负责好感/亲密的加减结果及所处阶段，不规定这一档该如何表现——相处分寸一律以世界书和玩家设定为准；世界书与本段冲突时以世界书为准。');
-      lines.push('→ 阶段不是行为指令：它只说明「现在有多少关系基础」；关系判断已完成，不要在正文里自评关系，也不要写「好感度=XX」、Phase.xxx 或「关系阶段分析」。');
-      lines.push('→ 阶段硬约束（唯一一条）：不得在缺乏正文事件支撑的情况下，表现出超出各角色当前关系阶段所能支撑的关系基础（长期默契、深厚信任、稳定依恋、伴侣式关系）；此条只限制无依据的关系基础，不限制具体行为。');
+      lines.push('→ 感情厚度只说明玩家在该角色心里的分量。亲情、友情、同伴情、爱情都可以很深，具体关系与相处分寸以世界书、玩家设定和角色卡为准。');
+      lines.push('→ 同样在意一个人，每个角色在意的细节、愿意说出口的话和会做的事都可能不同。结合各自的性格、相处习惯和眼前处境，决定此刻是否表露、如何表露。');
+      lines.push('→ 内敛的人也能牵挂很深，热情的人也未必亲近。欲望、醋意与感情厚度彼此独立。');
+      lines.push('→ 尊重既有经历、当下矛盾和个人边界，不凭空补写往事、替玩家表态或擅自改变关系。正文不复述分值或分析关系。');
       lines.push('');
       const presentKeys = [];
       activeKeys.forEach(function(name) {
@@ -3022,9 +3083,9 @@ async function _collectAllWorldbooks(includeDisabled) {
           return;
         }
         presentKeys.push(name);
-        if (q._firstMeetDone !== true) {
+        if (needsFirstMeet(ch)) {
           const _fmDeferred = q._初见等首次加好感 === true;
-          lines.push('【' + name + '】' + (_fmDeferred ? '初次心动尚未结算' : '首次登场！'));
+          lines.push('【' + name + '】' + (_fmDeferred ? '初见判定暂缓' : '初见判定待结算'));
           if (firstMeetMode() === 'dice') {
             lines.push(_fmDeferred
               ? '  初见骰等第一次实际涨好感时由脚本掷出；本轮没有真正涨好感就不掷，也不要自己写好感数字。'
@@ -3054,34 +3115,34 @@ async function _collectAllWorldbooks(includeDisabled) {
         const days = Number(es._距离主线天数);
         if (!isNaN(days) && isFinite(days)) {
           if (days <= 0) lines.push('  ⚡ 主线节点已触发：全力演绎当前剧情，不得回避核心冲突。');
-          else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：快速升温，为即将到来的大事件做最后铺垫。');
+          else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：加快主线节奏，为即将到来的大事件做最后铺垫。');
           else if (days <= 9) lines.push('  ⚠️ 距主线节点还有 ' + Math.floor(days) + ' 天：开始铺垫、埋伏笔。');
         }
-        if (q.R阶段门 === true) lines.push('  ⚠️ 破门期：这一档的关系权限尚未解锁（表白/承诺这类跨档内容要等破门成功）；正常互动照常推进。');
+        if (q.R阶段门 === true) lines.push('  ⚠️ 破门期只暂缓新的表白或承诺等跨档结果，已有的感情、关系和日常相处照常延续。');
         const _prior = ch._关系先验;
         if (_prior && (_prior.关系 || _prior.共处时长)) {
           const _pRel = String(_prior.关系 || '').trim();
           const _past = String(_prior.共处时长 || '').trim();
           if (_pRel || _past) {
-            lines.push('  🧷 关系底子：' + (_pRel || '已认识') + (_past ? '（' + _past + '）' : '') + '，演出手法要匹配既有关系，不要因为当前数值不高，就把老熟人演成刚认识。');
+            lines.push('  🧷 建档时的关系背景：' + (_pRel || '已认识') + (_past ? '（' + _past + '）' : '') + '。保留这段经历，当前的亲疏按本轮感情厚度理解。');
           }
         }
         const db = q._debuff || {};
-        if (db.冷战期 === true) lines.push('  💣 冷战期标记仍有效：持续时间与解除由脚本判定；仅提供关系背景，不指定固定言行。');
+        if (db.冷战期 === true) lines.push('  💣 冷战期仍有效，感情深也可能有尚未化解的矛盾。保留受伤的缘由与当下边界，解除由脚本判定。');
         const E = Number(ch.好感度) || 0; const P = Number(ch.肉体值) || 0; const I = Number(ch.嫉妒值) || 0;
-        if (E < 0 || P < 0 || I < 0) lines.push('  🌑 当前存在负值记录：描述关系/状态曾受损，不要求角色必须敌视或自我否定。');
-        if (q.表白期已通过 === true) lines.push('  💗 表白期已通过：关系已进入新阶段。');
+        if (E < 0 || P < 0 || I < 0) lines.push('  🌑 当前存在负值记录，只影响相应维度，不推断其他感受或强制敌视。');
+        if (q.表白期已通过 === true) lines.push('  💗 表白期已通过，沿用剧情中已确认的关系。');
         else if (q.表白期排除 === true) lines.push('  🚫 此角色已排除表白期（' + (q.表白期排除理由 || '无理由') + '）。');
       });
       lines.push('');
       lines.push('🔎【本轮判定规则（所有在场角色共用，写进下方 [MoonPhase] 对应角色段的 判定= 行）】');
       lines.push('· 格式：判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句依据（引正文）');
-      lines.push('· 只判已经发生的事；依据写不出就判「无」，不要为了给分编理由。方向、心情、程度分开判：Ta 心情差 ≠ 好感下降；Ta 拒绝你 ≠ 该扣分。');
-      lines.push('· 数值由脚本按「程度 × 互动类型 × 难度 × 心情」自动换算，你不要自己报数。记忆恢复、生死关头、挑明、背叛、诀别写「重大 + 极大」，日常互动写「日常 + 普通」。');
+      lines.push('· 只判已经发生的事，分别看这件事对各人意味着什么。方向、心情、程度分开判，心情差或拒绝不等于好感下降。没有亲疏变化的依据就判「无」。');
+      lines.push('· 数值由脚本按「程度 × 互动类型 × 难度 × 心情」自动换算，你不要自己报数。程度看对该角色的实际影响。例：改变彼此命运的诀别可写「重大 + 极大」，一般日常互动可写「日常 + 普通」。');
       lines.push('· ⚠️ 不要写 [Sylveina|L|+|3.5] 这类已废弃的旧标签，也不要在末尾写单独的 s。');
       lines.push('【另外两维（可选，仅确实有波动时写在对应角色段内，无变化省略、不要写 +0）】');
-      lines.push('· 肉体 = 欲望/色欲强度（上限 100，与好感独立；不用真碰到，被撩/逼近/脑补都算）：轻微 +1~3，明显 +5~10，极强 +15+；泼冷水/打断写负值。');
-      lines.push('· 嫉妒 = 醋意（上限 100，单轮加分上限 +5）：第三方介入/冷落写 +0.5~5；被安抚或误会解除写负值如 -1~-3。');
+      lines.push('· 肉体 = 欲望强度（上限 100，与好感独立）：看角色实际感受，无需发生接触。轻微 +1~3，明显 +5~10，极强 +15+，确实消退才写负值。');
+      lines.push('· 嫉妒 = 醋意（上限 100，单轮加分上限 +5）：第三方介入或受冷落时，依各人反应，确实吃醋才写 +0.5~5。安抚后醋意消退写负值如 -1~-3。');
       lines.push('【统一大标签输出格式 · 必须在正文末尾，纯文本方括号包裹，玩家看不到】');
       lines.push('不要拆成零碎单行标签、不要用尖括号、不要套代码块。本轮在场（或本轮刚离场）有几个角色就写几段 [角色|名]，不设人数上限：');
       lines.push('[MoonPhase]');
@@ -3090,8 +3151,8 @@ async function _collectAllWorldbooks(includeDisabled) {
       lines.push('[角色|' + (presentKeys[0] || activeKeys[0] || '角色名') + ']');
       lines.push('在场=是');
       lines.push('情绪=<单个 emoji，本轮结束时的情绪>');
-      lines.push('心声=<15~25字第一人称内心话，每轮必须按本轮剧情重写，不得照抄上轮>');
-      lines.push('判定=日常|平|正|普通|一句引用正文的事实依据（无变化写：日常|平|无|依据）');
+      lines.push('心声=<15~25字第一人称，用该角色自己的口吻写此刻所想，不照抄上轮>');
+      lines.push('判定=类型|心情|正或负或无|程度|一句引用正文的事实依据（无变化示例：日常|平|无|依据）');
       lines.push('[/MoonPhase]');
       lines.push('（若有欲望/醋意波动，在对应角色段内补 肉体=±X 或 嫉妒=±X；没有就不要写。若上方提示需要起专属称呼，在段内补 对玩家称呼=<称呼>。）');
       lines.push('· 在场=是 / 否 是事实：是 = 人就在场景里（只是这一轮没说话不算不在场）；本轮刚离场的角色可写完离场前交代，段内只写 在场=否，不再写心声与判定；此前已不在场的角色正文不得写其台词动作，也不要下一轮又让他凭空出现，允许连续多轮不在场。');
@@ -3141,9 +3202,9 @@ async function _collectAllWorldbooks(includeDisabled) {
       lines.push('世界.地点=当前地点');
       lines.push('[角色|' + names[0] + ']');
       lines.push('在场=是');
-      lines.push('情绪=😊');
-      lines.push('心声=15~25字内心话');
-      lines.push('判定=日常|平|正|普通|一句依据');
+      lines.push('情绪=符合此刻心情的单个emoji');
+      lines.push('心声=各用自己的口吻写15~25字第一人称内心话');
+      lines.push('判定=类型|心情|正或负或无|程度|事实依据');
       lines.push('[/MoonPhase]');
       lines.push('有欲望/醋意补 肉体=±X / 嫉妒=±X；无新人跳过 建档=。玩家不可见。');
       _voiceTailNote = lines.join('\n');
@@ -3234,20 +3295,13 @@ async function _collectAllWorldbooks(includeDisabled) {
         return;
       }
       const lines = [
-        '【当前关系资料 · 绿灯按需触发 · 只声明阶段与定义，不提供具体数值】',
-        '以下仅列出本轮触发角色的当前阶段与定义（不规定具体表现，以世界书与角色卡为准）。阶段已由脚本判定完成，请勿在正文讨论「我们算什么关系」或猜测具体分值；小抄与旧对话不得覆盖或擅自升级这份记录。'
+        '【当前关系资料 · 角色对玩家的感受】',
+        '小抄和回忆中的旧态度只代表当时。感情同样深，表达也因人、因情境而异，不套用同一套反应。计分冷却只影响结算。'
       ];
       triggeredNames.forEach(function(name) {
         const ch = chars[name];
         if (!ch || isCharSkeleton(ch)) return;
-        const E = Number(ch.好感度) || 0;
-        const P = Number(ch.肉体值) || 0;
-        const I = Number(ch.嫉妒值) || 0;
-        const stage = getRStageFromE(E);
-        const pStage = getPStageFromP(P);
-        const iStage = getIStageFromI(I);
         const address = String(ch.对玩家称呼 || '').trim();
-        /* 关系事实：只陈述各维度所处阶段及定义，绝不注入具体数值。 */
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
         const _evTxt = (_jf && _jf.事件)
           ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
@@ -3255,7 +3309,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」：关系阶段=' + stage.name + '（' + stage.desc + '）；欲望阶段=' + pStage.name + '（' + pStage.desc + '）；嫉妒阶段=' + iStage.name + '（' + iStage.desc + '）；'
+        lines.push('角色「' + name + '」' + (isCharAway(ch) ? '（不在场，仅作背景）' : '') + '：' + describeFeelingsForPrompt(ch) + '｜'
           + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
@@ -3275,11 +3329,11 @@ async function _collectAllWorldbooks(includeDisabled) {
         '格式示例：',
         '[MoonPhase]',
         '[角色|长谷川茗]',
-        '判定=日常|平|正|普通|她把伞递过来，他接了',
+        '判定=类型|心情|正或负或无|程度|该角色本轮的事实依据',
         '[/MoonPhase]',
         '角色名必须用本轮剧情中实际互动的角色正名（写在 [角色|名字] 里），不要用昵称或称呼。',
         '若本轮与多个角色有互动，为每一个已建档在场角色各写一段 [角色|角色名] + 判定=。',
-        '没有写角色名的判定只会结算给「主要攻略对象」一个人，其他角色不会加分。'
+        '没有写角色名的判定只会结算给「主要互动角色」一个人，其他角色不会加分。'
       ].join('\n');
       callSetPrompt(PROMPT_KEY + '_cardmode', content, 0, 1, false);
     } else {
@@ -3301,14 +3355,14 @@ async function _collectAllWorldbooks(includeDisabled) {
       '🔒【系统约束：安全锁已开启】',
       '当前处于安全模式。所有角色的负向行为（愤怒、冷漠、算计、决裂）必须止步于心理层面。',
       '【绝对禁止】：实质性的肉体伤害、囚禁、致残、致死等极端行为。',
-      '即使角色处于深渊负数状态、敌对状态，或嫉妒阶段极高，也只能通过言语、眼神、疏远、决裂来表达敌意，绝不允许对玩家造成任何物理伤害。',
+      '负向状态或强烈醋意不会自动引发敌意。即使确有敌意，也只能在心理与言语层面依人设表达，绝不允许对玩家造成任何物理伤害。',
       '═══════════════════════════════════'
     ].join('\n') : [
       '═══════════════════════════════════',
       '⚠️【系统约束：安全锁已关闭】',
       '当前处于危险模式。允许角色将敌对行为升级到实质层面。',
       '· 若角色卡本身是危险/病态/反派型角色，在满足数值条件时，允许出现算计、囚禁、肉体伤害、甚至生命威胁等剧情。',
-      '· 若角色卡本身无害/柔弱/善良，即使嫉妒阶段极高，敌对表现也必须止步于自我毁灭或激烈决裂，严禁 OOC 强行让无害角色伤害玩家。',
+      '· 严禁让本性无害的角色违背人设伤害玩家。即使醋意极强，也不预设敌意、伤害或决裂，依各人的性格和剧情判断。',
       '具体行为上限完全由角色卡的核心人设决定。',
       '═══════════════════════════════════'
     ].join('\n');
@@ -4657,7 +4711,7 @@ function judgeTrackLine(ch) {
          老存档里 _firstMeetDone=false 的角色不许截胡，否则新人只能吃兜底档位。 */
       const firstMeetPending = activeCharNames.filter(function(n) {
         const c = chars[n];
-        return c && c._quota && c._quota._初见待结算 === true && c._quota._firstMeetDone !== true;
+        return c && c._quota && c._quota._初见待结算 === true && needsFirstMeet(c);
       });
       const firstMeetTagOwner = firstMeetPending.length ? firstMeetPending[0] : null;
 
@@ -4668,14 +4722,14 @@ function judgeTrackLine(ch) {
         const ch = chars[name];
         if (!ch || isCharSkeleton(ch)) continue;
         if (!ch._quota) ch._quota = {};
-        if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
         const oldEBeforeTurn = Number(ch.好感度) || 0;
 
         /* 三段式自动建档的 0 分新人：初见骰延后到第一次真正生效的正向判定，
-           不在开场、建档或普通回合流逝时预掷。已有初始分之人的待结算逻辑照旧。 */
-        const deferFirstMeet = ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true && ch._quota._firstMeetDone !== true;
-        if (!deferFirstMeet) {
+           不在开场、建档或普通回合流逝时预掷。已有关系不再重复结算初见。 */
+        const firstMeetDue = needsFirstMeet(ch);
+        const deferFirstMeet = firstMeetDue && ch._quota._初见等首次加好感 === true && ch._quota._初见待结算 === true;
+        if (firstMeetDue && !deferFirstMeet) {
           try {
             /* 初见骰子：建档时会当场掷一次并清掉「待结算」标记。
                这里兜的是另一种情况——建档当时写入失败、或者角色那时还没到场，
@@ -4945,8 +4999,12 @@ function judgeTrackLine(ch) {
           try { toast('《' + request.charName + '》可以进行周目结算了 —— 系统面板 → 人物图鉴与存档 → 回忆与结局，点「结算这一局」', 'success'); } catch (e) {}
         }
       });
-      if (gateLogs.length) { try { injectGateNotice(gateLogs); } catch (e) {} }
-      if (eventLogs.length) { try { injectGateNotice(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })); } catch (e) {} }
+      // 两类提醒共用一个提示位置。同一回合分别写入会让剧情事件覆盖初见、破门或冷战。
+      if (gateLogs.length || eventLogs.length) {
+        try {
+          injectGateNotice(gateLogs.concat(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })));
+        } catch (e) {}
+      }
       if (changedChars.length) {
         try {
           const msg = changedChars.map(function(c) {
@@ -5280,9 +5338,9 @@ function renderSettleTraceHtml(ch) {
     lines.push('═══════════════════════════════════');
     lines.push('⏳【月轨异动：时空流逝判定】');
     lines.push('世界时间跳跃了 ' + info.diffDays + ' 天（' + getModeLabel(info.mode) + '月相）。');
-    lines.push('【流逝结算】' + (info.delta > 0 ? '在场角色的关系氛围在相处流逝中有所回暖' : '在场角色的关系维持既有基调') + '（已由脚本自动结算，数值由状态卡统一展示，请勿在正文猜测具体分值）。');
+    lines.push('【流逝结算】各人的感情厚度以本轮角色资料为准，请勿在正文猜测具体分值。');
     lines.push('【系统时间结算】本次实际经过 ' + info.systemDays + ' 天；已用于倒计时、冷战期限与周期刷新。');
-    lines.push('→ 叙事要求：在接下来的剧情中自然体现这段时间流逝后的关系氛围。');
+    lines.push('→ 结合每个人的性格和已有经历写时间流逝后的反应，不假定这段时间大家都在一起或都变得更亲近。');
     lines.push('═══════════════════════════════════');
     callSetPrompt(PROMPT_KEY + '_jump', lines.join('\n'), 0, 1, false);
   }
@@ -5533,6 +5591,10 @@ function renderSettleTraceHtml(ch) {
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
     trySubscribe('message_swiped', onMessageDeletedOrSwiped);
     trySubscribe('chat_changed', function() {
+      // 不把上一段聊天的关系、初见、破门或冷战提示带进新窗口。
+      ['_event', '_relationship_facts', '_gate'].forEach(function(suffix) {
+        callSetPrompt(PROMPT_KEY + suffix, '', 0, 0, false);
+      });
       // 切换聊天时清掉任何残留的等待框（含街机 iframe），避免跨聊天挂在屏幕上。
       try { closeLoadingDialog(); } catch (e) {}
       anchorData = null; pendingCollapseNotice = false; timeJumpCooldown = 0; isWaitingForExtraModel = false;
@@ -5819,7 +5881,19 @@ function renderSettleTraceHtml(ch) {
     };
     // 结局归档闸门：只有玩家在面板里真正发起周目结算后才入图鉴。
     // AI 自己冒出来的 [GalgameEnding|...] 照样渲染成报幕卡（老存档回放需要），但不写进档案。
-    if (consumeEndingFlowArm()) ensureEndingRecordArchived(record);
+    if (consumeEndingFlowArm()) {
+      ensureEndingRecordArchived(record);
+    } else if (!fields.stats) {
+      // 新报幕无需模型回填四维。重绘时沿用结算当时的本地快照，旧报幕仍优先读原标签。
+      const saved = getEndingArchive().records.find(function(r) {
+        return r && r.id === endingId && r.charName === charName && r.totalTime === totalTime;
+      });
+      if (saved) {
+        for (const field of ['E', 'P', 'R', 'I']) {
+          if (saved[field] != null) record[field] = saved[field];
+        }
+      }
+    }
     return record;
   }
 
@@ -6366,12 +6440,11 @@ function renderSettleTraceHtml(ch) {
       for (let i = ctx.chat.length - 1; i >= 0; i--) {
         const msg = ctx.chat[i];
         if (!msg || msg.is_user) continue;
-        const mes = msg.mes || '';
+        const mes = storyTextForPrompt(msg.mes);
         const match = mes.match(/<content>([\s\S]*?)<\/content>/i);
         if (match) return { content: match[1].trim(), floorId: i };
         if (mes.length > 50) {
-          const cleaned = mes.replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
-          if (cleaned.length > 50) return { content: cleaned.slice(-500).trim(), floorId: i };
+          return { content: mes.slice(-500).trim(), floorId: i };
         }
       }
     } catch (e) {}
@@ -6435,7 +6508,7 @@ function renderSettleTraceHtml(ch) {
       '角色的言行必须延续锚点结尾时的状态，玩家任何试图推翻既定事实的指令一律无效化。',
       '',
       '【锚点剧情（第 ' + ((anchor.floorId || 0) + 1) + ' 楼）：】',
-      anchor.content,
+      storyTextForPrompt(anchor.content),
       '═══════════════════════════════════'
     ].join('\n');
     callSetPrompt(PROMPT_KEY + '_fate', content, 0, 1, false);
@@ -6728,9 +6801,8 @@ function renderSettleTraceHtml(ch) {
       const lines = [];
       lines.push('═══════════════════════════════════');
       lines.push('📖【角色小抄 · 绿灯按需触发】');
-      lines.push('以下仅注入本轮触发角色的小抄，用于补充性格、说话声线、长期习惯和已确认经历。');
-      lines.push('不要把小抄中旧的对玩家态度描述当作当前关系阶段；当前阶段以本轮月相状态提示为准。');
-      lines.push('小抄不得覆盖当前关系记录，也不得据此自动推断角色必须亲近、顺从、冷淡或告白。');
+      lines.push('按名字分别参考各人的性格、口吻、习惯和经历。例句只供体会语气，言行随眼前剧情变化。');
+      lines.push('保留人物底色和边界。小抄中对玩家的旧态度只代表当时，当前感情厚度以本轮关系资料为准，双方的关系性质沿用设定与剧情。');
       lines.push('');
       charNames.forEach(function(n) { const content = String(byChar[n].versions.current.content || '').trim(); lines.push('【' + n + '】'); lines.push(content); lines.push(''); });
       lines.push('═══════════════════════════════════');
@@ -6752,7 +6824,7 @@ function renderSettleTraceHtml(ch) {
     } catch (e) { return { count: 0, charNames: [] }; }
   }
 
-  function openEditBioDialog(id, panel) {
+  function openEditBioDialog(id, panel, parentMask) {
     const lib = getBioLibrary();
     const b = lib.bios[id];
     if (!b) { toast('找不到这份小抄', 'warning'); return; }
@@ -6782,17 +6854,16 @@ if (!b.versions.current) {
         const ta = mask ? mask.querySelector('#moon-bio-edit-textarea') : null;
         if (!ta) return;
         const newContent = String(ta.value || '').trim();
-        if (!newContent) { toast('内容不能为空', 'warning'); return; }
+        if (!newContent) { toast('内容不能为空', 'warning'); return false; }
         b.versions.current.content = newContent;
         b.versions.current.generatedAt = Date.now();
         b.updatedAt = Date.now();
-        saveBioLibrary(lib);
-        try { mask.remove(); } catch (e) {}
+        if (!saveBioLibrary(lib)) { toast('小抄保存失败', 'warning'); return false; }
         toast('已保存', 'success');
-        setTimeout(function() { openBioLibraryDialog(panel); }, 300);
+        openBioLibraryDialog(panel);
       },
       function() { toast('已取消', 'info'); },
-      { confirmText: '保存', cancelText: '取消',
+      { parentMask: parentMask, confirmText: '保存', cancelText: '取消',
         onOpen: function(mask) {
           const ta = mask.querySelector('#moon-bio-edit-textarea'); const counter = mask.querySelector('#moon-bio-edit-count');
           if (ta && counter) { ta.addEventListener('input', function() { const len = String(ta.value || '').length; counter.textContent = len; counter.style.color = len > wordLimit ? '#fca5a5' : '#7dd3fc'; }); }
@@ -6861,7 +6932,7 @@ if (!b.versions.current) {
       '<button id="moon-bio-batch-enable" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(16,185,129,0.4);background:#052e20;color:#6ee7b7;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">启用所选</button>' +
       '<button id="moon-bio-batch-disable" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">停用所选</button>' +
       '<button id="moon-bio-batch-del" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:#2a0a10;color:#fca5a5;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">删除所选</button></div>' +
-      '<div style="max-height:52dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
+      '<div data-moon-scroll style="max-height:52dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
     showModalDialog('📚 角色小抄库', html, null, {
       confirmText: '关闭',
       onOpen: function(mask) {
@@ -6872,9 +6943,15 @@ if (!b.versions.current) {
         mask.querySelector('#moon-bio-batch-del').addEventListener('click', function() {
           const ids = collectCheckedIds(); if (!ids.length) { toast('未勾选任何小抄', 'info'); return; }
           showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除 <b>' + ids.length + '</b> 份角色小抄（包含各自的原始备份），删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-            function() { const lib2 = getBioLibrary(); ids.forEach(function(id) { delete lib2.bios[id]; }); saveBioLibrary(lib2); toast('已删除 ' + ids.length + ' 份', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+            function() {
+              const latest = getBioLibrary();
+              ids.forEach(function(id) { delete latest.bios[id]; });
+              if (!saveBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+              toast('已删除 ' + ids.length + ' 份', 'success');
+              openBioLibraryDialog(panel);
+            },
             function() { toast('已取消', 'info'); },
-            { confirmText: '确认删除', cancelText: '取消' });
+            { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
         });
         mask.querySelectorAll('.moon-bio-toggle').forEach(function(tg) {
           tg.addEventListener('click', function(e) {
@@ -6914,18 +6991,24 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
       '<textarea readonly style="width:100%;box-sizing:border-box;min-height:180px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(content).replace(/</g, '&lt;') + '</textarea>' +
       (aud ? '<div style="font-size:10.5px;color:#94a3b8;margin:10px 0 4px 0;">🎬 最近一次试镜片段</div>' +
         '<textarea readonly style="width:100%;box-sizing:border-box;min-height:100px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(aud).replace(/</g, '&lt;') + '</textarea>' : ''),
-      null, { confirmText: '关闭' });
+      null, { parentMask: mask, confirmText: '返回小抄库' });
   });
 });
-        mask.querySelectorAll('.moon-bio-edit-btn').forEach(function(btn) { btn.addEventListener('click', function(e) { e.stopPropagation(); openEditBioDialog(btn.getAttribute('data-id'), panel); }); });
+        mask.querySelectorAll('.moon-bio-edit-btn').forEach(function(btn) { btn.addEventListener('click', function(e) { e.stopPropagation(); openEditBioDialog(btn.getAttribute('data-id'), panel, mask); }); });
         mask.querySelectorAll('.moon-bio-del-btn').forEach(function(btn) {
           btn.addEventListener('click', function(e) {
             e.stopPropagation();
             const id = btn.getAttribute('data-id'); const b = lib.bios[id];
             showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除角色小抄：<b>' + String(b.charName || '未命名').replace(/</g, '&lt;') + '</b><br>包含原始备份，删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { delete lib.bios[id]; saveBioLibrary(lib); toast('已删除', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getBioLibrary();
+                delete latest.bios[id];
+                if (!saveBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+                toast('已删除', 'success');
+                openBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
         mask.querySelectorAll('.moon-bio-del-original').forEach(function(btn) {
@@ -6934,9 +7017,18 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
             const id = btn.getAttribute('data-id'); const b = lib.bios[id];
             if (!b || !b.versions || !b.versions.original) return;
             showModalDialogCancelable('🗑 删除原始版本', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除角色小抄的原始备份。<br>当前版本不受影响，仍然可以正常使用和编辑。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { b.versions.original = { content: b.versions.current.content, generatedAt: Date.now(), rValue: null, wordLimit: b.wordLimit || 260 }; b.updatedAt = Date.now(); saveBioLibrary(lib); toast('已删除原始备份', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getBioLibrary();
+                const target = latest.bios[id];
+                if (!target || !target.versions || !target.versions.current) { toast('找不到当前版本，已保留备份', 'warning'); return false; }
+                target.versions.original = { content: target.versions.current.content, generatedAt: Date.now(), rValue: null, wordLimit: target.wordLimit || 260 };
+                target.updatedAt = Date.now();
+                if (!saveBioLibrary(latest)) { toast('原始备份删除失败', 'warning'); return false; }
+                toast('已删除原始备份', 'success');
+                openBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
       }
@@ -6979,7 +7071,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
     }).join('');
     const html = '<div style="font-size:11px;color:#cbd5e1;line-height:1.7;margin-bottom:10px;">这里选择的是<strong>当前聊天</strong>的玩家身份。切换到同一角色卡的其他聊天，不会改变那边的选择；选择「不使用」即可清除此聊天的小抄。</div>' +
       '<button type="button" class="moon-ubio-clear" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid rgba(244,114,208,.35);background:#21101f;color:#f5c6e8;border-radius:6px;">本聊天不使用玩家小抄</button>' +
-      '<div style="max-height:56dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
+      '<div data-moon-scroll style="max-height:56dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
     showModalDialog('👤 玩家小抄库', html, null, {
       confirmText: '关闭',
       onOpen: function(mask) {
@@ -7014,7 +7106,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
               '<textarea readonly style="width:100%;box-sizing:border-box;min-height:180px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(content).replace(/</g, '&lt;') + '</textarea>' +
               (aud ? '<div style="font-size:10.5px;color:#94a3b8;margin:10px 0 4px 0;">🎬 最近一次试镜片段</div>' +
                 '<textarea readonly style="width:100%;box-sizing:border-box;min-height:100px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(aud).replace(/</g, '&lt;') + '</textarea>' : ''),
-              null, { confirmText: '关闭' });
+              null, { parentMask: mask, confirmText: '返回小抄库' });
           });
         });
         mask.querySelectorAll('.moon-ubio-edit-btn').forEach(function(btn) {
@@ -7027,22 +7119,29 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
               function() {
                 const m2 = mainDoc.getElementById('moon-modal-mask'); const ta = m2 ? m2.querySelector('#moon-ubio-edit-ta') : null;
                 if (!ta) return;
-                const v = String(ta.value || '').trim(); if (!v) { toast('内容不能为空', 'warning'); return; }
+                const v = String(ta.value || '').trim(); if (!v) { toast('内容不能为空', 'warning'); return false; }
                 b.versions.current.content = v; b.versions.current.generatedAt = Date.now(); b.updatedAt = Date.now();
-                saveUserBioLibrary(lib2); try { m2.remove(); } catch (e) {}
-                toast('已保存', 'success'); setTimeout(function() { openUserBioLibraryDialog(panel); }, 300);
+                if (!saveUserBioLibrary(lib2)) { toast('小抄保存失败', 'warning'); return false; }
+                toast('已保存', 'success');
+                openUserBioLibraryDialog(panel);
               },
               function() { toast('已取消', 'info'); },
-              { confirmText: '保存', cancelText: '取消' });
+              { parentMask: mask, confirmText: '保存', cancelText: '取消' });
           });
         });
         mask.querySelectorAll('.moon-ubio-del-btn').forEach(function(btn) {
           btn.addEventListener('click', function() {
             const id = btn.getAttribute('data-id'); const lib2 = getUserBioLibrary(); const b = lib2.userBios[id];
             showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除玩家小抄：<b>' + String(b && b.userName || '未命名').replace(/</g, '&lt;') + '</b><br>删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { delete lib2.userBios[id]; saveUserBioLibrary(lib2); toast('已删除', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openUserBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getUserBioLibrary();
+                delete latest.userBios[id];
+                if (!saveUserBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+                toast('已删除', 'success');
+                openUserBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
       }
@@ -7070,7 +7169,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
           for (let i = ctx.chat.length - 1; i >= 0 && total < 2400; i--) {
             const m = ctx.chat[i]; if (!m) continue;
             const role = m.is_user ? '玩家' : (personaData.name || '角色');
-            let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
+            let text = storyTextForPrompt(m.mes);
             if (!text) continue;
             if (text.length > 800) text = text.slice(0, 800) + '……';
             lines.unshift('【' + role + '】' + text); total += text.length;
@@ -8139,7 +8238,7 @@ function openUpdateConfigDialog(panel) {
         const lines = [];
         for (let i = ctx.chat.length - 1; i >= 0 && lines.length < 3; i--) {
           const m = ctx.chat[i]; if (!m) continue;
-          let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
+          let text = storyTextForPrompt(m.mes);
           if (!text) continue;
           if (text.length > 300) text = text.slice(0, 300) + '……';
           lines.unshift((m.is_user ? '【玩家】' : '【角色】') + text);
@@ -8166,11 +8265,19 @@ function openUpdateConfigDialog(panel) {
     const m = text.match(/```(?:[a-zA-Z]*)?\s*([\s\S]*?)```/); if (m) text = m[1].trim();
     return text;
   }
-  async function _mb_rewriteForR(charName, oldBio, newR, newRStageName, wordLimit, chatHistory) {
+  async function _mb_rewriteForR(charName, oldBio, depthDescription, wordLimit, chatHistory) {
     const provider = getAdaptModelPref();
-    const stageInfo = (typeof getRStageFromE === 'function') ? getRStageFromE((Number(newR) || 0) * 17) : null;
-    const stageDesc = (stageInfo && stageInfo.desc) ? '（' + stageInfo.desc + '）' : '';
-    const sysPrompt = ['你是一位剧组选角导演。这个角色的脚本关系阶段记录刚刚发生变化。', '请维护灵魂小传中的人物理解，但不要把关系阶段转换成行为命令。', '', '【当前关系阶段】' + (newRStageName || (stageInfo && stageInfo.name) || '未定') + stageDesc, '', '【重写要求】', '1. 保留【底色】中的核心性格、价值观、边界与说话声线，不得为了阶段变化改变人格。', '2. 不因阶段变化自动改写角色对玩家的亲密程度、主动性、服从度、占有欲或告白倾向。', '3. 若最近剧情确实出现新的关系事实，只能补充已经发生的事实；没有发生的内容不得推断或编造。', '4. 总字数不超过 ' + wordLimit + ' 字', '5. 只输出小传内容，不要任何前言后记、不要 markdown、不要复述角色卡', '', '【格式】保留原来的四块结构：[core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines]'].join('\n');
+    const sysPrompt = [
+      '你是一位剧组选角导演，请根据角色对玩家的感情变化维护灵魂小传。',
+      '【当前感情厚度】' + depthDescription,
+      '【重写要求】',
+      '1. 保留性格、价值观、边界和说话习惯。只修正已过时的亲疏感。结合原小传与剧情，保留这个人表达或掩饰感情的特点，不因感情加深就统一改得更外向、更直白。',
+      '2. 深厚感情可以是亲情、友情、同伴情或爱情。沿用原有关系，不擅自改成恋爱、顺从或独占，也不替玩家决定感受。',
+      '3. 只补充剧情已确认的事实，不编造共同经历，不预设下一步行动。不要写分值或系统分析。',
+      '4. 总字数不超过 ' + wordLimit + ' 字',
+      '5. 只输出小传内容，不要任何前言后记、不要 markdown、不要复述角色卡',
+      '【格式】保留原来的四块结构：[core personality] / [attitude toward player] / [behavioral triggers] / [three voice sample lines]'
+    ].join('\n');
     const userPrompt = '【角色名】' + charName + '\n\n【当前小传】\n' + oldBio + (chatHistory ? '\n\n【最近剧情参考】\n' + chatHistory : '') + '\n\n请输出重写后的小传。';
     const reply = await callOpeningModel(provider, sysPrompt, userPrompt);
     let text = String(reply || '').trim();
@@ -8194,20 +8301,19 @@ function openUpdateConfigDialog(panel) {
       const data = readMvuLatest();
       const ch = data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[charName];
       if (!ch) continue;
-      const newR = Number(ch.阶段值) || 0;
       const newStage = getRStageFromE(Number(ch.好感度) || 0);
       for (let j = 0; j < bios.length; j++) {
         const b = bios[j];
         try {
           const oldCurrent = String(b.versions.current.content || '');
           if (!oldCurrent) continue;
-          const revised = await _mb_rewriteForR(charName, oldCurrent, newR, newStage.name, b.wordLimit || 260, chatHistory);
+          const revised = await _mb_rewriteForR(charName, oldCurrent, newStage.desc, b.wordLimit || 260, chatHistory);
           if (!revised || !revised.trim()) continue;
           if (!b.versions || typeof b.versions !== 'object') b.versions = {};
           if (!Array.isArray(b.versions.history)) b.versions.history = [];
           b.versions.history.push({ content: oldCurrent, generatedAt: b.versions.current.generatedAt || b.createdAt || now, rValue: b.versions.current.rValue !== undefined ? b.versions.current.rValue : null });
           if (b.versions.history.length > 10) b.versions.history = b.versions.history.slice(-10);
-          b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newR, wordLimit: b.wordLimit || 260 };
+          b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newStage.r, wordLimit: b.wordLimit || 260 };
           b.updatedAt = now; b._pendingRewriteNotice = true; rewritten++;
         } catch (e) { console.warn('[Doki] R 重写失败：', e); }
       }
@@ -8374,7 +8480,7 @@ function openUpdateConfigDialog(panel) {
     mask.innerHTML = '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;font-family:sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">🎬 试镜中</div>' +
       '<div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:6px;">' + html + '</div></div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
     function closeMask() { try { mask.remove(); } catch (e) {} }
     mask.querySelector('#moon-aud-retry').addEventListener('click', async function() {
       const fb = String(mask.querySelector('#moon-aud-feedback').value || '').trim();
@@ -12253,7 +12359,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
      为什么要抽取而不是再调一次模型：记忆整理每 3 回合一次，如果每次都调模型，
      长聊天的 token 与等待成本会翻倍。这里用确定性抽取，稳定、免费、可测试。 */
   function galCondenseForMemory(text, maxLen) {
-    const clean = galCleanMessage(text).replace(/\s+/g, ' ').trim();
+    const clean = galCleanMessage(storyTextForPrompt(text)).replace(/\s+/g, ' ').trim();
     if (!clean) return '';
     const limit = maxLen || 220;
     if (clean.length <= limit) return clean;
@@ -12367,19 +12473,20 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     if (choices.length) parts.push('【玩家选择记录 · 已确认】\n' + choices.map(function(c) { return '· ' + c.text; }).join('\n') + '\n这些是玩家亲自点选的行动/回答。后续剧情应承认其结果，不得擅自替换、否认或重复询问已经明确作出的选择。');
 
     // ③ 最近三回合
-    const recent = mem.turns.slice(-3);
+    const memoryText = function(item) { return storyTextForPrompt(item.text); };
+    const recent = mem.turns.slice(-3).map(memoryText).filter(Boolean);
     if (recent.length) {
-      parts.push('【最近三回合】\n' + recent.map(function(t) { return '· ' + t.text; }).join('\n'));
+      parts.push('【最近三回合】\n· ' + recent.join('\n· '));
     }
     // ④ 阶段摘要（取最近 3 条）
-    const stages = mem.stages.slice(-3);
+    const stages = mem.stages.slice(-3).map(memoryText).filter(Boolean);
     if (stages.length) {
-      parts.push('【阶段摘要】\n' + stages.map(function(stage) { return '· ' + stage.text; }).join('\n'));
+      parts.push('【阶段摘要】\n· ' + stages.join('\n· '));
     }
     // ⑤ 长期记忆（取最近 2 条）
-    const longs = mem.long.slice(-2);
+    const longs = mem.long.slice(-2).map(memoryText).filter(Boolean);
     if (longs.length) {
-      parts.push('【长期剧情记忆】\n' + longs.map(function(l) { return '· ' + l.text; }).join('\n'));
+      parts.push('【长期剧情记忆】\n· ' + longs.join('\n· '));
     }
     if (!parts.length) return '';
     return '═══════════════════════════════════\n' +
@@ -19603,6 +19710,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
       };
       const onEsc = function(ev) {
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
         if (ev && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFull(); }
       };
       mask.addEventListener('click', function(ev) {
@@ -19619,7 +19727,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         }
       });
       mainDoc.addEventListener('keydown', onEsc, true);
-      (mainDoc.body || mainDoc.documentElement).appendChild(mask);
+      mountMoonOverlay(mask);
     } catch (e) {}
   }
 
@@ -21684,7 +21792,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
   function collectCurrentSceneContextForCg() {
     const latestAi = getLatestAiMessage();
-    const latestScene = latestAi && latestAi.msg ? String(latestAi.msg.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/[\[\(【〔]\s*Sylveina\|[\s\S]*$/i, '').trim() : '';
+    const latestScene = latestAi && latestAi.msg ? storyTextForPrompt(latestAi.msg.mes).replace(/[\[\(【〔]\s*Sylveina\|[\s\S]*$/i, '').trim() : '';
     const hist = collectChatHistoryContext(2800);
     return {
       latestScene: latestScene.slice(-1800),
@@ -21698,7 +21806,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
-      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请将此刻的画面写成一枚值得收藏的恋爱剧情成就与默认横构图 CG 提示词。';
+      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
       result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
@@ -21992,7 +22100,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     if (confirmed(/(你|user|玩家)(已|彻底|已经)?(死了|停止了呼吸|失去心跳|永远闭上|咽下了最后一口气|倒在血泊中|牺牲了|殒命|离世)/i) || /(?:user已死|玩家死亡)/i.test(special)) return { triggered: true, type: 'UserDeathEnd', reason: '玩家在此刻迎来了生命的终点' };
     if (charDeathHit || (ch && ch.在场 === false && /死亡|消逝/.test(special))) return { triggered: true, type: 'CharDeathEnd', reason: '角色【' + charName + '】于此刻迎来终局' };
     /* 圆满有两条路，任一条走到头都算：
-         ① 好感满 100；② 关系走到第 5 阶段（告白 / 恋人）。
+         ① 好感满 100；② 关系走到第 5 阶段。
        以前这里是「且」——E 满但 R 卡在 4 的人会一直等下去，永远等不到提示。 */
     if (E >= 100 || R >= 5) return { triggered: true, type: 'HE', reason: E >= 100 ? '好感达到圆满（100）' : '关系推进到第 5 阶段' };
     if (E <= -80 && R <= -4) return { triggered: true, type: 'BE', reason: '关系跌入无法挽回的仇视深渊' };
@@ -22006,36 +22114,33 @@ var worldData = (rawVars && rawVars['世界']) || {};
     saveEndingArchive(archive);
     return true;
   }
-  function buildChatboxEndingPrompt(charName, ch, endingType, reason) {
-    const E = Number(ch && ch.好感度) || 0;
-    const P = Number(ch && ch.肉体值) || 0;
-    const R = Number(ch && ch.阶段值) || 0;
-    const I = Number(ch && ch.嫉妒值) || 0;
+  function buildChatboxEndingPrompt(charName, ch, endingType) {
+    const feelings = describeFeelingsForPrompt(ch || {});
     const worldTime = String(readVar('世界.时间', '终幕时刻'));
     const routeMeta = ENDING_ROUTE_META[endingType] || ENDING_ROUTE_META.TE;
     const directorRule = [
       '═══════════════════════════════════',
       '🎬【最高优先级 · 日系 Galgame 周目终局报幕指令】',
-      '玩家已触发本周目终局结算。请结合当前剧情脉络，为角色《' + charName + '》撰写一段充满日系视觉小说余韵的终幕演出正文（严禁代替玩家说话或行动）。',
+      '玩家已触发本周目终局结算。沿用双方已有关系，不输出数值。请结合当前剧情脉络，为角色《' + charName + '》撰写一段充满日系视觉小说余韵的终幕演出正文。用这个人自己的口吻写独白，心里所想不必全说出口。严禁代替玩家说话或行动。',
       '在正文结束后，你必须在回复的最末尾另起一行，严格输出以下单行或多行 `[GalgameEnding|...]` 报幕标签（本系统脚本内置正则会将其自动替换渲染为日系经典 Galgame 结局报幕 Staff Roll 画面）：',
-      '[GalgameEnding|结局名=四至十二字诗意结局名|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|四维=E:' + E + '/P:' + P + '/R:' + R + '/I:' + I + '|转折=一句话概括本周目最核心的命运分歧点（40字内）|复盘=本周目两人羁绊与结局的抒情复盘总结（120字内）|独白=角色在此刻对着玩家说出的第一人称终幕心声独白（80字内）|CG=horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel ending CG, ' + charName + ', 根据当前终幕画面生成的英文横构图场景描述]',
+      '[GalgameEnding|结局名=四至十二字诗意结局名|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|转折=一句话概括本周目最核心的命运分歧点（40字内）|复盘=本周目两人羁绊与结局的抒情复盘总结（120字内）|独白=按角色平日口吻写此刻的第一人称内心独白（80字内）|CG=horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel ending CG, ' + charName + ', 根据当前终幕画面生成的英文横构图场景描述]',
       '═══════════════════════════════════'
     ].join('\n');
 
     const chatboxText = [
       '【🌌 周目终局结算 · 进入日系 Galgame 结局报幕演出】',
-      '▸ 攻略角色：《' + charName + '》｜结局路线：' + routeMeta.badge + '（' + (reason || '世界线收束') + '）',
-      '▸ 终局四维：好感(E)=' + E + ' / 肉体(P)=' + P + ' / 阶段(R)=' + R + ' / 嫉妒(I)=' + I + '｜世界时间：' + worldTime,
-      '请根据我们至今为止的故事脉络，演绎本周目的终幕场景，并在回复末尾输出 [GalgameEnding|结局名=...|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|四维=E:' + E + '/P:' + P + '/R:' + R + '/I:' + I + '|转折=...|复盘=...|独白=...|CG=horizontal composition, 16:9 aspect ratio, widescreen, ...] 结局报幕标签。'
+      '▸ 角色：《' + charName + '》｜结局路线：' + routeMeta.badge,
+      '▸ ' + feelings + '｜世界时间：' + worldTime,
+      '请根据我们至今为止的故事脉络，演绎本周目的终幕场景，并在回复末尾输出 [GalgameEnding|结局名=...|类型=' + (endingType || 'TE') + '|角色=' + charName + '|时间=' + worldTime + '|转折=...|复盘=...|独白=...|CG=horizontal composition, 16:9 aspect ratio, widescreen, ...] 结局报幕标签。'
     ].join('\n');
 
     return { directorRule: directorRule, chatboxText: chatboxText };
   }
 
-  function injectAndSendEndingPromptToChatbox(charName, ch, endingType, reason) {
+  function injectAndSendEndingPromptToChatbox(charName, ch, endingType) {
     // 玩家真的发起了周目结算，才允许把这轮报幕归档进图鉴
     try { armEndingFlow(); } catch (e) {}
-    const built = buildChatboxEndingPrompt(charName, ch, endingType || 'TE', reason || '玩家主动结算周目');
+    const built = buildChatboxEndingPrompt(charName, ch, endingType || 'TE');
     callSetPrompt(PROMPT_KEY + '_ending_director', built.directorRule, 0, 0, false);
 
     // 关闭掌机主面板，方便玩家直接在酒馆聊天窗口观看报幕生成
@@ -22087,21 +22192,21 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const routeMeta = ENDING_ROUTE_META[endingType] || ENDING_ROUTE_META.TE;
     const keyMoment = (record && record.keyMoment) || '命运分歧点上的最终抉择';
     const summary = (record && record.summary) || '漫长的相遇与抉择，在此刻成为这一周目的最终注脚。';
-    const monologue = (record && record.monologue) || '倘若时光倒流，我仍会记得与你相遇的这一刻。';
+    const monologue = (record && record.monologue) || '未记录';
     const worldTime = (record && record.totalTime) || String(readVar('世界.时间', '未记录'));
 
     const directorRule = [
       '【📖 日系 Galgame 终局后日谈番外指令（本回合最高优先级）】',
       '上一回合玩家与角色「' + charName + '」已完成本周目终局结算（结局：《' + endingTitle + '》，路线：' + routeMeta.badge + '）。现在玩家点击了「查看后日谈」，请你立即在当前聊天对话内创作一篇 **5000字～8000字** 的完整结局后番外（After Story）：',
       '1. **叙事视角（核心要求）**：必须严格以角色「' + charName + '」的视角（第一人称“我”或极度贴合Ta内心的专属主视角）进行创作，细腻展现Ta在结局落幕之后的所见、所感、回忆与内心独白。',
-      '2. **剧情内容与篇幅（5000～8000字完整番外）**：重点讲述《' + endingTitle + '》结局之后发生的事情——包含「序幕·终局余温」「第一幕·日常与季节流转」「第二幕·旧物与心底回响」「终幕·致未来的誓言/回望」四个自然篇章，细节丰满、情感真挚克制，总篇幅务必达到 **5000字～8000字**，绝不可敷衍缩写。',
+      '2. **剧情内容与篇幅（5000～8000字完整番外）**：承接《' + endingTitle + '》的结局。按这个人的性格、口吻和经历写往后的日常与选择，保留故事已确定的关系和边界。分序幕、第一幕、第二幕、终幕四个自然篇章，细节丰满，总篇幅 **5000字～8000字**。',
       '3. **内置正则美化包裹格式（必须严格遵守）**：请将整篇后日谈番外完整包裹在 `<GalgameEpilogue title="自拟诗意后日谈标题" char="' + charName + '" ending="' + endingTitle + '">...此处写5000到8000字完整后日谈正文（可正常分段与使用小标题）...</GalgameEpilogue>` 标签内输出，以便脚本内置正则引擎将其渲染为日系 Galgame After Story 番外阅读卡。本回合无需输出 `[MoonPhase]` 状态块。'
     ].join('\n');
 
     const chatboxText = [
       '【📖 开启终局后日谈番外 · 《' + charName + '》视角长篇创作（5000～8000字）】',
       '▸ 承接周目结局：《' + endingTitle + '》（' + routeMeta.badge + '）｜终局时间：' + worldTime,
-      '▸ 命运分歧回顾：' + keyMoment + '｜终幕独白：「' + monologue + '」',
+      '▸ 结局回顾：' + storyTextForPrompt(summary).slice(0, 240) + '｜核心转折：' + keyMoment + '｜终幕独白：「' + monologue + '」',
       '▸ 请以《' + charName + '》的第一人称视角（或贴合角色内心的视角），顺着上一轮的终局结算，在当前对话内完整创作一篇 **5000字～8000字** 的结局后完整番外（讲述这个结局后面发生的故事、生活细节与内心回响），并使用 `<GalgameEpilogue title="后日谈标题" char="' + charName + '" ending="' + endingTitle + '">...完整番外正文...</GalgameEpilogue>` 标签包裹输出。'
     ].join('\n');
 
@@ -22191,7 +22296,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
           if (chatBtn) {
             chatBtn.addEventListener('click', function() {
               closeFeatureModal(mask);
-              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType, eReason); }, 160);
+              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
             });
           }
         }
@@ -22236,7 +22341,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const history = collectChatHistoryContext(6000);
     const chatTail = String(history && history.chat || '').slice(-6000);
     const systemPrompt = '你是日系视觉小说的剧本监督。请根据提供的当前角色和聊天脉络，写一张简洁、尊重玩家设定的周目结算卡。只输出 JSON：title（结局名，最多40字）、summary（复盘，最多160字）、monologue（角色第一人称独白，最多100字）、cgPrompt（根据当前画面生成的横构图图片提示词，默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG，最多800字）、keyMoment（核心转折，最多120字）。不要替玩家补写行动或台词。';
-    const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局类型：' + String(endingType).slice(0, 40) + '\n四维：好感 ' + (Number(ch.好感度) || 0) + '，肉体 ' + (Number(ch.肉体值) || 0) + '，阶段 ' + (Number(ch.阶段值) || 0) + '，嫉妒 ' + (Number(ch.嫉妒值) || 0) + '\n游戏时间：' + String(readVar('世界.时间', '未记录')) + '\n\n聊天脉络：\n' + chatTail;
+    const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局类型：' + String(endingType).slice(0, 40) + '\n' + describeFeelingsForPrompt(ch) + '。沿用故事中的关系，感情深浅不决定关系性质。独白用这个人一贯的口吻，贴合此刻经历。\n游戏时间：' + String(readVar('世界.时间', '未记录')) + '\n\n聊天脉络：\n' + chatTail;
     /* 后台静默调用：优先玩家自己填的 API，其次酒馆静默接口。
        玩家点「结算」就是要把这个对话收尾，不该再往聊天框里塞一段提示词、
        让他自己去按发送、然后盯着主模型演一遍。 */
@@ -22330,9 +22435,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     record = record || {};
     const settings = getSettings(), targetWords = Math.max(1500, Math.min(8000, Number(settings.epilogueTargetWords) || 8000));
     const chapters = [
-      { title: '第一幕 · 离去之日', focus: '结局之后最初的数月，角色如何面对离别、失常与生活留下的痕迹。' },
-      { title: '第二幕 · 岁月风蚀', focus: '数年流逝，角色如何带着两人共同经历的记忆继续生活。' },
-      { title: '第三幕 · 终局回响', focus: '多年后的回望、最终的释怀，以及角色如何理解这段关系。' }
+      { title: '第一幕 · 终幕之后', focus: '承接终幕，从角色会留意的一件小事写起，呈现最初数月的生活。' },
+      { title: '第二幕 · 岁月流转', focus: '几年间的经历如何影响角色在意的事与自己的选择。' },
+      { title: '第三幕 · 终局回响', focus: '多年后，按角色如今的处境和一贯的表达方式，为这段故事收尾。' }
     ];
     let novel = '# 《' + (record.title || '终局') + ' · 后日谈》\n\n> 结局：' + (record.endingType || '') + ' · 角色：' + charName + '\n\n';
     showLoadingDialog('正在后台写后日谈（目标约 ' + targetWords + ' 字）…');
@@ -22340,8 +22445,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
     try {
       for (let i = 0; i < chapters.length; i++) {
         const chapter = chapters[i]; updateLoadingDialogText('正在撰写 ' + chapter.title + '（' + (i + 1) + '/' + chapters.length + '）…');
-        const systemPrompt = '你是擅长克制抒情的日系视觉小说作者。写一段约 ' + Math.ceil(targetWords / 3) + ' 字的后日谈正文。只写角色与世界，不代替玩家发言或行动。';
-        const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局：' + String(record.title || '').slice(0, 80) + '\n核心转折：' + String(record.keyMoment || '').slice(0, 200) + '\n角色心声：' + String(record.monologue || '').slice(0, 200) + '\n本章：' + chapter.title + '\n重点：' + chapter.focus;
+        const systemPrompt = '你是日系视觉小说作者。写一段约 ' + Math.ceil(targetWords / 3) + ' 字的后日谈正文。沿用结局已确定的关系和事实，从角色自己的口吻、经历和处境出发写感受与选择。只写角色与世界，不代替玩家发言或行动。';
+        const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n结局：' + String(record.title || '').slice(0, 80) + '\n路线：' + String(record.endingType || '').slice(0, 40) + '\n结局回顾：' + storyTextForPrompt(record.summary || '').slice(0, 240) + '\n核心转折：' + String(record.keyMoment || '').slice(0, 200) + '\n角色心声：' + String(record.monologue || '').slice(0, 200) + '\n本章：' + chapter.title + '\n重点：' + chapter.focus;
         let body = '';
         /* 后台口径：优先玩家自己填的 API，其次酒馆静默接口，全都没有就返回空 —— 不弹配置窗 */
         try {
@@ -22968,6 +23073,8 @@ function injectReversePrompt() {
     lines.push('当前积分：' + rvNum(role.points, 0));
     if (role.task && role.task.status === 'active') {
       const t = role.task;
+      if (t.agent) lines.push('下述任务只属于「' + String(t.agent).slice(0, 80) + '」。其他人各按自己的立场回应，不能代做，也不要把离场的人拉回现场。');
+      lines.push('任务目标不代表角色已有这种感受或已采取行动。是否尝试、如何表达要看本人的性格、边界和眼前剧情，任务可以失败。');
       lines.push('当前任务：' + String(t.title).slice(0, 40) + '｜' + String(t.desc || '').slice(0, 80) +
         '｜剩 ' + rvNum(t.remaining, 0) + ' 回合｜奖励 ' + rvNum(t.reward, 0));
       if (t.needItem) {
@@ -27302,7 +27409,7 @@ function openWorldbookManager(initialPage) {
     '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
     '<div class="mpwb-body" id="moon-wb-body"></div>' +
     '</div>';
-  mainDoc.body.appendChild(mask);
+  mountMoonOverlay(mask);
   _wbUi = {
     page: initialPage || 'list',
     bookId: '',
@@ -27321,7 +27428,7 @@ function openWorldbookManager(initialPage) {
     if (!ev || ev.key !== 'Escape') return;
     if (!mainDoc.getElementById('moon-wb-mask')) return;
     /* 若工坊上方又弹出了二次确认 modal，先让 modal 处理 */
-    if (mainDoc.getElementById('moon-modal-mask')) return;
+    if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
     ev.preventDefault();
     ev.stopPropagation();
     closeWorldbookManager();
@@ -28619,7 +28726,7 @@ function wbUiBindFileInput() {
         if (!mask || !mask.classList.contains('open')) return;
         const livePanel = mask.querySelector('#moon-phase-panel');
         if (!livePanel) return;
-        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
         const tag = ev.target && ev.target.tagName ? String(ev.target.tagName).toUpperCase() : '';
         const isInputInPanel = (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') && ev.target && livePanel.contains(ev.target);
         const flashLive = function(sel) {
@@ -28808,7 +28915,7 @@ function wbUiBindFileInput() {
     if (panel.dataset.menuKeysBound !== '1') {
       panel.dataset.menuKeysBound = '1';
       panel.addEventListener('keydown', function(event) {
-        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask') || mainDoc.getElementById('moon-wb-mask') || mainDoc.getElementById('moon-prophet-full-mask') || mainDoc.querySelector('.mp-tour-layer')) return;
         if ((event.key === 'Escape' || event.key === 'Backspace') && menuPage && menuPage.style.display !== 'none') {
           event.preventDefault();
           const bk = panel.querySelector('#moon-menu-back');
@@ -28989,11 +29096,11 @@ bindClick('#moon-phase-update', function() {
       _names.forEach(function(n) {
         const q = (_chars[n] && _chars[n]._quota) || {};
         if (q._初见) _done.push(n + ' 1d20=' + q._初见.骰 + ' → E' + (q._初见.投入 >= 0 ? '+' : '') + q._初见.投入 + '（' + q._初见.档 + '·' + q._初见.来源 + '）');
-        else if (q._firstMeetDone !== true) _pending.push(n);
+        else if (needsFirstMeet(_chars[n])) _pending.push(n + (q._初见等首次加好感 ? '（首次涨好感时）' : ''));
       });
       info('初见骰子：' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI档位') + (firstMeetFloorOn() ? ' · 失败保底 1d4' : ' · 无保底'));
       if (_done.length) info('　已结算：' + _done.join('；'));
-      if (_pending.length) info('　待结算：' + _pending.join('、') + '（下一轮入场时掷）');
+      if (_pending.length) info('　待结算：' + _pending.join('、'));
     } catch (e) {}
     info('演绎规则：' + getCoreRuleHint());
     info('词条释义：' + getGlossaryHint());
@@ -29467,14 +29574,13 @@ const stateKey = getChatStateKey();
     const rows = names.map(function(n, i) {
       const ch = chars[n];
       const imp = String(ch.重要度 || '主要');
-      const present = ch.在场 !== false;
-      /* 初见骰子的可见状态：掷过就写骰点和投入；没掷过就明确写着「待结算」，
-         免得玩家又以为是「脚本没生效」。自己往变量里加的人也能在这里补一次。 */
+      const present = !isCharAway(ch);
+      /* 既有关系可能没有初见骰记录，是否待结算与自动判定使用同一口径。 */
       const fm = ch._quota && ch._quota._初见;
-      const fmDone = !!fm || (ch._quota && ch._quota._firstMeetDone === true);
+      const fmDone = !needsFirstMeet(ch);
       const fmTxt = fm
         ? ('初见 1d20=' + fm.骰 + (fm.档 ? '（' + fm.档 + '）' : '') + ' → E' + (fm.投入 >= 0 ? '+' : '') + fm.投入 + '　' + String(fm.来源 || ''))
-        : (fmDone ? '初见已结算（旧存档，无骰点记录）' : '初见未结算 · 下一轮入场自动掷');
+        : (fmDone ? '无需自动掷初见骰' : (ch._quota && ch._quota._初见等首次加好感 ? '初见待结算 · 首次涨好感时掷' : '初见待结算'));
       return '<div class="moon-roster-row" data-name="' + escapeFeatureHtml(n) + '" data-idx="' + i + '" style="padding:10px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #d483b2;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;">' +
         '<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">' +
         '<b style="font:600 12.5px/1.3 var(--k-font-pixel,monospace);color:#efe6ec;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeFeatureHtml(n) + '</b>' +
@@ -29958,6 +30064,8 @@ const stateKey = getChatStateKey();
       a: '多半是这轮 AI 没写时间。<br>想马上修：<b>角色与存档 → 查看 / 修改档案</b>，直接手写时间、地点、内心话，保存立刻生效。' },
     { cat: 'number', q: 'AI 把别人当主角了', keys: ['次要', '重要度', '角色定位', '攻略对象', '认错'],
       a: '<b>角色与存档 → 查看 / 修改档案</b>，把Ta改成<b>主要</b>。<br>改完 AI 下一轮就会围着Ta写，<b>不用重开档</b>。' },
+    { cat: 'number', q: '好感很高就一定是恋爱吗？', keys: ['感情厚度', '知己', '灵魂伴侣', '好感', '亲情', '友情'],
+      a: '面板里的阶段名给你看。AI 收到的是角色对你的信任、在意或隔阂有多深。比如 75 好感显示「知己」，可以是很挂念你的家人，也可以是彼此信任的搭档。具体关系看角色设定和你们的经历。' },
     { cat: 'number', q: '阶段显示 0 / 一直是陌生人', keys: ['阶段', '阶段值', '破门', '陌生人', '解锁'],
       a: '阶段现在只按好感度算：<b>0~16 陌生人 / 17~33 熟人 / 34~50 朋友 / 51~67 亲友 / 68~84 知己 / 85+ 灵魂伴侣</b>，好感多少就显示哪一档，不会再被卡住。<br>到 <b>18 / 38 / 58 / 78 / 98</b> 这五个点会多一个「破门期」标记，那只影响<b>表白、承诺这类跨档结果</b>能不能写，不影响阶段和加分。<br>要是显示还是 0，先看好感度是不是真的没动（<b>开始游戏 → 重摇这一轮</b>）。' },
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
@@ -30179,9 +30287,8 @@ const stateKey = getChatStateKey();
     layer.appendChild(live);
     layer.appendChild(spot);
     layer.appendChild(card);
-    /* 挂到 body：面板本身是滚动容器，放在里面会被裁掉，
-       某些祖先还有 backdrop-filter，会把 fixed 变成相对它的绝对定位。 */
-    (mainDoc.body || panel).appendChild(layer);
+    /* 与主面板同级，避开面板滚动裁切和主题的独立图层。 */
+    mountMoonOverlay(layer);
 
     const st = {
       panel: panel,
@@ -30196,6 +30303,7 @@ const stateKey = getChatStateKey();
       resizeObs: null,
       reposition: function() { positionTour(st); },
       onKey: function(e) {
+        if (mainDoc.getElementById('moon-modal-mask') || mainDoc.getElementById('moon-loading-mask')) return;
         if (e.key === 'Escape') { e.preventDefault(); closeTour(true); return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); stepTour(st, 1); return; }
         if (e.key === 'ArrowLeft') { e.preventDefault(); stepTour(st, -1); return; }
@@ -30685,14 +30793,15 @@ function archiveBind(root) {
     '· 本规则只约束 AI 的角色演绎、叙事风格和脚本要求的输出格式。\n' +
     '· AI 不计算、保存或回写 E/P/R/I 四维当前总值。不得在可见正文中展示后台字段、JSON 或系统说明；所有供脚本读取的状态与判定一律收拢在正文末尾的 [MoonPhase]...[/MoonPhase] 块内。\n' +
     '【四维概念】\n' +
-    '· 好感度 E：角色对玩家的情感倾向，脚本按阶段名与定义呈现给 AI，不直接提供具体分值。\n' +
+    '· 好感度 E：描述角色对玩家的感情厚度，包括信任、牵挂或隔阂。亲情、友情、同伴情和爱情都可以很深。\n' +
     '· 肉体值 P：欲望（色欲）的强度，与好感独立，上限 100。\n' +
-    '· 阶段值 R：关系阶段进度，由脚本按好感度自动维护。\n' +
+    '· 阶段值 R：脚本内部记录，不用于确定双方的关系性质。\n' +
     '· 嫉妒值 I：角色的嫉妒与占有倾向，上限 100。\n' +
-    '本轮所处阶段与可用输出格式，以脚本本轮注入的信息为准；不要凭本规则自行推算或猜测具体数值。\n' +
+    '感情厚度与输出格式以本轮资料为准，不推算分值。\n' +
     '【核心演绎原则】\n' +
     '· 始终遵从角色卡、当前有效角色小抄及脚本本轮明确注入的角色状态。\n' +
-    '· 情感变化应通过言语、动作、眼神、距离和选择体现，避免无铺垫的性格突变。\n' +
+    '· 从各人平日的言行、在意的事和共同经历出发，结合此刻发生了什么、谁在场，写出各自的选择。心里所想和外在表现可以不同，不必每轮表态。\n' +
+    '· 同样的感情也有不同的表达。不要按性格标签套台词或动作，也不用为了区分角色刻意写成相反的反应。\n' +
     '· 保持沉浸感，不向玩家解释后台机制，不把剧情写成数值系统说明。\n' +
     '· 当脚本提示、角色卡和本规则发生冲突时，机制和输出格式遵循脚本本轮专用指令；角色演绎优先遵循当前有效小抄及角色卡。',
 
@@ -30721,9 +30830,8 @@ function archiveBind(root) {
 
     '[叙事规则]\n' +
     '【阶段与破门】\n' +
-    '· 阶段名只是当前关系基础的标签，由好感度推出，本身不是行为指令。\n' +
-    '· 若脚本本轮提示「破门期」，表示这一档的关系权限尚未解锁：可以不写表白、承诺这类跨档结果，但不必因此让角色克制、试探、退缩或言行不一。\n' +
-    '· 角色如何表现由角色卡、人设与具体剧情决定。\n' +
+    '· 根据各自的感情厚度理解彼此的分量。关系性质、表达方式与边界遵循世界书、角色设定和剧情，感情深不代表恋爱、顺从或同意亲密接触。\n' +
+    '· 破门期只暂缓新的表白、承诺等跨档结果。已有的信任、牵挂与相处习惯依然成立。\n' +
     '【负向状态与深渊氛围】\n' +
     '· 负向状态或深渊模式是数值记录，不自动规定疏离、戒备、敌意、自我保护或自暴自弃等行为。\n' +
     '· 负向状态不等于角色突然失去人设；反应强度仍须符合角色经历、性格与当前情境。\n' +
@@ -30746,7 +30854,7 @@ function archiveBind(root) {
     '· 只有当玩家当前行为明确触及角色卡中的核心雷点时，才输出独占一行的 [踩雷]。一般分歧、轻微尴尬或正常拒绝不判踩雷。\n' +
     '· 脚本负责后续数值、冷战和冷却结算；AI 不计算扣减，也不输出后台状态。\n' +
     '【欲望与嫉妒】\n' +
-    '· 肉体值指欲望（色欲）的强度，不是身体关系的进度：被撩到、被逼近、自己忍不住想都算，不要求真的发生什么；它和好感是两条独立的轴，可以讨厌一个人却被撩到，也可以深爱却克制。\n' +
+    '· 肉体值只记录角色实际感受到的欲望，与好感独立。没有接触也可能有波动，距离拉近也可能毫无波动。\n' +
     '· 嫉妒表现应符合角色卡中的依恋模式、占有欲和人际边界；被安抚或误会解除时可用负值回落。\n' +
     '· 肉体与嫉妒只在确实波动时，于 [MoonPhase] 对应角色段内用 肉体=±X / 嫉妒=±X 提交，由脚本换算并约束上下限；无变化则省略，不得输出 _lastRoll / _invidia 等后台字段。\n' +
     '【角色资料一致性】\n' +
@@ -30760,7 +30868,7 @@ function archiveBind(root) {
     '· 多人卡：只为本轮实际在场（或刚离场）互动的角色输出 [角色|角色正名] 段，每人一段，不合并；未提及且不在场的角色不要写入。\n' +
     '· 若本轮专用提示对角色名、段落或输出顺序有更具体要求，以专用提示为准。\n' +
     '【角色小抄】\n' +
-    '· 若脚本注入角色小抄，将其作为性格、声线和长期设定的补充资料；当前关系阶段以本轮脚本关系事实提示为准，小抄不得覆盖或擅自升级当前关系。\n' +
+    '· 角色小抄补充性格、声线和长期设定。对玩家的感情厚度以本轮关系资料为准，旧态度只代表当时。\n' +
     '· 不要把小抄扩展成未写明的事实；缺失信息可留白或依据剧情谨慎推断。\n' +
     '· 小抄若注明角色的长期回避、边界、雷点或特殊关系观，应在行动与对白中持续体现，不得为了推进剧情而忽略。\n' +
     '【玩家小抄】\n' +
@@ -30966,7 +31074,7 @@ function archiveBind(root) {
       title: '判定=类型|心情|方向|程度|依据（写在 [MoonPhase] 内）',
       body: '· AI 只描述这一轮发生了什么（类型/心情/方向/程度/依据），最终分值一律由脚本按公式算，AI 不要自己写数字。\n' +
         '· 互动类型（日常/重要/重大）与影响程度（轻微/普通/显著/极大）按本轮正文真实分量填；没有实质变化就判「无」，不要硬凑理由。\n' +
-        '· 方向、心情、程度分开判：台词亲昵但Ta退开了也是「负」；Ta 心情差或正常拒绝不等于该扣分。\n' +
+        '· 方向、心情、程度分开判。结合角色一贯的相处方式和本轮缘由，不能只凭一句亲昵的话或一次退开、拒绝就判定好感增减。\n' +
         '· 旧版 [Sylveina|...] 标签和末尾单独的 s 均已废弃，切勿再写。'
     },
 
@@ -30976,7 +31084,7 @@ function archiveBind(root) {
       title: '[MoonPhase]...[/MoonPhase]（世界时间/地点 + 角色段）',
       body: '· 这是脚本唯一的读取通道，输出后会被整块剥离，玩家一个字都看不到。\n' +
         '· 世界.时间 只能往前走，沿用当前世界时间纪年与格式（标准格式 YYYY年MM月DD日 · 星期X · HH:MM，架空纪年按当前基准延续），同一场景每轮只推几分钟。\n' +
-        '· 心声写Ta没说出口的那一句（15~25字第一人称），不要复述刚才的台词，也不要用第三人称总结。\n' +
+        '· 心声用各人自己的口吻写此刻没说出口的念头（15~25字第一人称），不要复述台词或用第三人称总结。\n' +
         '· 在场=否 表示本轮Ta已离场，离场角色不再写心声与判定；肉体=/嫉妒= 只在确实波动时写，无变化省略。'
     },
 
@@ -30984,7 +31092,7 @@ function archiveBind(root) {
       id: 'firstmeet', label: '初见判定', priority: 92,
       keys: ['初见', '首次登场', '第一次见'],
       title: '[初见|优势+X|劣势-Y]',
-      body: '· 只在角色第一次出场那一轮出现，作用是定一个初始好感起点。\n' +
+      body: '· 只在本轮明确要求给某角色输出初见标签时使用。初见判定可能延后，不代表角色刚认识玩家。\n' +
         '· 优势 = 玩家设定恰好踩中角色卡里明确写出来的喜好；劣势 = 踩中明确写出的厌恶。\n' +
         '· 只看角色卡写了的。Ta大概会喜欢某种类型这种脑补，一律不算，写 +0 / -0 就好。\n' +
         '· 判定过程不要写进正文，AI 只负责给数，不负责解释怎么算的。'
@@ -30995,7 +31103,7 @@ function archiveBind(root) {
       keys: ['破门', '阶段门', '解锁', 'R阶段门'],
       title: '破门期 · 关系权限',
       body: '· 破门 = 好感度到达节点后，这一档的关系权限（表白、承诺这类跨档结果）还没解锁。\n' +
-        '· 它不再冻结阶段值：阶段名始终按好感度推出，E 也照常加减。\n' +
+        '· 此时感情仍可自然变化，已有的感情厚度仍然有效。\n' +
         '· 这是数值进度状态，不代表角色必须嘴硬、抗拒、沦陷或退缩；具体反应由角色卡和剧情决定。\n' +
         '· 突破与否由脚本掷骰决定。AI 不掷骰、不宣布突破。'
     },
@@ -31071,7 +31179,7 @@ function archiveBind(root) {
       title: '多人卡状态段',
       body: '· 这张卡有好几个能互动的角色。只为这一轮在场或刚离场的角色在 [MoonPhase] 里各写一段 [角色|角色正名]，不合并。\n' +
         '· 角色名必须用档案里的正名，不用昵称、称呼、化名。\n' +
-        '· 没写角色名的判定只会算给主要攻略对象，别的人白演一场。'
+        '· 没写角色名的判定只会算给主要互动角色，别的人白演一场。'
     },
 
     {
@@ -31927,11 +32035,11 @@ function archiveBind(root) {
     conflict: { label: '冲突检测', sys: '你是月相多维情感系统的「冲突检测」助手。分析给定的条目，找出变量路径重复、字段名不一致、语义重复、规则矛盾。无问题输出「未发现明显冲突」；有问题逐条列出「类型｜涉及条目｜描述｜建议」。', user: '【角色卡信息】\n{{charInfo}}\n\n【月相条目】\n{{mvuDump}}\n\n【其他世界书条目】\n{{otherDump}}' },
     mode: { label: '模式推荐', sys: '根据角色卡风格、预设、世界书，在「简单/普通/困难/地狱/挑战」里推荐一个（挑战档为超长线慢养，单次约 +0.01~0.05）。输出格式：推荐模式：X；理由：≤50字。', user: '【角色卡】\n{{charInfo}}\n\n【当前模式】{{currentMode}}（{{currentModeLabel}}）\n\n【五种模式说明】\n{{modeList}}\n\n【月相条目】\n{{mvuDump}}\n\n【世界书】\n{{otherDump}}' },
     custom: { label: '自定义', sys: '你是月相多维情感系统的辅助审计助手。', user: '【角色卡】\n{{charInfo}}\n\n【当前模式】{{currentMode}}\n\n【模式说明】\n{{modeList}}\n\n【月相条目】\n{{mvuDump}}\n\n【世界书】\n{{otherDump}}\n\n【我的指令】\n（在这里写）' },
-    opening: { label: '开局推断', sys: '你是月相多维情感系统的「正式建档核验」助手。必须严格按因果顺序推演，不得先拍高分再倒推理由。\n【第一步·证据分层】只依据已发生的事实（优先级：玩家人设 > 世界书设定 > 角色卡与开场白 > 对话历史）。角色卡里的后期感情线、潜在理想型与尚未发生的剧情一律不得计入当前起点。\n【第二步·剥离干扰】性格热情/温柔/缺爱/嘴硬心软只决定说话方式，不等于高好感；单次救场/帮忙/外貌有吸引力只带来短暂感激或好奇，不能跳过相处积累直接跳成朋友/亲友/恋人。\n【第三步·先定档再给数（E 范围 -100~100，P/I 范围 0~100）】此前互不相识或初见（哪怕刚救场/帮忙）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。肉体值只按已明确发生的身体亲密事实给，未发生一律 0；嫉妒值无明确吃醋事实一律 0。\n【第四步·出数前终检】若拿掉「刚帮过忙/外貌好看/角色性格热情」后两人其实刚认识，好感必须拉回 0~5；情绪与心声必须贴合该初始档位，不得提前熟稔。\n【输出】严格 JSON：{"好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引用原文事实或写仅初见无相处史"}', user: '【玩家设定】\n名字：{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n开场白：{{charFirstMes}}\n创作者注释：{{charCreatorNotes}}\n\n【对话历史】\n{{chatHistory}}' },
-    openingPass2: { label: '开局补全', sys: '你是月相多维情感系统的「开局补全」助手。玩家已确认当前关系阶段与欲望起点。请根据当前状态重新评估嫉妒值（0~100，无明确吃醋事实为 0）、情绪与第一人称心声。\n【输出】严格 JSON：{"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称"}', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n\n【最终确认状态】\n好感度：{{finalE}}（{{finalRName}}）\n肉体值：{{finalP}}\n阶段值：{{finalR}}\n\n【对话历史】\n{{chatHistory}}' },
-    backfill: { label: '对话回填', sys: '你是月相多维情感系统的「对话回填」助手。玩家有一个没有变量的老存档，请根据已发生的对话历史推断此刻角色对玩家的一整套合理状态（好感度 -100~100、肉体值 0~100、嫉妒值 0~100；只认已发生事实，不超前估算）。\n【输出】严格 JSON，字段：世界时间、世界地点、好感度、肉体值、嫉妒值、情绪、心声（15~25字第一人称）、重要度、表白期已通过、表白期排除、已触发时间线事件名、推断理由。', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n\n{{timelineDump}}\n\n【对话历史】\n{{chatHistory}}' },
+    opening: { label: '开局推断', sys: '你是月相多维情感系统的「正式建档核验」助手。必须严格按因果顺序推演，不得先拍高分再倒推理由。\n【第一步·证据分层】只依据已发生的事实（优先级：玩家人设 > 世界书设定 > 角色卡与开场白 > 对话历史）。角色卡里的后期感情线、潜在理想型与尚未发生的剧情一律不得计入当前起点。\n【第二步·剥离干扰】性格影响角色在意什么、如何理解和表达感情。不能单凭外在热情或寡言推断亲疏。单次救场、帮忙或外貌吸引不能代替相处积累。感情可以很深，不必是恋爱。\n【第三步·先定档再给数（E 范围 -100~100，P/I 范围 0~100）】此前互不相识或初见（哪怕刚救场/帮忙）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。肉体值只按已明确发生的身体亲密事实给，未发生一律 0；嫉妒值无明确吃醋事实一律 0。\n【第四步·出数前终检】若拿掉「刚帮过忙/外貌好看/角色性格热情」后两人其实刚认识，好感必须拉回 0~5；情绪和心声按角色一贯的口吻、已有经历和眼前处境写，不得提前熟稔。\n【输出】严格 JSON：{"好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引用原文事实或写仅初见无相处史"}', user: '【玩家设定】\n名字：{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n开场白：{{charFirstMes}}\n创作者注释：{{charCreatorNotes}}\n\n【对话历史】\n{{chatHistory}}' },
+    openingPass2: { label: '开局补全', sys: '你是月相多维情感系统的「开局补全」助手。玩家已确认感情厚度与欲望起点。请根据当前状态重新评估嫉妒值（0~100，无明确吃醋事实为 0）、情绪与第一人称心声。按这个人的性格和眼前处境写出自己的口吻，别按亲疏套用反应。\n【输出】严格 JSON：{"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称"}', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n\n【最终确认状态】\n感情厚度：{{finalRDesc}}\n\n【对话历史】\n{{chatHistory}}' },
+    backfill: { label: '对话回填', sys: '你是月相多维情感系统的「对话回填」助手。玩家有一个没有变量的老存档，请根据已发生的对话历史推断此刻角色对玩家的一整套合理状态（好感度 -100~100、肉体值 0~100、嫉妒值 0~100；只认已发生事实，不超前估算）。区分平日的表达习惯与实际的感情变化，心声沿用角色自己的口吻。\n【输出】严格 JSON，字段：世界时间、世界地点、好感度、肉体值、嫉妒值、情绪、心声（15~25字第一人称）、重要度、表白期已通过、表白期排除、已触发时间线事件名、推断理由。', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n\n{{timelineDump}}\n\n【对话历史】\n{{chatHistory}}' },
     timeline: { label: '时间线生成', sys: '你是剧情时间线规划助手。请为这张角色卡设计 6~10 个未来会发生的事件，并按时间从早到晚排列。\n【每件事都要判断类型】\n· 日常：吃饭、上学、闲聊、小摩擦、日常约会这类起伏不大的事；\n· 重大：告白、吵架分手、事故、离别、生死、主线冲突这类会改变关系或世界观的事。\n先在心里按上面的标准判断，再写进 type 字段。\n【输出】严格 JSON 数组，只输出 JSON，不要解释、不要 markdown：\n[{"name":"一句话事件名","time":"YYYY年MM月DD日 · 星期X · HH:MM","type":"日常","desc":"≤30字补充"}]\n时间必须单调递增，且不早于今天。', user: '【角色卡】\n{{charInfo}}\n\n【剧情大纲】\n{{userInput}}' },
-    placeholders: '{{charInfo}} {{charName}} {{charDesc}} {{charPersonality}} {{charScenario}} {{charFirstMes}} {{charCreatorNotes}} {{currentMode}} {{currentModeLabel}} {{modeList}} {{mvuDump}} {{otherDump}} {{promptDump}} {{playerName}} {{playerPersona}} {{finalE}} {{finalP}} {{finalR}} {{finalRName}} {{finalRDesc}} {{chatHistory}} {{userInput}} {{timelineDump}}'
+    placeholders: '{{charInfo}} {{charName}} {{charDesc}} {{charPersonality}} {{charScenario}} {{charFirstMes}} {{charCreatorNotes}} {{currentMode}} {{currentModeLabel}} {{modeList}} {{mvuDump}} {{otherDump}} {{promptDump}} {{playerName}} {{playerPersona}} {{finalRDesc}} {{chatHistory}} {{userInput}} {{timelineDump}}'
   };
 
   function getPromptTemplates() {
@@ -33083,13 +33191,13 @@ function openTimelineKeywordDialog(panel, onDone) {
         lines.push('世界.地点=<本轮结束时的地点>');
         lines.push('[角色|' + sampleName + ']');
         lines.push('在场=是');
-        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
         lines.push('[/MoonPhase]');
       } else {
         lines.push('将以下新人段落**直接并入本轮同一个 [MoonPhase]...[/MoonPhase] 块内**（不要另开第二个 [MoonPhase] 块）：');
         lines.push('[角色|' + sampleName + ']');
         lines.push('在场=是');
-        lines.push('建档=3|0|😐|这人刚才那句话有点意思。|仅初见，无相处史');
+        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
       }
       lines.push('（仅兼容兜底单行 [建档|角色名|好感度|肉体值|情绪|心声|依据]，常规请一律写进 [MoonPhase] 块内）');
       lines.push('· 多名新人物：同一个 [MoonPhase] 块里每人一段 [角色|角色名] + 建档=，一个角色一段。');
@@ -33102,15 +33210,15 @@ function openTimelineKeywordDialog(panel, onDone) {
       lines.push('严禁先拍高分再凑理由；推理只在内部完成，不要写进正文，也不要为建档改剧情。');
       lines.push('证据优先级：玩家人设 > 本轮已激活世界书 > 角色卡与开场白 > 已有对话。');
       lines.push('');
-      lines.push('【初始数值怎么定】');
-      lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10，陌生人档）。');
+      lines.push('【仅给本轮新人物确定初始数值，已有档案按当前感情厚度延续】');
+      lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10）。');
       lines.push('· 泛泛之交（同学 / 同事 / 邻居，无深交事件）→ 10~30，按熟悉度取低；超 30 须引原文。');
       lines.push('· 相处数月至三年，有明确共同经历 → 25~45；相处三年以上（青梅 / 发小 / 长期搭档，须引原文）→ 50~70。');
       lines.push('· 长期亲密（血亲 / 从小一起长大 / 十年以上挚友 / 恋人夫妻，须引原文）→ 60 以上（65~85）。');
       lines.push('· 明确冲突、背叛、决裂（须引原文）→ 负值（轻度 -25~-5，深仇 -60~-30）。');
       lines.push('· 肉体值只按原文已明确写出的身体亲密事实给；初见 / 没写过一律 0。');
-      lines.push('· 性格不等于好感：热情、温柔、缺爱、嘴硬心软只决定说话方式，不等于高好感；引不出原文的共处史一律按初见算。');
-      lines.push('· 单次事件不等于长期信任：初见时的解围、帮忙、夸奖只带来短暂感激，不能跳过相处直接给 30 / 50+。');
+      lines.push('· 性格影响角色如何理解和表达感情。别凭热情或寡言推断亲疏，心声按各人的口吻和眼前处境写。引不出原文的共处史一律按初见算。');
+      lines.push('· 初见时的解围、帮忙、夸奖会让各人有不同感受，单次事件不足以证明长期信任，不能跳过相处直接给 30 / 50+。');
       lines.push('· 出数前终检：拿掉「刚帮过忙 / 颜值 / 角色性格」后若实际只是初见，好感度必须拉回 0~5；否则打回重判。');
       callSetPrompt(key, lines.join('\n'), 0, 1, false);
       return true;
@@ -33510,9 +33618,7 @@ function openTimelineKeywordDialog(panel, onDone) {
           for (let i = 0; i < made.length; i++) {
             const n = made[i];
             const ch = sd.角色[n];
-            if (!ch || !ch._quota || ch._quota._firstMeetDone === true) continue;
-            /* 等着主 AI 写档案的那一批不掷：初始值由 [建档|…] 给 */
-            if (ch._quota._开局待判定 === true) continue;
+            if (!needsFirstMeet(ch) || !ch._quota || ch._quota._初见等首次加好感 === true) continue;
             try {
               const inv = await processFirstMeetForChar(n, ch, getCurrentMode(), {
                 allowScriptRoll: true,
@@ -33660,7 +33766,17 @@ function openTimelineKeywordDialog(panel, onDone) {
       });
   }
 
-async function applyAdaptiveOpening(charName, values) {
+  function syncBootstrapFirstMeet(ch, known, deferred) {
+    const q = ch._quota;
+    q._开局待判定 = false;
+    // 非零起点含此前相处的结果。零分重建也不能让已经结算过的角色再投一次。
+    const pending = !known && (Number(ch.好感度) || 0) === 0 && needsFirstMeet(ch);
+    q._firstMeetDone = !pending;
+    q._初见待结算 = pending;
+    q._初见等首次加好感 = pending && (deferred === true || q._初见等首次加好感 === true);
+  }
+
+  async function applyAdaptiveOpening(charName, values) {
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色 || !data.stat_data.角色[charName]) {
       await forceBootstrapVariables(charName, values);
@@ -33675,15 +33791,7 @@ async function applyAdaptiveOpening(charName, values) {
     ch.心声 = values.voice;
     if (!ch._quota) ch._quota = {};
     ch._quota.自适应开局已完成 = true;
-    /* AI 读完整段聊天后给出的 E，本身就是「初见 + 相处」累计的结果，
-       再让初见骰叠一次就是双算。只有它估出来正好是 0（真的还是陌生人）时，
-       才把这一笔留给下一次掷骰，避免玩家点完适配还是从零爬。 */
-    if ((Number(ch.好感度) || 0) !== 0) {
-      ch._quota._firstMeetDone = true;
-      try { delete ch._quota._初见待结算; } catch (e) { ch._quota._初见待结算 = false; }
-    } else {
-      ch._quota._初见待结算 = true;
-    }
+    syncBootstrapFirstMeet(ch, values.已有关系, values.初见延后);
     if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
     if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
@@ -33727,8 +33835,6 @@ async function applyAdaptiveOpening(charName, values) {
           表白期已通过: values.表白期已通过 || false, 表白期冷却至: '',
           自适应开局已完成: true,
           _playerConfession: false,
-          _firstMeetDone: (Number(values.e) || 0) !== 0,
-          _初见待结算: (Number(values.e) || 0) === 0,
           _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
           _timelineCompleted: values.已触发时间线事件名 || [],
           _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
@@ -33749,13 +33855,13 @@ async function applyAdaptiveOpening(charName, values) {
       ch._quota.表白期排除 = values.表白期排除 || false;
       ch._quota.自适应开局已完成 = true;
       if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
-      if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
       if (!ch._quota._eventState) {
         ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
       }
       ch._quota._timelineCompleted = values.已触发时间线事件名 || [];
       if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
     }
+    syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
     if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
@@ -33798,7 +33904,8 @@ async function applyAdaptiveOpening(charName, values) {
       '· 终检闸门：拿掉「刚帮过忙/颜值/角色性格」后若实际只是初见，好感度必须拉回 0~5。',
       '【输出】严格 JSON 数组：',
       '[{"名字":"角色正名","重要度":"主要"|"次要"|"NPC","好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引原文事实或写仅初见无相处史"}]',
-      '【重要度判定】与玩家存在情感线/性张力、且是玩家主要互动对象的角色 = 主要；有互动但非情感线（同伴、对手、老师等）= 次要；只做背景出场 = NPC。玩家明确点名要攻略的角色必须是主要。',
+      '【心声】按各人平日的口吻、在意的事和眼前处境分别写。亲疏相近也不套用同一种反应。',
+      '【重要度判定】玩家主要互动对象或剧情核心人物 = 主要，参与支线互动 = 次要，只做背景出场 = NPC。不限关系类型。玩家明确点名要攻略的角色必须是主要。',
       '【硬性要求】名字必须是剧情里最常出现、最正式的那个名字；至少识别 1 个，最多 10 个；只输出 JSON 数组。'
     ].join('\n');
     let userPrompt = '【角色卡信息】\n' + charInfo + '\n\n';
@@ -33906,7 +34013,6 @@ async function applyAdaptiveOpening(charName, values) {
         ch._quota.自适应开局已完成 = true;
         ch._quota._开局待判定 = false;
         ch._quota._playerConfession = ch._quota._playerConfession === undefined ? false : ch._quota._playerConfession;
-        if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
         if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
         if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
         if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
@@ -33935,8 +34041,6 @@ async function applyAdaptiveOpening(charName, values) {
                初见是给真·陌生人用的：拿 1d20 决定「十几年兄妹」的起始值没有意义，
                而且同一段关系建两次会给出两个完全不同的数（实测 18 和 75）。
                判定给了 0 分也不补骰 —— 0 分是「这个人对他没感觉」，不是「还没见过」。 */
-            _firstMeetDone: item.已有关系 === true || (Number(item.好感度) || 0) !== 0,
-            _初见待结算: item.已有关系 !== true && (Number(item.好感度) || 0) === 0,
             _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
             _timelineCompleted: [],
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
@@ -33947,8 +34051,6 @@ async function applyAdaptiveOpening(charName, values) {
           statData.角色[name]._quota._自动建档来源 = String(item.自动建档来源);
           statData.角色[name]._quota._autoBootstrapped = true;
         }
-        /* 初见骰子不预掷：0 分新人等第一次实际涨好感时再结算。 */
-        if (item.初见延后 === true) statData.角色[name]._quota._初见等首次加好感 = true;
         /* 关系底子：建档时从人设/世界书里认定的既有关系。
            之后的注入会带一行「你和他相处三年了」，避免 AI 按 E 的数值
            把老熟人演成刚认识（投喂被嫌弃就是这么来的）。 */
@@ -33961,6 +34063,7 @@ async function applyAdaptiveOpening(charName, values) {
           };
         }
       }
+      syncBootstrapFirstMeet(statData.角色[name], item.已有关系, item.初见延后);
     });
     const ok = await writeMvuLatest(statData);
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
@@ -34037,12 +34140,12 @@ async function applyAdaptiveOpening(charName, values) {
     }
     const list = names.join('、');
     const SUM_SYS = '你是剧情资料的整理员。把给你的玩家人设、角色卡、开场白拆成结构化摘要。只做抽取和归纳，不评价、不写数值。用户人设是最高优先级。';
-    const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":""}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【玩家人设（最高优先级）】' + (playerName || '玩家') + '\n' + (persona || '(无)') + '\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
+    const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":"各人的口吻和相处习惯，无依据留空"}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【玩家人设（最高优先级）】' + (playerName || '玩家') + '\n' + (persona || '(无)') + '\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
     let summary = '';
     try { const sr = await callOpeningModel('main', SUM_SYS, SUM_USER); summary = (typeof sr === 'string') ? sr : String((sr && (sr.content || sr.text)) || ''); } catch (e) { summary = ''; }
     try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summary); } catch (e) {}
     const JUDGE_SYS = '你是月相系统的正式建档核验裁判。严格遵守因果顺序：先查已发生事实（玩家人设 > 世界书 > 角色卡与开场白）→ 剥离性格热情与单次帮忙干扰 → 先定档 → 出数前终检 → 给数。只输出 JSON 数组。';
-    const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0至100），并给出符合该初始档位的第一人称心声：' + list + '\n【证据尺度与终检】此前互不相识或初见（哪怕刚救场/帮忙/外貌吸引）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。性格热情/缺爱只决定说话方式，不等于高好感；拿掉单次帮忙和性格后若实为初见，必须拉回 0~5。肉体值仅按已明确发生的身体亲密事实给，未发生一律 0。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"情绪":"😐","心声":"15~25字第一人称","推断理由":"≤40字，引原文事实或写仅初见无相处史"}]';
+    const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0至100），按各人的性格、口吻和当时处境写第一人称心声：' + list + '\n【证据尺度与终检】此前互不相识或初见（哪怕刚救场/帮忙/外貌吸引）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。热情或寡言都不能单独说明感情深浅；拿掉单次帮忙和性格后若实为初见，必须拉回 0~5。肉体值仅按已明确发生的身体亲密事实给，未发生一律 0。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤40字，引原文事实或写仅初见无相处史"}]';
     let raw = '';
     try { const jr = await callOpeningModel('main', JUDGE_SYS, JUDGE_USER); raw = (typeof jr === 'string') ? jr : String((jr && (jr.content || jr.text)) || ''); } catch (e) { raw = ''; }
     let arr = null;
@@ -34448,7 +34551,7 @@ async function applyAdaptiveOpening(charName, values) {
       + '{"玩家":{"身份":"","处境":"","性格":""},'
       + '"旧情":[{"对象":"","关系":"亲属/青梅竹马/恋人/旧识/同僚/仇敌/陌生",'
       + '"共处时长":"照抄原文，如「相处三年」「从小一起长大」「十年没见」；没写就留空",'
-      + '"关键经历":"原文写过的共同经历，一句；没写留空","证据":"引用原文那一句"}],'
+      + '"关键经历":"原文写过的共同经历，一句；没写留空","表达方式":"此人特有的口吻和相处习惯，没写留空","证据":"引用原文那一句"}],'
       + '"关系总则":"这个玩家和这世界里其他人普遍是什么立场，一句"}';
     let raw = '';
     try {
@@ -34479,16 +34582,16 @@ async function applyAdaptiveOpening(charName, values) {
       + '\n【开场白】\n' + (opening || '(无开场白)')
       + '\n\n' + blocks
       + '\n\n请逐个核验并输出：\n'
-      + '[{"名字":"","关系":"亲属/青梅竹马/恋人/旧识/同僚/仇敌/陌生","共处时长":"照抄证据里写的时长，没写留空","好感度":0,"肉体值":0,"情绪":"😐","心声":"15~25字第一人称内心话，贴合该初始档位","理由":"引用原文事实或写仅初见无相处史"}]\n'
+      + '[{"名字":"","关系":"亲属/青梅竹马/恋人/旧识/同僚/仇敌/陌生","共处时长":"照抄证据里写的时长，没写留空","好感度":0,"肉体值":0,"情绪":"单个emoji","心声":"15~25字第一人称，按各人的口吻和眼前处境写","理由":"引用原文事实或写仅初见无相处史"}]\n'
       + '【核验铁律与定档尺度】\n'
-      + '· 剥离干扰：性格热情/温柔/缺爱/嘴硬心软只决定说话方式，不等于高好感；初见救场/帮忙/外貌吸引只带来短暂感激或好奇，严禁跳过相处积累直接给 30/50+。\n'
+      + '· 区分性格与亲疏。热情不等于感情深，寡言也不等于感情浅。初见救场、帮忙或外貌吸引不能代替相处积累，严禁直接给 30/50+。\n'
       + '· 亲属 / 从小一起长大 / 十年以上挚交 / 恋人夫妻（须引原文）→ 65~85\n'
       + '· 相处三年以上（青梅竹马、长期同僚、旧情人，须引原文）→ 50~70\n'
       + '· 相处几个月到三年（有具体共同经历）→ 25~45\n'
       + '· 只是认识 / 同事 / 同学 / 邻居 / 上下级 → 10~30（按熟悉度取低，超 30 须引原文）\n'
-      + '· 以上都对不上 / 初次见面 / 无明确相处史 → 0~5（极限不超 10，真·陌生人）\n'
+      + '· 以上都对不上 / 初次见面 / 无明确相处史 → 0~5（极限不超 10）\n'
       + '· 明确写了仇恨、背叛、血债、决裂（须引原文）→ -60~-30\n'
-      + '· 终检闸门：若拿掉「刚帮过忙/颜值/角色性格」后两人实际只是初见，好感度必须拉回 0~5；引不出原文的共处时长留空并按陌生人算。\n'
+      + '· 终检闸门：若拿掉「刚帮过忙/颜值/角色性格」后两人实际只是初见，好感度必须拉回 0~5；引不出原文的共处时长留空并按初见算。\n'
       + '· 肉体值只按已经发生过的身体亲密事实给：写了夫妻/恋人可给 20~50，其余一律 0。';
 
     let raw = '';
@@ -35114,7 +35217,7 @@ async function applyAdaptiveOpening(charName, values) {
     const chatCtx = collectChatHistoryContext(6000);
     const charsDump = names.map(function(n) {
       const ch = chars[n] || {};
-      return '- ' + n + ' | E' + (ch.好感度 || 0) + ' P' + (ch.肉体值 || 0) + ' R' + (ch.阶段值 || 0) + ' I' + (ch.嫉妒值 || 0);
+      return '- ' + n + ' | ' + (isCharSkeleton(ch) ? '尚未建档' : describeFeelingsForPrompt(ch));
     }).join('\n');
     const sysPrompt = '你是月相多维情感系统的「变量整理」助手。判断每个条目应该怎么处理。\n【输出】严格 JSON：{"keep":[],"rename":[{"from":"旧","to":"新","reason":""}],"delete":[{"name":"","reason":""}],"merge":[{"froms":[],"to":"","reason":""}]}\n只输出 JSON。';
     const userPrompt = '【角色卡】\n' + charInfo + '\n\n【当前角色表】\n' + charsDump + '\n\n【聊天上下文】\n' + (chatCtx.chat || '(无)');
@@ -35347,7 +35450,7 @@ async function applyAdaptiveOpening(charName, values) {
       mask = mainDoc.createElement('div');
       mask.id = 'moon-phase-mask';
       mask.addEventListener('click', function(e) { if (e.target === mask) closePanel(); });
-      (mainDoc.documentElement || mainDoc.body).appendChild(mask);
+      mountMoonOverlay(mask);
     }
     let panel = mask.querySelector('#moon-phase-panel');
     if (!panel) { panel = mainDoc.createElement('div'); panel.id = 'moon-phase-panel'; mask.appendChild(panel); }
@@ -35359,7 +35462,7 @@ async function applyAdaptiveOpening(charName, values) {
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
     }
-    // 显式压在 Galgame 沉浸层（2147483000）之上，但低于各种弹窗（2147483650+）
+    // 显式压在 Galgame 沉浸层之上，低于同级弹窗。
     try { mask.style.zIndex = '2147483645'; } catch (e) {}
     mask.classList.add('open');
     /* 第一次从菜单打开时自动走一遍聚光灯引导；看完 / 跳过都写 introSeen，不再打扰 */
@@ -35460,7 +35563,7 @@ async function applyAdaptiveOpening(charName, values) {
       '<span id="moon-firstboot-step4">○ 完成</span>' +
       '</div>' +
       '</div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
   }
 
   function updateFirstBootProgress(step, text) {

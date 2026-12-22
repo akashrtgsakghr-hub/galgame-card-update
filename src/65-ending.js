@@ -92,7 +92,19 @@
     };
     // 结局归档闸门：只有玩家在面板里真正发起周目结算后才入图鉴。
     // AI 自己冒出来的 [GalgameEnding|...] 照样渲染成报幕卡（老存档回放需要），但不写进档案。
-    if (consumeEndingFlowArm()) ensureEndingRecordArchived(record);
+    if (consumeEndingFlowArm()) {
+      ensureEndingRecordArchived(record);
+    } else if (!fields.stats) {
+      // 新报幕无需模型回填四维。重绘时沿用结算当时的本地快照，旧报幕仍优先读原标签。
+      const saved = getEndingArchive().records.find(function(r) {
+        return r && r.id === endingId && r.charName === charName && r.totalTime === totalTime;
+      });
+      if (saved) {
+        for (const field of ['E', 'P', 'R', 'I']) {
+          if (saved[field] != null) record[field] = saved[field];
+        }
+      }
+    }
     return record;
   }
 

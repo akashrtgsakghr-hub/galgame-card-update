@@ -233,9 +233,8 @@
       const lines = [];
       lines.push('═══════════════════════════════════');
       lines.push('📖【角色小抄 · 绿灯按需触发】');
-      lines.push('以下仅注入本轮触发角色的小抄，用于补充性格、说话声线、长期习惯和已确认经历。');
-      lines.push('不要把小抄中旧的对玩家态度描述当作当前关系阶段；当前阶段以本轮月相状态提示为准。');
-      lines.push('小抄不得覆盖当前关系记录，也不得据此自动推断角色必须亲近、顺从、冷淡或告白。');
+      lines.push('按名字分别参考各人的性格、口吻、习惯和经历。例句只供体会语气，言行随眼前剧情变化。');
+      lines.push('保留人物底色和边界。小抄中对玩家的旧态度只代表当时，当前感情厚度以本轮关系资料为准，双方的关系性质沿用设定与剧情。');
       lines.push('');
       charNames.forEach(function(n) { const content = String(byChar[n].versions.current.content || '').trim(); lines.push('【' + n + '】'); lines.push(content); lines.push(''); });
       lines.push('═══════════════════════════════════');
@@ -257,7 +256,7 @@
     } catch (e) { return { count: 0, charNames: [] }; }
   }
 
-  function openEditBioDialog(id, panel) {
+  function openEditBioDialog(id, panel, parentMask) {
     const lib = getBioLibrary();
     const b = lib.bios[id];
     if (!b) { toast('找不到这份小抄', 'warning'); return; }
@@ -287,17 +286,16 @@ if (!b.versions.current) {
         const ta = mask ? mask.querySelector('#moon-bio-edit-textarea') : null;
         if (!ta) return;
         const newContent = String(ta.value || '').trim();
-        if (!newContent) { toast('内容不能为空', 'warning'); return; }
+        if (!newContent) { toast('内容不能为空', 'warning'); return false; }
         b.versions.current.content = newContent;
         b.versions.current.generatedAt = Date.now();
         b.updatedAt = Date.now();
-        saveBioLibrary(lib);
-        try { mask.remove(); } catch (e) {}
+        if (!saveBioLibrary(lib)) { toast('小抄保存失败', 'warning'); return false; }
         toast('已保存', 'success');
-        setTimeout(function() { openBioLibraryDialog(panel); }, 300);
+        openBioLibraryDialog(panel);
       },
       function() { toast('已取消', 'info'); },
-      { confirmText: '保存', cancelText: '取消',
+      { parentMask: parentMask, confirmText: '保存', cancelText: '取消',
         onOpen: function(mask) {
           const ta = mask.querySelector('#moon-bio-edit-textarea'); const counter = mask.querySelector('#moon-bio-edit-count');
           if (ta && counter) { ta.addEventListener('input', function() { const len = String(ta.value || '').length; counter.textContent = len; counter.style.color = len > wordLimit ? '#fca5a5' : '#7dd3fc'; }); }
@@ -366,7 +364,7 @@ if (!b.versions.current) {
       '<button id="moon-bio-batch-enable" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(16,185,129,0.4);background:#052e20;color:#6ee7b7;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">启用所选</button>' +
       '<button id="moon-bio-batch-disable" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">停用所选</button>' +
       '<button id="moon-bio-batch-del" style="flex:1;min-width:80px;padding:7px;border-radius:8px;border:1px solid rgba(239,68,68,0.4);background:#2a0a10;color:#fca5a5;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">删除所选</button></div>' +
-      '<div style="max-height:52dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
+      '<div data-moon-scroll style="max-height:52dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
     showModalDialog('📚 角色小抄库', html, null, {
       confirmText: '关闭',
       onOpen: function(mask) {
@@ -377,9 +375,15 @@ if (!b.versions.current) {
         mask.querySelector('#moon-bio-batch-del').addEventListener('click', function() {
           const ids = collectCheckedIds(); if (!ids.length) { toast('未勾选任何小抄', 'info'); return; }
           showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除 <b>' + ids.length + '</b> 份角色小抄（包含各自的原始备份），删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-            function() { const lib2 = getBioLibrary(); ids.forEach(function(id) { delete lib2.bios[id]; }); saveBioLibrary(lib2); toast('已删除 ' + ids.length + ' 份', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+            function() {
+              const latest = getBioLibrary();
+              ids.forEach(function(id) { delete latest.bios[id]; });
+              if (!saveBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+              toast('已删除 ' + ids.length + ' 份', 'success');
+              openBioLibraryDialog(panel);
+            },
             function() { toast('已取消', 'info'); },
-            { confirmText: '确认删除', cancelText: '取消' });
+            { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
         });
         mask.querySelectorAll('.moon-bio-toggle').forEach(function(tg) {
           tg.addEventListener('click', function(e) {
@@ -419,18 +423,24 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
       '<textarea readonly style="width:100%;box-sizing:border-box;min-height:180px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(content).replace(/</g, '&lt;') + '</textarea>' +
       (aud ? '<div style="font-size:10.5px;color:#94a3b8;margin:10px 0 4px 0;">🎬 最近一次试镜片段</div>' +
         '<textarea readonly style="width:100%;box-sizing:border-box;min-height:100px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(aud).replace(/</g, '&lt;') + '</textarea>' : ''),
-      null, { confirmText: '关闭' });
+      null, { parentMask: mask, confirmText: '返回小抄库' });
   });
 });
-        mask.querySelectorAll('.moon-bio-edit-btn').forEach(function(btn) { btn.addEventListener('click', function(e) { e.stopPropagation(); openEditBioDialog(btn.getAttribute('data-id'), panel); }); });
+        mask.querySelectorAll('.moon-bio-edit-btn').forEach(function(btn) { btn.addEventListener('click', function(e) { e.stopPropagation(); openEditBioDialog(btn.getAttribute('data-id'), panel, mask); }); });
         mask.querySelectorAll('.moon-bio-del-btn').forEach(function(btn) {
           btn.addEventListener('click', function(e) {
             e.stopPropagation();
             const id = btn.getAttribute('data-id'); const b = lib.bios[id];
             showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除角色小抄：<b>' + String(b.charName || '未命名').replace(/</g, '&lt;') + '</b><br>包含原始备份，删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { delete lib.bios[id]; saveBioLibrary(lib); toast('已删除', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getBioLibrary();
+                delete latest.bios[id];
+                if (!saveBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+                toast('已删除', 'success');
+                openBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
         mask.querySelectorAll('.moon-bio-del-original').forEach(function(btn) {
@@ -439,9 +449,18 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
             const id = btn.getAttribute('data-id'); const b = lib.bios[id];
             if (!b || !b.versions || !b.versions.original) return;
             showModalDialogCancelable('🗑 删除原始版本', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除角色小抄的原始备份。<br>当前版本不受影响，仍然可以正常使用和编辑。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { b.versions.original = { content: b.versions.current.content, generatedAt: Date.now(), rValue: null, wordLimit: b.wordLimit || 260 }; b.updatedAt = Date.now(); saveBioLibrary(lib); toast('已删除原始备份', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getBioLibrary();
+                const target = latest.bios[id];
+                if (!target || !target.versions || !target.versions.current) { toast('找不到当前版本，已保留备份', 'warning'); return false; }
+                target.versions.original = { content: target.versions.current.content, generatedAt: Date.now(), rValue: null, wordLimit: target.wordLimit || 260 };
+                target.updatedAt = Date.now();
+                if (!saveBioLibrary(latest)) { toast('原始备份删除失败', 'warning'); return false; }
+                toast('已删除原始备份', 'success');
+                openBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
       }
@@ -484,7 +503,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
     }).join('');
     const html = '<div style="font-size:11px;color:#cbd5e1;line-height:1.7;margin-bottom:10px;">这里选择的是<strong>当前聊天</strong>的玩家身份。切换到同一角色卡的其他聊天，不会改变那边的选择；选择「不使用」即可清除此聊天的小抄。</div>' +
       '<button type="button" class="moon-ubio-clear" style="width:100%;padding:8px;margin-bottom:8px;border:1px solid rgba(244,114,208,.35);background:#21101f;color:#f5c6e8;border-radius:6px;">本聊天不使用玩家小抄</button>' +
-      '<div style="max-height:56dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
+      '<div data-moon-scroll style="max-height:56dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>';
     showModalDialog('👤 玩家小抄库', html, null, {
       confirmText: '关闭',
       onOpen: function(mask) {
@@ -519,7 +538,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
               '<textarea readonly style="width:100%;box-sizing:border-box;min-height:180px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(content).replace(/</g, '&lt;') + '</textarea>' +
               (aud ? '<div style="font-size:10.5px;color:#94a3b8;margin:10px 0 4px 0;">🎬 最近一次试镜片段</div>' +
                 '<textarea readonly style="width:100%;box-sizing:border-box;min-height:100px;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,0.25);background:#22262f;color:#e2e8f0;font-size:11.5px;line-height:1.7;font-family:inherit;resize:vertical;">' + String(aud).replace(/</g, '&lt;') + '</textarea>' : ''),
-              null, { confirmText: '关闭' });
+              null, { parentMask: mask, confirmText: '返回小抄库' });
           });
         });
         mask.querySelectorAll('.moon-ubio-edit-btn').forEach(function(btn) {
@@ -532,22 +551,29 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
               function() {
                 const m2 = mainDoc.getElementById('moon-modal-mask'); const ta = m2 ? m2.querySelector('#moon-ubio-edit-ta') : null;
                 if (!ta) return;
-                const v = String(ta.value || '').trim(); if (!v) { toast('内容不能为空', 'warning'); return; }
+                const v = String(ta.value || '').trim(); if (!v) { toast('内容不能为空', 'warning'); return false; }
                 b.versions.current.content = v; b.versions.current.generatedAt = Date.now(); b.updatedAt = Date.now();
-                saveUserBioLibrary(lib2); try { m2.remove(); } catch (e) {}
-                toast('已保存', 'success'); setTimeout(function() { openUserBioLibraryDialog(panel); }, 300);
+                if (!saveUserBioLibrary(lib2)) { toast('小抄保存失败', 'warning'); return false; }
+                toast('已保存', 'success');
+                openUserBioLibraryDialog(panel);
               },
               function() { toast('已取消', 'info'); },
-              { confirmText: '保存', cancelText: '取消' });
+              { parentMask: mask, confirmText: '保存', cancelText: '取消' });
           });
         });
         mask.querySelectorAll('.moon-ubio-del-btn').forEach(function(btn) {
           btn.addEventListener('click', function() {
             const id = btn.getAttribute('data-id'); const lib2 = getUserBioLibrary(); const b = lib2.userBios[id];
             showModalDialogCancelable('🗑 确认删除', '<div style="font-size:12px;color:#fca5a5;line-height:1.7;">即将删除玩家小抄：<b>' + String(b && b.userName || '未命名').replace(/</g, '&lt;') + '</b><br>删除后无法恢复。<br><span style="color:#fbbf24;">确定继续吗？</span></div>',
-              function() { delete lib2.userBios[id]; saveUserBioLibrary(lib2); toast('已删除', 'success'); const m2 = mainDoc.getElementById('moon-modal-mask'); try { if (m2) m2.remove(); } catch (e) {} setTimeout(function() { openUserBioLibraryDialog(panel); }, 300); },
+              function() {
+                const latest = getUserBioLibrary();
+                delete latest.userBios[id];
+                if (!saveUserBioLibrary(latest)) { toast('小抄删除失败', 'warning'); return false; }
+                toast('已删除', 'success');
+                openUserBioLibraryDialog(panel);
+              },
               function() { toast('已取消', 'info'); },
-              { confirmText: '确认删除', cancelText: '取消' });
+              { parentMask: mask, confirmText: '确认删除', cancelText: '取消' });
           });
         });
       }
@@ -575,7 +601,7 @@ mask.querySelectorAll('.moon-bio-view-btn').forEach(function(btn) {
           for (let i = ctx.chat.length - 1; i >= 0 && total < 2400; i--) {
             const m = ctx.chat[i]; if (!m) continue;
             const role = m.is_user ? '玩家' : (personaData.name || '角色');
-            let text = String(m.mes || '').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<Commands>[\s\S]*?<\/Commands>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
+            let text = storyTextForPrompt(m.mes);
             if (!text) continue;
             if (text.length > 800) text = text.slice(0, 800) + '……';
             lines.unshift('【' + role + '】' + text); total += text.length;

@@ -896,6 +896,19 @@
   function firstMeetMode() { try { return getSettings().firstMeetMode === 'dice' ? 'dice' : 'hybrid'; } catch (e) { return 'hybrid'; } }
   function firstMeetFloorOn() { try { return getSettings().firstMeetFloor !== false; } catch (e) { return true; } }
 
+  /* 自动提示和自动掷骰必须认同一批新人。旧档可能已有感情记录，却还挂着待结算。
+     真正延后的新人即使先扣了分，也可以等到第一次正向判定。面板主动补掷单独处理。 */
+  function needsFirstMeet(ch) {
+    if (isCharSkeleton(ch)) return false;
+    const q = ch._quota || {};
+    if (q._firstMeetDone === true || q._初见 || q._开局待判定 === true) return false;
+    const prior = ch._关系先验 || {};
+    if (prior.已有关系 === true || prior.共处时长 ||
+        (prior.关系 && !/^(?:陌生人?|初见|初识|不认识|无|未知)$/.test(String(prior.关系).trim()))) return false;
+    const e = Number(ch.好感度) || 0;
+    return e === 0 || (e < 0 && q._初见待结算 === true && q._初见等首次加好感 === true);
+  }
+
   /* ── 初见骰子：全系统唯一的掷骰入口 ──────────────────────
      档位（优势/劣势）可以由 AI 给——它读过角色卡，判断「玩家设定踩中了哪些喜好」是它的强项；
      但最终数值一定在这里掷出来，AI 写的任何「好感度=XX」都不进这条链路。

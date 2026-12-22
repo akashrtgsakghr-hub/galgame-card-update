@@ -1,5 +1,10 @@
   /* ───────────────────────────────────────────────────────── */
   const modalQueue = []; let isModalShowing = false;
+  /* 面板和弹窗要做同级节点。酒馆主题若给 body 设置 transform 或 isolation，
+     body 里的弹窗即使层级再高，也会被挂在 html 下的主面板盖住。 */
+  function mountMoonOverlay(layer) {
+    (mainDoc.documentElement || mainDoc.body).appendChild(layer);
+  }
   /* 右上角 ×：弹窗一直有底部的「关闭 / 取消」，但玩家找不到时会觉得「退不出去」。
      统一给所有弹窗补一个显眼的 ×，它只负责关掉当前弹窗（不触发确认写入）。 */
   const MOON_MODAL_X_BTN = '<button type="button" id="moon-modal-x" aria-label="关闭" title="关闭" style="position:absolute;top:10px;right:12px;z-index:2;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid rgba(148,163,184,0.35);background:rgba(15,23,42,0.65);color:#cbd5e1;font-size:16px;line-height:1;cursor:pointer;font-family:inherit;padding:0;">×</button>';
@@ -11,9 +16,29 @@
     try { task(onDone); } catch (e) { try { console.warn('[Doki] 弹窗任务异常：', e); } catch (e2) {} onDone(); }
   }
 
+  /* 只有列表主动打开的子窗才借用它的队列位置。临时摘下列表而不调用
+     已包装的 remove()，这样勾选、滚动和监听器都保留，后台公告继续排队。 */
+  function presentMoonDialog(parentMask, render) {
+    if (!parentMask) return enqueueModal(render);
+    if (mainDoc.getElementById('moon-modal-mask') !== parentMask) return;
+    const focused = mainDoc.activeElement;
+    const scrolls = [parentMask.firstElementChild, parentMask.querySelector('[data-moon-scroll]')]
+      .filter(Boolean).map(function(el) { return { el: el, top: el.scrollTop }; });
+    parentMask.parentNode.removeChild(parentMask);
+    const finish = function(committed) {
+      if (committed) { parentMask.remove(); return; }
+      mountMoonOverlay(parentMask);
+      scrolls.forEach(function(item) { item.el.scrollTop = item.top; });
+      if (focused && parentMask.contains(focused)) {
+        try { focused.focus({ preventScroll: true }); } catch (e) {}
+      }
+    };
+    try { render(finish); } catch (e) { finish(false); throw e; }
+  }
+
   function showModalDialog(title, html, onConfirm, opts) {
     opts = opts || {};
-    enqueueModal(function(done) {
+    presentMoonDialog(opts.parentMask, function(done) {
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
@@ -28,7 +53,7 @@
         closeThis();
       };
       mainDoc.addEventListener('keydown', onEsc, true);
-      mainDoc.body.appendChild(mask);
+      mountMoonOverlay(mask);
       wrapMaskClose(mask, function() {
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
         done();
@@ -43,7 +68,8 @@
 
   function showModalDialogCancelable(title, html, onConfirm, onCancel, opts) {
     opts = opts || {};
-    enqueueModal(function(done) {
+    presentMoonDialog(opts.parentMask, function(done) {
+      let committed = false;
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
@@ -58,12 +84,23 @@
         closeCancel();
       };
       mainDoc.addEventListener('keydown', onEsc, true);
-      mainDoc.body.appendChild(mask);
+      mountMoonOverlay(mask);
       wrapMaskClose(mask, function() {
         try { mainDoc.removeEventListener('keydown', onEsc, true); } catch (e) {}
-        done();
+        done(committed);
       });
-      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() { if (typeof onConfirm === 'function') { try { onConfirm(); } catch (e) {} } try { mask.remove(); } catch (e) {} });
+      mask.querySelector('#moon-modal-confirm').addEventListener('click', function() {
+        if (typeof onConfirm === 'function') {
+          try {
+            const result = onConfirm();
+            if (opts.parentMask && result === false) return;
+            committed = true;
+          } catch (e) {
+            if (opts.parentMask) { toast('操作失败，请重试', 'warning'); return; }
+          }
+        }
+        mask.remove();
+      });
       mask.querySelector('#moon-modal-cancel').addEventListener('click', closeCancel);
       const xBtn = mask.querySelector('#moon-modal-x');
       if (xBtn) xBtn.addEventListener('click', function(ev) { try { ev.stopPropagation(); } catch (e) {} closeCancel(); });
@@ -81,7 +118,7 @@
         mask.className = 'mp-pixel-modal';
         mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
         mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;max-height:60dvh;overflow-y:auto;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-step-next" style="flex:1;padding:11px;border-radius:9px;border:1px solid transparent;background:linear-gradient(135deg,#0369a1,#0c4a6e);color:#f4f1ea;font-size:12.5px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认，进行下一步') + '</button></div></div>';
-        mainDoc.body.appendChild(mask);
+        mountMoonOverlay(mask);
         let resolved = false;
         function finish() { if (resolved) return; resolved = true; try { mask.remove(); } catch (e) {} try { resolve(); } catch (e) {} }
         const onEsc = function(ev) {
@@ -236,7 +273,7 @@
     mask.innerHTML = withArcade
       ? '<div class="mp-arcade-box" style="position:relative;"><button type="button" id="moon-arcade-dismiss" aria-label="收起小游戏" style="position:absolute;right:9px;top:9px;z-index:5;border:1px solid #bd82a9;background:#211525;color:#ffe8f5;padding:7px 10px;font:12px monospace;cursor:pointer;">收起 ×</button><div class="mp-arcade-brand">★ MOON ARCADE ★</div><div class="mp-arcade-title" id="moon-loading-text">' + text + '</div><div class="mp-arcade-hud"><span>SCORE <b id="moon-arcade-score">00000</b></span><span>HI <b id="moon-arcade-hi-score">' + String(getArcadeHighScore()).padStart(5, '0') + '</b></span></div><div class="mp-arcade-record-time" id="moon-arcade-record-time">RECORD TIME · ' + formatArcadeRecordTime(getArcadeRecord().achievedAt, getArcadeHighScore()) + '</div><iframe id="moon-arcade-frame" class="mp-arcade-frame" title="离线像素小游戏" sandbox="allow-scripts"></iframe><div class="mp-arcade-session-stats" id="moon-arcade-session-stats"></div><div class="mp-arcade-state" id="moon-arcade-state">空格 / ↑ / 点击游戏画面跳跃</div><div class="mp-arcade-foot">本地离线运行 · 成绩按当前聊天保存 · 收起后可从系统面板随时再玩</div></div>'
       : '<div class="mp-loading-box"><div style="margin-bottom:12px;" id="moon-loading-text">⏳ ' + text + '</div><div class="mp-loading-track"><div class="mp-loading-bar"></div></div><div style="font-size:10.5px;color:#d68cbd;margin-top:8px;">请稍候</div></div>';
-    mainDoc.body.appendChild(mask);
+    mountMoonOverlay(mask);
     if (withArcade) {
       mountArcadeRunner(mask);
       const dismiss = mask.querySelector('#moon-arcade-dismiss');

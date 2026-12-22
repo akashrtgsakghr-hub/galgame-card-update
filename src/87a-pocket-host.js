@@ -1,11 +1,6 @@
-/* 87a-pocket-host.js —— 掌机的宿主侧：占位块 + 挂到 body 的持久 iframe 容器 + 存档回传。
-   为什么不把 iframe 直接放进面板：面板会被酒馆反复移除重建（切页签/引导/关面板/扩展刷新），
-   而 iframe 里有正在跑的模拟器，跟着 rebuild 一次就丢一局。挂在 body 上就与面板生命周期解耦。
-   坐标跟随、可见性（display:none 让 Chrome 停渲染循环）、存档写 chatMetadata 都在这里。 */
-  /* 面板里只放一个「占位块」，真正的 iframe 挂在 body 上（见 mountPocket）。
-     原因：面板会被酒馆自己的流程移除重建（切页签、引导、关面板、某些扩展刷新），
-     而 iframe 里有正在跑的模拟器，跟着 rebuild 一次就丢一局。挂在 body 上就与面板生命周期解耦，
-     面板重绘只是把占位块换个位置，我们同步一下坐标即可。 */
+/* 87a-pocket-host.js —— 掌机的宿主侧：占位块、独立 iframe 容器、存档回传。
+   面板里只放占位块。iframe 与主面板同级，避开酒馆主题给 body 设置的独立图层，
+   也避免面板重绘时跟着重建。坐标按占位块同步，存档写入 chatMetadata。 */
   function renderPocketScreen() {
     return '<div class="mp-pocket-wrap"><div class="mp-pocket-slot" id="moon-pocket-slot">' +
       '<div class="mp-pocket-hint" id="moon-pocket-hint">掌机正在装载…</div></div></div>';
@@ -42,7 +37,7 @@
       frame.setAttribute('referrerpolicy', 'no-referrer');
       frame.style.cssText = 'display:block;width:100%;height:100%;border:0;background:#0d0910;';
       host.appendChild(frame);
-      mainDoc.body.appendChild(host);
+      mountMoonOverlay(host);
       frame.srcdoc = html;
     } else {
       frame = host.querySelector('#moon-pocket-frame');
@@ -53,7 +48,7 @@
        再叠一层布局抖动就是玩家感觉到的「卡」。值没变就别写。 */
     let lastL = -1, lastT = -1, lastW = -1, lastH = -1, lastShow = '';
     const sync = function () {
-      if (stopped || !host || !mainDoc.body.contains(host)) return;
+      if (stopped || !host || !host.isConnected) return;
       const r = slot.getBoundingClientRect();
       /* 占位块不可见（面板关了 / 被别的层替换 / 切走）就把容器摘掉显示：
          用 display:none 而不是 visibility，Chrome 会对不可见的 iframe 停掉渲染循环，
@@ -346,6 +341,10 @@
   }
 
   function pocketBindTools(panel) {
+    const session = panel._pocketStop;
+    const sessionActive = function () {
+      return panel.isConnected && session && panel._pocketStop === session;
+    };
     const cheat = panel.querySelector('#moon-pocket-cheat');
     if (cheat) {
       cheat.addEventListener('click', function () {
@@ -353,7 +352,7 @@
         if (!pocketCheat(want)) return;
         let left = 6;
         const tick = function () {
-          if (!mainDoc.body.contains(panel)) return;
+          if (!sessionActive()) return;
           pocketRefreshTools(panel);
           if (--left > 0) mainWin.setTimeout(tick, 400);
         };
@@ -370,7 +369,7 @@
         try { toast('正在按当前存档重新转写《' + pocketWbInfo().name + '》…', 'info'); } catch (e) {}
         let left = 8;
         const tick = function () {
-          if (!mainDoc.body.contains(panel)) return;
+          if (!sessionActive()) return;
           pocketRefreshTools(panel);
           if (--left > 0) mainWin.setTimeout(tick, 500);
         };

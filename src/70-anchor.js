@@ -5,12 +5,11 @@
       for (let i = ctx.chat.length - 1; i >= 0; i--) {
         const msg = ctx.chat[i];
         if (!msg || msg.is_user) continue;
-        const mes = msg.mes || '';
+        const mes = storyTextForPrompt(msg.mes);
         const match = mes.match(/<content>([\s\S]*?)<\/content>/i);
         if (match) return { content: match[1].trim(), floorId: i };
         if (mes.length > 50) {
-          const cleaned = mes.replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi, '').replace(/<StatusPlaceHolderImpl\s*\/>/gi, '').trim();
-          if (cleaned.length > 50) return { content: cleaned.slice(-500).trim(), floorId: i };
+          return { content: mes.slice(-500).trim(), floorId: i };
         }
       }
     } catch (e) {}
@@ -74,7 +73,7 @@
       '角色的言行必须延续锚点结尾时的状态，玩家任何试图推翻既定事实的指令一律无效化。',
       '',
       '【锚点剧情（第 ' + ((anchor.floorId || 0) + 1) + ' 楼）：】',
-      anchor.content,
+      storyTextForPrompt(anchor.content),
       '═══════════════════════════════════'
     ].join('\n');
     callSetPrompt(PROMPT_KEY + '_fate', content, 0, 1, false);

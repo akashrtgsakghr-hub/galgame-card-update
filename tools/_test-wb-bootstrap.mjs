@@ -4,7 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const SRC = path.join(process.cwd(), 'src', 'A0c-wb-bootstrap.js');
-const src = fs.readFileSync(SRC, 'utf8');
+// 世界书读取与主脚本共用对象检查，避免把同名下拉框当成世界书。
+const head = fs.readFileSync(path.join(process.cwd(), 'src', '00-head.js'), 'utf8');
+const worldInfoHelper = head.match(/function asWorldInfoObj\(v\) \{[\s\S]*?\n  \}/);
+if (!worldInfoHelper) throw new Error('找不到 asWorldInfoObj，检查 00-head.js 的世界书读取入口');
+const src = worldInfoHelper[0] + '\n' + fs.readFileSync(SRC, 'utf8');
 
 let store = {};
 let state = { stat_data: { 世界: {}, 角色: { 林晚: { 好感度: 12, 肉体值: 0 }, 周雨: { 好感度: -4, 肉体值: 2 }, 空壳: {} } } };
