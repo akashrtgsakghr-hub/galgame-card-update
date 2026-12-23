@@ -66,7 +66,6 @@
         if (data.stat_data) return { source: 'stat_data', data: data.stat_data };
       }
     } catch (e) {}
-    if (cachedVars && cachedVars.stat_data) return { source: '缓存', data: cachedVars.stat_data };
     return null;
   }
   function readVar(path, defaultValue) {

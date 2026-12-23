@@ -5386,10 +5386,16 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   /* ── 预言家日报完整版大报弹窗（点击头版/按钮查看全版特刊与全员详录） ── */
+  function closeProphetFullModal() {
+    const mask = mainDoc.getElementById('moon-prophet-full-mask');
+    if (!mask) return;
+    if (mask._moonClose) mask._moonClose();
+    else mask.remove();
+  }
+
   function openProphetFullModal(statData, msgId) {
     try {
-      const old = mainDoc.getElementById('moon-prophet-full-mask');
-      if (old) old.remove();
+      closeProphetFullModal();
       ensureSkinStyle('prophet');
       const src = statData || getSkinStatData() || {};
       const world = (src.世界 && typeof src.世界 === 'object') ? src.世界 : {};
@@ -5485,6 +5491,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
           return;
         }
       });
+      mask._moonClose = closeFull;
       mainDoc.addEventListener('keydown', onEsc, true);
       mountMoonOverlay(mask);
     } catch (e) {}
@@ -6270,6 +6277,16 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   /* ── 挂载与刷新 ──────────────────────────────────────── */
+  let _skinChatScope = null;
+  let _skinRefreshTimer = null;
+  function resetSkinChatUI() {
+    if (_skinRefreshTimer) clearTimeout(_skinRefreshTimer);
+    _skinRefreshTimer = null;
+    _skinChatScope = null;
+    closeProphetFullModal();
+    clearSkinNodes(mainDoc);
+  }
+
   function clearSkinNodes(scope) {
     try {
       const olds = (scope || mainDoc).querySelectorAll('.' + SKIN_HOLDER_CLASS);
@@ -6354,6 +6371,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
   function refreshMessageSkins(opts) {
     opts = opts || {};
+    /* 同一个人、相同楼层、相同数值也可能来自不同聊天。只在本轮聊天内
+       复用卡片和展开状态，不把聊天标识写进消息 DOM。 */
+    if (!_skinChatScope || !isMoonChatCurrent(_skinChatScope)) {
+      resetSkinChatUI();
+      if (!getChatStateKey()) return;
+      _skinChatScope = captureMoonChat();
+    }
     const skin = getSkinId();
     const nodes = getMessageNodes();
     if (skin === 'none' || !nodes.length) { clearSkinNodes(mainDoc); return; }
@@ -6411,11 +6435,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
   }
 
-  let _skinRefreshTimer = null;
   function scheduleSkinRefresh(opts) {
     if (_skinRefreshTimer) { try { clearTimeout(_skinRefreshTimer); } catch (e) {} }
+    const scope = captureMoonChat();
     _skinRefreshTimer = setTimeout(function() {
       _skinRefreshTimer = null;
+      if (!isMoonChatCurrent(scope)) return;
       try { refreshMessageSkins(opts); } catch (e) {}
     }, 120);
   }

@@ -35,15 +35,15 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.15';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.15 多人卡全面升级：五套状态卡全员完整展示、不再把卡名认成人、上手更省心】\n" +
-    "这一版重点解决大家玩多人卡时最烦的三件事：状态卡只显示主角一个人、把角色卡标题误建成假人物、刚装完弹窗太多。老存档、角色卡、世界书和皮肤全部兼容，不用重开。\n" +
-    "- **五套状态卡皮肤全都真正支持多人**：不再只有「月氏藏书票」能看全员。「少女心绪」升级成一人一张独立可翻明信片，各自看完整好感、欲念、关系、醋意和逐字心声；「预言家日报」「朱丝栏邸报」「晨昏票根」也全部把同场每位角色的四项数值与完整心声摆出来，顺带修好了日报完整版大报弹窗漏字、明信片翻面后深浅按钮点不动和邸报红章压字的问题。\n" +
-    "- **不再把多人卡名字认成人物**：像「[文豪野犬] 如我所书」这类带作品名、合集名、模拟器名的角色卡会自动认成多人卡，绝不再把卡名建成假角色；旧存档里已经误建的卡名假人物，打开聊天会自动帮你清干净，真角色数值原样保留。\n" +
-    "- **每张卡单独记住单人/多人**：切到单人卡还是单人，切到多人卡还是多人，不用来回手动切。\n" +
-    "- **开箱更省心，常用操作一步到位**：装好后不再连弹三个确认窗也不强行刷新，直接回酒馆聊天就会自动建档；面板首页直接放了一排快捷开关（单/多人卡、难度、状态卡皮肤、全屏看剧情），常用功能点一下就行；不常用的进阶设置默认收起，子页顶栏精简成 1～2 个标签，手机窄屏排版也修好了不再偏出屏幕，按 Esc 也能直接收起面板。\n" +
-    "- **聊天正文与结算更稳**：修好了空情绪行吞掉心声、短日期/架空纪年读不出、偶发标签或孤立字母 s 残留在正文里、以及建档当轮多弹重复提示的问题。\n" +
-    "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板点版本徽章直接一键更新。";
+  const MOON_FORMULA_VERSION = '5.21.16';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.16 同一张卡，开几条线就有几份档案】\n" +
+    "在 A 聊天里已经是 75 好感的「知己」，想去 B 从初见再玩一遍？现在可以放心开新局啦。切回 A，原来的进度还在喵～\n" +
+    "- **状态卡跟着聊天走**。同一张角色卡、同一个玩家人设，不同聊天各自记录好感、肉体、阶段、嫉妒、心声、情绪和世界时间。五套状态卡都适用。\n" +
+    "- **切换聊天时清掉旧画面**。上一局的弹窗和关系提示会一起撤掉。建档或结算途中切走，迟到的结果也不会写进新聊天。\n" +
+    "- **同样是 75 好感，每个人的在乎都可以不一样**。「知己」等阶段名留给玩家看。AI 收到的是你在对方心里有多重要。至于是亲情、友情还是爱情，怎么表达，都由角色设定和你们共同经历的剧情决定。\n" +
+    "- **建档和小抄弹窗修复**。点「一键建档」可以直接进入下一步，不用先关掉上一层。查看或编辑小抄后返回，还能接着刚才的位置操作。\n" +
+    "旧档能确认归属的会继续读取。只按头像保存的旧缓存会保留，不会自动套进新聊天。想主动继承进度，仍然可以用「打包迁移」。\n" +
+    "想继续用不含掌机的原版，请从 GitHub 发布页下载 DokiDoki-Base-Import.json。默认一键更新会下载完整版。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -134,7 +134,6 @@
   // 正文里的叙事转场（AI 自己写的，视为已授权的转场）
   const NARRATIVE_TURN_RE = /(?:^|[\s。！？!?\n])(?:次日|翌日|隔日|隔天|第二天|夜幕降临|天色渐暗|转眼|一觉醒来)/;
 
-  let cachedVars = null;
   let anchorData = null;
   let pendingCollapseNotice = false;
   let lastTriggerState = false;
@@ -1027,91 +1026,140 @@
     return info || '(无法读取角色卡信息)';
   }
 
-  function getChatStateKey() {
-    try {
-      const ctx = getSTCtx();
-      if (!ctx) return LOCAL_STATE_KEY;
-      const ch = (ctx.characters && ctx.characters[ctx.characterId]) || {};
-      const cid = (ctx.chatId || '') + '|' + (ch.avatar || '');
-      if (!cid || cid === '|') return LOCAL_STATE_KEY;
-      return LOCAL_STATE_KEY + '_' + cid;
-    } catch(e) { return LOCAL_STATE_KEY; }
+  // 酒馆加载聊天时头像可能先就绪。没有对话身份时，绝不以头像、人设或全局键代替。
+  let moonChatEpoch = 0;
+  let moonAwaitingId = '';
+  const moonStatOwners = new WeakMap();
+  function moonId(value) {
+    return typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
   }
-
-  function loadLocalState() {
-    const key = getChatStateKey();
+  function getCurrentChatInfo(ctx) {
+    ctx = ctx || getSTCtx();
+    const empty = { chatId: '', avatar: '', key: '', legacyKey: '' };
+    if (!ctx) return empty;
+    const group = moonId(ctx.groupId);
+    const ch = !group && ctx.characters && ctx.characters[ctx.characterId];
+    let active = '';
+    try { if (typeof ctx.getCurrentChatId === 'function') active = moonId(ctx.getCurrentChatId()); } catch (e) {}
+    const id = moonId(ctx.chatId);
+    if (active && id && active !== id) return empty; // 切换过程中的两份上下文尚未对齐
+    const selected = group && Array.isArray(ctx.groups) && ctx.groups.find(function(g) { return g && moonId(g.id) === group; });
+    const fallbackId = group ? selected && selected.chat_id : ch && ch.chat;
+    // 老版宿主没有聊天接口才从卡上找文件名。接口明确返回空值时，卡上可能还是上一局。
+    const chatId = active || id || (typeof ctx.getCurrentChatId !== 'function' && ctx.chatId === undefined ? moonId(fallbackId) : '');
+    if (!chatId || (moonAwaitingId && chatId !== moonAwaitingId)) return empty;
+    const avatar = group ? 'group:' + group : moonId(ch && ch.avatar);
+    const integrity = moonId(ctx.chatMetadata && ctx.chatMetadata.integrity);
+    const legacyKey = LOCAL_STATE_KEY + '_' + chatId + '|' + (group ? '' : avatar);
+    // 新版酒馆为每份聊天文件分配独立标识。重用文件名也不能读到上次的进度。
+    const key = integrity || group || chatId.includes('|') || avatar.includes('|')
+      ? LOCAL_STATE_KEY + ':v2:' + JSON.stringify([chatId, avatar, integrity])
+      : legacyKey;
+    return { chatId: chatId, avatar: avatar, key: key, legacyKey: legacyKey, group: group };
+  }
+  function getChatStateKey() { return getCurrentChatInfo().key; }
+  function captureMoonChat() { return { key: getChatStateKey(), epoch: moonChatEpoch }; }
+  function isMoonChatCurrent(scope) {
+    return !!(scope && scope.key && scope.epoch === moonChatEpoch && scope.key === getChatStateKey());
+  }
+  function afterMoonChat(scope, fn, ms) {
+    return setTimeout(function() { if (isMoonChatCurrent(scope)) fn(); }, ms);
+  }
+  function readMoonLocal(key) {
+    if (!key) return null;
     const store = getStorage();
-    let data = null;
     try {
-      const raw = store ? store.getItem(key) : null;
-      if (raw) data = JSON.parse(raw);
+      const raw = store && store.getItem(key);
+      if (raw) return JSON.parse(raw);
     } catch (e) {}
-    if (!data) {
-      try {
-        const rawFallback = localStorage.getItem(key);
-        if (rawFallback) data = JSON.parse(rawFallback);
-      } catch (e) {}
+    try {
+      if (window.localStorage && window.localStorage !== store) return JSON.parse(window.localStorage.getItem(key));
+    } catch (e) {}
+    return null;
+  }
+  // 旧版在本机只记文件名和头像。给已有缓存记下首次确认的归属，防止同名重建后再次认领。
+  function canUseMoonLegacy(info, suffix) {
+    if (!info.key || info.group || info.chatId.includes('|') || info.avatar.includes('|')) return false;
+    const marker = info.legacyKey + suffix + ':owner';
+    try {
+      const owner = getStorage().getItem(marker);
+      if (owner) return owner === info.key;
+      if (info.key !== info.legacyKey) getStorage().setItem(marker, info.key);
+      return true;
+    } catch (e) { return false; }
+  }
+  function readMoonSavedState(info, meta) {
+    if (!info.key) return null;
+    const keys = info.key === info.legacyKey ? [info.key] : [info.key, info.legacyKey];
+    for (const key of keys) {
+      // 独立副本，避免还没确认的结算直接修改聊天文件。
+      if (meta && meta[key] && meta[key].stat_data && typeof meta[key].stat_data === 'object') {
+        if (key === info.legacyKey && key !== info.key) canUseMoonLegacy(info, '');
+        try { return { data: JSON.parse(JSON.stringify(meta[key])), source: 'chat' }; } catch (e) {}
+      }
+      const data = readMoonLocal(key);
+      if (!data || !data.stat_data || typeof data.stat_data !== 'object') continue;
+      if (key === info.legacyKey && !canUseMoonLegacy(info, '')) continue;
+      return { data: data, source: 'local' };
     }
-    if (!data) {
-      try {
-        const ctx = getSTCtx();
-        if (ctx && ctx.chatMetadata && ctx.chatMetadata[key]) {
-          data = ctx.chatMetadata[key];
-          if (store) store.setItem(key, JSON.stringify(data));
-        }
-      } catch (e) {}
-    }
-    if (data && data.stat_data) cachedVars = data;
-    return data || { stat_data: { 世界: { 时间: '2000年01月01日 · 星期六 · 00:00', _内部流逝天数: 0, _上次推进时间: '2000年01月01日 · 星期六 · 00:00' }, 角色: {} } };
+    return null;
+  }
+  function loadLocalState() {
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    const saved = readMoonSavedState(info, ctx && ctx.chatMetadata);
+    let data = saved && saved.data;
+    if (!data) data = { stat_data: { 世界: { 时间: '2000年01月01日 · 星期六 · 00:00', _内部流逝天数: 0, _上次推进时间: '2000年01月01日 · 星期六 · 00:00' }, 角色: {} } };
+    moonStatOwners.set(data.stat_data, { key: info.key, epoch: moonChatEpoch });
+    return data;
   }
 
-  /* ── 写盘合并 ────────────────────────────────────────────────────────
-     一轮结算里可能连续写好几次（变量快照、攻略模式两本账、锚点、卡带存档…），
-     每次都给酒馆一次 saveMetadata，等于把整份 metadata 全量落盘好几遍。
-     桌面上感觉不到，手机上就是持续的 I/O 抖动。
-     做法：同一轮微任务里只保留最后一次 —— 数据都写进去了，落盘次数压到 1 次。
-     语义没变：调用方 await 的仍然是「已经存好」这件事。 */
+  // 只合并同一次打开、同一聊天的保存。调用酒馆保存前，先确认它仍指向原对话。
   let _metaSaveQueued = null;
   function queueMetadataSave(ctx) {
-    if (_metaSaveQueued) return _metaSaveQueued;
-    const target = ctx;
-    _metaSaveQueued = Promise.resolve().then(function() {
-      _metaSaveQueued = null;
-      try {
-        if (target && typeof target.saveMetadata === 'function') return target.saveMetadata();
-      } catch (e) {}
-      return null;
+    if (_metaSaveQueued && isMoonChatCurrent(_metaSaveQueued.scope)) return _metaSaveQueued.task;
+    const entry = { scope: captureMoonChat() };
+    entry.task = Promise.resolve().then(function() {
+      if (_metaSaveQueued === entry) _metaSaveQueued = null;
+      if (isMoonChatCurrent(entry.scope) && ctx && typeof ctx.saveMetadata === 'function') return ctx.saveMetadata();
     });
-    return _metaSaveQueued;
+    _metaSaveQueued = entry;
+    return entry.task;
   }
 
   async function saveLocalState(newStatData, opts) {
-    opts = opts || {};
-    const showLoading = opts.showLoading === true;
-    if (showLoading) {
-      showLoadingDialog('当前阶段值发生重大变故，变动正在更新数据中，请勿退出当前页面导致更新失败！');
+    if (!newStatData || typeof newStatData !== 'object') return false;
+    const scope = moonStatOwners.get(newStatData) || captureMoonChat();
+    if (!isMoonChatCurrent(scope)) {
+      lastWriteError = scope.key ? '聊天已切换，已停止写入旧档案' : '聊天尚未加载完成，请稍后重试';
+      return false;
     }
+    moonStatOwners.set(newStatData, scope);
+    const showLoading = opts && opts.showLoading === true;
+    if (showLoading) showLoadingDialog('当前阶段值发生重大变故，变动正在更新数据中，请勿退出当前页面导致更新失败！');
     try {
-      const key = getChatStateKey();
-      const payload = { stat_data: newStatData };
-      cachedVars = payload;
-      const store = getStorage();
-      if (store) store.setItem(key, JSON.stringify(payload));
-      try { if (localStorage !== store) localStorage.setItem(key, JSON.stringify(payload)); } catch (e) {}
       const ctx = getSTCtx();
+      const raw = JSON.stringify({ stat_data: newStatData });
+      const store = getStorage();
+      let written = false;
+      try { if (store) { store.setItem(scope.key, raw); written = true; } } catch (e) {}
+      try { if (window.localStorage && window.localStorage !== store) { window.localStorage.setItem(scope.key, raw); written = true; } } catch (e) {}
       if (ctx && ctx.chatMetadata) {
-        ctx.chatMetadata[key] = payload;
-        if (typeof ctx.saveMetadata === 'function') await queueMetadataSave(ctx);
+        ctx.chatMetadata[scope.key] = JSON.parse(raw);
+        if (typeof ctx.saveMetadata === 'function') { await queueMetadataSave(ctx); written = true; }
       }
+      if (!written) throw new Error('没有可用的聊天存储位置');
       if (showLoading) await new Promise(function(r) { setTimeout(r, 350); });
+      if (!isMoonChatCurrent(scope)) return false;
       lastWriteError = '';
       return true;
     } catch (e) {
+      if (!isMoonChatCurrent(scope)) return false;
       lastWriteError = String(e && e.message || e);
-      toast('写入失败，本地存储可能已满', 'warning');
+      toast('写入失败，请检查当前聊天和存储空间', 'warning');
       return false;
     } finally {
-      if (showLoading) closeLoadingDialog();
+      if (showLoading && isMoonChatCurrent(scope)) closeLoadingDialog();
     }
   }
 
@@ -1180,6 +1228,7 @@
   }
 
   function getInjectReport() {
+    if (!getChatStateKey()) return { at: 0, items: [], total: 0 };
     if (_injectReport.items.length) return _injectReport;
     /* 刷新页面后内存里是空的，但玩家想看「上一轮到底注没注」——
        所以每轮结束时落一份到本地，重开面板还能读到。 */
@@ -1195,7 +1244,7 @@
   function saveInjectReport() {
     try {
       const st = getStorage();
-      if (!st || !_injectReport.items.length) return false;
+      if (!st || !getChatStateKey() || !_injectReport.items.length) return false;
       st.setItem('moon_inject_report_v1_' + getChatStateKey(), JSON.stringify(_injectReport));
       return true;
     } catch (e) { return false; }
@@ -2285,14 +2334,18 @@
   /* 只有列表主动打开的子窗才借用它的队列位置。临时摘下列表而不调用
      已包装的 remove()，这样勾选、滚动和监听器都保留，后台公告继续排队。 */
   function presentMoonDialog(parentMask, render) {
-    if (!parentMask) return enqueueModal(render);
+    const epoch = moonChatEpoch;
+    if (!parentMask) return enqueueModal(function(done) {
+      if (epoch !== moonChatEpoch) { done(); return; }
+      render(done);
+    });
     if (mainDoc.getElementById('moon-modal-mask') !== parentMask) return;
     const focused = mainDoc.activeElement;
     const scrolls = [parentMask.firstElementChild, parentMask.querySelector('[data-moon-scroll]')]
       .filter(Boolean).map(function(el) { return { el: el, top: el.scrollTop }; });
     parentMask.parentNode.removeChild(parentMask);
     const finish = function(committed) {
-      if (committed) { parentMask.remove(); return; }
+      if (committed || epoch !== moonChatEpoch) { parentMask.remove(); return; }
       mountMoonOverlay(parentMask);
       scrolls.forEach(function(item) { item.el.scrollTop = item.top; });
       if (focused && parentMask.contains(focused)) {
@@ -2377,8 +2430,10 @@
 
   function showStepDialog(title, html, opts) {
     opts = opts || {};
+    const epoch = moonChatEpoch;
     return new Promise(function(resolve) {
       enqueueModal(function(done) {
+        if (epoch !== moonChatEpoch) { done(); resolve(); return; }
         let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
         mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
         mask.className = 'mp-pixel-modal';
@@ -2515,11 +2570,12 @@
       'function frame(t){if(stopped)return;if(document.hidden){last=t;raf=requestAnimationFrame(frame);return}if(!last)last=t;acc+=Math.min(100,t-last);last=t;var ms=1000/30;while(acc>=ms&&!dead){step();acc-=ms}if(dead)acc=0;draw();raf=requestAnimationFrame(frame)}c.addEventListener("pointerdown",jump);window.addEventListener("keydown",key);document.addEventListener("visibilitychange",function(){last=0;acc=0});window.addEventListener("pagehide",function(){stopped=true;cancelAnimationFrame(raf)});draw();raf=requestAnimationFrame(frame)})();<\/script></body></html>';
   }
   function mountArcadeRunner(root, options) {
+    const scope = captureMoonChat();
     options=options||{}; const frame=root.querySelector('#moon-arcade-frame'); if(!frame)return null;
     let stopped=false;
     const stats=root.querySelector('#moon-arcade-session-stats'), initial=getArcadeRecord();
     if(stats)stats.textContent='本聊天 '+(initial.plays||0)+' 局 · 最近成绩 '+String(initial.lastScore||0).padStart(5,'0')+' · 近况 '+(initial.history||[]).slice(0,5).map(function(r){return String(r.score||0)}).join(' / ');
-    const onMessage=function(event){if(stopped||event.source!==frame.contentWindow||!event.data||event.data.type!=='moon-arcade-run-end')return;
+    const onMessage=function(event){if(stopped||!isMoonChatCurrent(scope)||event.source!==frame.contentWindow||!event.data||event.data.type!=='moon-arcade-run-end')return;
       const score=Math.max(0,Math.floor(Number(event.data.score)||0)),record=saveArcadeRun(score);
       const high=root.querySelector('#moon-arcade-hi-score'),time=root.querySelector('#moon-arcade-record-time');
       if(high)high.textContent=String(record.score).padStart(5,'0');
@@ -2626,7 +2682,6 @@
         if (data.stat_data) return { source: 'stat_data', data: data.stat_data };
       }
     } catch (e) {}
-    if (cachedVars && cachedVars.stat_data) return { source: '缓存', data: cachedVars.stat_data };
     return null;
   }
   function readVar(path, defaultValue) {
@@ -3867,6 +3922,8 @@ async function _collectAllWorldbooks(includeDisabled) {
   }
   async function applyBackendVariablesFromLatest() {
     try {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return null;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return null;
       const rawMessage = String(found.msg.mes);
@@ -3901,6 +3958,7 @@ async function _collectAllWorldbooks(includeDisabled) {
 
       if ((res.applied && res.applied.length) || heartbeatChanged) {
         const ok = await writeMvuLatest(res.statData);
+        if (!isMoonChatCurrent(scope)) return null;
         if (ok && res.applied && res.applied.length) {
           try { console.log('[Doki] 后台变量同步：', res.applied.join('｜')); } catch (e) {}
         }
@@ -4574,6 +4632,8 @@ function judgeTrackLine(ch) {
 
   async function runMoonCalculation() {
     try {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return;
       /* 冷冻到点 + 排着一个强制副本 → 直接拽进去，不再问玩家（用户定的）。
          这一轮先返回：手上这份回复是主线写的，不能拿来当副本第一回合。 */
       if (typeof dungeonIsOn === 'function' && !dungeonIsOn()
@@ -4717,6 +4777,7 @@ function judgeTrackLine(ch) {
 
       let wbEntries = [];
       try { wbEntries = await getAllWorldbookEntries(); } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return;
 
       for (const name of activeCharNames) {
         const ch = chars[name];
@@ -4742,11 +4803,13 @@ function judgeTrackLine(ch) {
               noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
               source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
             } : { noTag: firstMeetPending.length > 0 });
+            if (!isMoonChatCurrent(scope)) return;
             if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
           } catch (e) {}
         }
         try {
           const dbResult = await processDebuffIfTagged(name, ch, mode);
+          if (!isMoonChatCurrent(scope)) return;
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
         } catch (e) {}
 
@@ -4801,6 +4864,7 @@ function judgeTrackLine(ch) {
               force: true,
               source: '首次涨好感'
             });
+            if (!isMoonChatCurrent(scope)) return;
             if (fmResult) {
               gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
               for (let ci = changedChars.length - 1; ci >= 0; ci--) {
@@ -4955,6 +5019,7 @@ function judgeTrackLine(ch) {
           /* 副本里不跑事件导演：主线的随机事件会跟副本的怪物撞在一起，
              而且成就也一并跟着不走（副本的成就在结算时给分）。 */
           const evt = inDungeon ? null : await processEventSystem(name, ch, currentTime, world, wbEntries);
+          if (!isMoonChatCurrent(scope)) return;
           if (evt) {
             eventLogs.push({ char: name, event: evt });
             /* 成就只在「够格」的时候弹：彩蛋和主线节点必给（这两类本来就稀有），
@@ -4984,6 +5049,7 @@ function judgeTrackLine(ch) {
       }
 
       const ok = await writeMvuLatest(statData, { showLoading: stageChangedChars.length > 0 });
+      if (!isMoonChatCurrent(scope)) return;
       if (!ok) { try { console.warn('[Doki] 变量写回失败：', lastWriteError); } catch (e) {} return; }
       if (stageChangedChars.length > 0) {
         try { triggerBioRewriteFor(stageChangedChars); } catch (e) {}
@@ -5178,7 +5244,7 @@ function judgeTrackLine(ch) {
   function saveLastSettle(rec) {
     try {
       const st = getStorage();
-      if (!st) return false;
+      if (!st || !getChatStateKey()) return false;
       st.setItem(LAST_SETTLE_KEY + '_' + getChatStateKey(), JSON.stringify(rec));
       return true;
     } catch (e) { return false; }
@@ -5186,7 +5252,7 @@ function judgeTrackLine(ch) {
   function loadLastSettle() {
     try {
       const st = getStorage();
-      const raw = st && st.getItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+      const raw = st && getChatStateKey() && st.getItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
       const parsed = raw ? JSON.parse(raw) : null;
       return parsed && typeof parsed === 'object' ? parsed : null;
     } catch (e) { return null; }
@@ -5194,7 +5260,7 @@ function judgeTrackLine(ch) {
   function clearLastSettle() {
     try {
       const st = getStorage();
-      if (st) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+      if (st && getChatStateKey()) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
     } catch (e) {}
   }
 
@@ -5265,6 +5331,7 @@ function renderSettleTraceHtml(ch) {
 }
   async function checkTimeJump() {
     try {
+      const scope = captureMoonChat();
       const data = readMvuLatest();
       const statData = data && data.stat_data;
       const world = statData && statData.世界;
@@ -5325,6 +5392,7 @@ function renderSettleTraceHtml(ch) {
         }
       }
       const saved = await writeMvuLatest(statData);
+      if (!isMoonChatCurrent(scope)) return null;
       if (!saved) { try { console.warn('[Doki] 时间跳跃好感度结算写回失败：', lastWriteError); } catch (e) {} }
       if (saved && toastItems.length && typeof toastAffectionChanges === 'function') {
         toastAffectionChanges(toastItems, { title: '时间跳跃 · 好感度变化' });
@@ -5410,12 +5478,17 @@ function renderSettleTraceHtml(ch) {
   function setupListeners() {
     const trySubscribe = function(eventName, handler) {
       const lower = eventName.toLowerCase(); const upper = eventName.toUpperCase();
-      try { if (typeof eventOn === 'function') { eventOn(lower, handler); return true; } } catch (e) {}
+      // 酒馆助手的 eventOn 允许自定义事件，订阅拼错的名字也不会报错。
+      // CHAT_CHANGED 实际发出的是 chat_id_changed，助手和原生入口都先解析事件表。
+      const ctx = getSTCtx();
+      const et = mainWin.event_types || window.event_types || (ctx && ctx.eventTypes);
+      const helper = typeof tavern_events !== 'undefined' ? tavern_events : window.tavern_events;
+      const mappedKey = (helper && helper[upper]) || (et && (et[upper] || et[lower])) ||
+        (upper === 'CHAT_CHANGED' ? 'chat_id_changed' : lower);
+      try { if (typeof eventOn === 'function') { eventOn(mappedKey, handler); return true; } } catch (e) {}
       try {
-        const es = mainWin.eventSource || window.eventSource;
-        const et = mainWin.event_types || window.event_types;
+        const es = mainWin.eventSource || window.eventSource || (ctx && ctx.eventSource);
         if (es && typeof es.on === 'function') {
-          const mappedKey = (et && (et[upper] || et[lower])) || lower;
           es.on(mappedKey, handler); return true;
         }
       } catch (e) {}
@@ -5488,6 +5561,8 @@ function renderSettleTraceHtml(ch) {
     // 普通对话不弹街机：generation_started 是酒馆「每次 AI 生成回复」的事件。
     // 街机只由月相自己发起的长任务打开（见 callOpeningModel / 首次自检）。
     trySubscribe('message_received', function() {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return;
       isWaitingForExtraModel = false;
       _quietTurn = false;
       // 终幕 / 后日谈导演指令只作用于玩家发起结算后的那一轮生成。
@@ -5498,6 +5573,7 @@ function renderSettleTraceHtml(ch) {
         callSetPrompt(PROMPT_KEY + '_epilogue_director', '', 0, 0, false);
       } catch (e) {}
       onGenerationEnd().then(function() {
+        if (!isMoonChatCurrent(scope)) return;
         /* 回复处理完（变量已落盘）就立刻把下一轮要用的心声提醒写进去。
            为什么不在 chat_completion_prompt_ready 里只注一次：那个事件在部分酒馆 /
            酒馆助手版本里是「prompt 已经拼好」才触发，这时候改 extension_prompts
@@ -5516,11 +5592,12 @@ function renderSettleTraceHtml(ch) {
       try { if (typeof pocketAfterAiReply === 'function') pocketAfterAiReply('generation_ended'); } catch (e) {}
     });
     trySubscribe('character_message_rendered', function() {
-      setTimeout(function() {
+      const scope = captureMoonChat();
+      afterMoonChat(scope, function() {
         sanitizeSylveinaRegexTail();
         beautifySylveinaTagsInDom();
       }, 150);
-      setTimeout(function() { try { onGalDomRendered(); } catch (e) {} }, 260);
+      afterMoonChat(scope, function() { try { onGalDomRendered(); } catch (e) {} }, 260);
     });
     trySubscribe('mag_variable_update_ended', function() {
       isWaitingForExtraModel = false;
@@ -5531,6 +5608,7 @@ function renderSettleTraceHtml(ch) {
        现在主通道换成 generation_started（酒馆在拼 prompt **之前**发它），
        prompt_ready 只留作兜底 + 把最后一句贴到 chat 末尾。 */
     function runPromptInjectionSequence() {
+      if (!getChatStateKey()) { clearMoonPrompts(); _voiceTailNote = ''; return; }
       /* 先清空「本轮注入了什么」的记录，再按顺序注；核心规则和词条放到最后，
          这样它们能读到这一轮别人都往 prompt 里塞了些什么。 */
       try { resetRoundInjectedText(); } catch (e) {}
@@ -5590,31 +5668,54 @@ function renderSettleTraceHtml(ch) {
     });
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
     trySubscribe('message_swiped', onMessageDeletedOrSwiped);
-    trySubscribe('chat_changed', function() {
-      // 不把上一段聊天的关系、初见、破门或冷战提示带进新窗口。
-      ['_event', '_relationship_facts', '_gate'].forEach(function(suffix) {
-        callSetPrompt(PROMPT_KEY + suffix, '', 0, 0, false);
-      });
-      // 切换聊天时清掉任何残留的等待框（含街机 iframe），避免跨聊天挂在屏幕上。
+    trySubscribe('chat_changed', function(chatId) {
+      // 先让旧任务失效。即使 A → B → A，旧 A 的模型结果也不能写回。
+      const epoch = ++moonChatEpoch;
+      moonAwaitingId = moonId(chatId);
+      _quietTurn = false;
+      _lastInjectAt = 0;
+      _voiceTailNote = '';
+      _endingFlowArmedAt = 0;
+      clearMoonPrompts();
+      resetRoundInjectedText();
+      try { mainWin.__moonActivatedWorldEntries = []; } catch (e) {}
+      try { clearWbCandCache(); } catch (e) {}
       try { closeLoadingDialog(); } catch (e) {}
+      try { const old = mainDoc.getElementById('moon-modal-mask'); if (old) old.remove(); } catch (e) {}
+      try { resetMoonChatUI(); } catch (e) {}
       anchorData = null; pendingCollapseNotice = false; timeJumpCooldown = 0; isWaitingForExtraModel = false;
-      const store = getStorage();
-      if (store) { store.removeItem(LAST_TIME_KEY); store.removeItem(LAST_JUMP_FLOOR_KEY); store.removeItem(LAST_GAME_DAY_KEY); }
-      clearFateCollapse();
-      setTimeout(function() { tryInheritAnchor(); }, 800);
-      setTimeout(function() { checkAndPromptMigrate(); }, 2000);
-      setTimeout(function() { runAdaptiveOpeningFlow(); }, 2000);
-      setTimeout(function() { checkPendingMigration(); }, 2600);
-      setTimeout(function() { checkAndPromptBackfill(); }, 3800);
-      setTimeout(function() { checkAndPromptBioEnable(); }, 4600);
-      setTimeout(function() { beautifySylveinaTagsInDom(); }, 1000);
+      lastTriggerState = false; isAdaptiveFlowRunning = false; lastWriteError = '';
+      // 部分宿主先通知切换，再把新聊天装入上下文。等待期间显示空面板。
+      function activate(attempt) {
+        if (epoch !== moonChatEpoch) return;
+        const scope = captureMoonChat();
+        if (!scope.key) {
+          if (attempt < 40) setTimeout(function() { activate(attempt + 1); }, 125);
+          else if (mainDoc.getElementById('moon-phase-panel')) refreshPanel();
+          return;
+        }
+        moonAwaitingId = '';
+        refreshMoonChatUI();
+        scheduleChatOpen(scope);
+      }
+      activate(0);
+    });
+    function scheduleChatOpen(scope) {
+      const later = function(fn, ms) { afterMoonChat(scope, fn, ms); };
+      later(tryInheritAnchor, 800);
+      later(checkAndPromptMigrate, 2000);
+      later(runAdaptiveOpeningFlow, 2000);
+      later(checkPendingMigration, 2600);
+      later(checkAndPromptBackfill, 3800);
+      later(checkAndPromptBioEnable, 4600);
+      later(beautifySylveinaTagsInDom, 1000);
       /* 打开聊天先挂起开局建档：这样玩家发出的第一句就带着建档指令，
          第一条回复里就有档案 —— 不必等一个回合才补。 */
-      setTimeout(function() {
+      later(function() {
         try { if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open'); } catch (e) {}
       }, 900);
       /* chat-open 收尾：清理旧版「只有开场白时提前写下的预判档案」，不调用模型、不猜人名。 */
-      setTimeout(function() {
+      later(function() {
         try {
           if (typeof runAutoWorldbookBootstrap !== 'function') return;
           Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
@@ -5622,19 +5723,18 @@ function renderSettleTraceHtml(ch) {
           });
         } catch (e) {}
       }, 1600);
-      setTimeout(function() {
+      later(function() {
         try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {}
       }, 950);
-      setTimeout(function() {
+      later(function() {
         /* 已有真实玩家→回复的聊天才会补建骨架；只有开场白时 countAiReplies<1，直接返回 */
         Promise.resolve(autoBootstrapCharacter('chat-open'))
-          .then(function() { return applyBackendVariablesFromLatest(); })
+          .then(function() { if (isMoonChatCurrent(scope)) return applyBackendVariablesFromLatest(); })
           .catch(function(e) { try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {} });
       }, 1100);
-      setTimeout(function() { refreshMessageSkins(); }, 1400);
-      setTimeout(function() { try { onGalChatChanged(); } catch (e) {} }, 700);
-      setTimeout(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
-    });
+      later(function() { refreshMessageSkins(); }, 1400);
+      later(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
+    }
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 600);
     setTimeout(function() { try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {} }, 1500);
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 2200);
@@ -6339,6 +6439,8 @@ function renderSettleTraceHtml(ch) {
   }
 
   async function onGenerationEnd() {
+    const scope = captureMoonChat();
+    if (!isMoonChatCurrent(scope)) return;
     /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
     if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
@@ -6350,11 +6452,14 @@ function renderSettleTraceHtml(ch) {
     //    真人物名单由主 AI 按注入指令判断并在回复标签里给出；
     //    这里只处理单人卡卡名骨架 / AI 标签里点到的角色。
     try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
        先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
     try { await tickBootstrapAfterReply(); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     // ① 等建档落盘后再摄入本轮后台变量，避免新角色的旧快照覆盖刚收到的心声。
     try { await applyBackendVariablesFromLatest(); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     /* 攻略模式：四件事都放在标签清洗之前 —— 先处理正文，再动标签。
        ① 任务板「[板]标题|说明|奖励|回合|进度」：收进待接取池，然后把这一整行删掉
           （玩家不该看见它，否则像在读后台日志）；
@@ -6380,16 +6485,18 @@ function renderSettleTraceHtml(ch) {
     sanitizeSylveinaRegexTail();
     beautifySylveinaTagsInDom();
     /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补两次延迟清洗避免块文本重新露出来 */
-    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
-    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
+    afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
+    afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
-    setTimeout(function() {
+    afterMoonChat(scope, function() {
       let _calcOut = null;
       Promise.resolve(runMoonCalculation()).then(async function(calcResult) {
+        if (!isMoonChatCurrent(scope)) return;
         _calcOut = calcResult;
         const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
         const jumpInfo = await checkTimeJump();
+        if (!isMoonChatCurrent(scope)) return;
         if (jumpInfo) { injectTimeJump(jumpInfo); }
         else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
         injectCountdownActions(countdownActions);
@@ -6397,6 +6504,7 @@ function renderSettleTraceHtml(ch) {
       }).catch(function(e) {
         try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
       }).finally(function() {
+        if (!isMoonChatCurrent(scope)) return;
         sanitizeSylveinaRegexTail();
         /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
            状态栏里有最终好感度，正文不需要再挂第二遍。
@@ -6416,18 +6524,18 @@ function renderSettleTraceHtml(ch) {
         const locked = saveAnchor(cap);
         if (locked) {
           injectFateCollapse(locked);
-          setTimeout(function() { toast('系统视线已降临 · 锚定时间线已固化', 'warning'); }, 500);
+          afterMoonChat(scope, function() { toast('系统视线已降临 · 锚定时间线已固化', 'warning'); }, 500);
         }
       }
     } else if (existingAnchor) {
       // 已有锚点：无条件维持注入，好感回正也不解除，只认「开新对话」
       injectFateCollapse(existingAnchor);
     }
-    if (nowTriggered && !lastTriggerState) { setTimeout(function() { toast('系统视线已降临 · 锚定时间线生效', 'warning'); }, 500); }
+    if (nowTriggered && !lastTriggerState) { afterMoonChat(scope, function() { toast('系统视线已降临 · 锚定时间线生效', 'warning'); }, 500); }
     lastTriggerState = nowTriggered;
     if (pendingCollapseNotice && existingAnchor) {
       pendingCollapseNotice = false;
-      setTimeout(function() { toast('世界线已被收束，还请直面既定命运。', 'warning'); }, 500);
+      afterMoonChat(scope, function() { toast('世界线已被收束，还请直面既定命运。', 'warning'); }, 500);
     } else if (!existingAnchor) {
       pendingCollapseNotice = false;
     }
@@ -6450,17 +6558,16 @@ function renderSettleTraceHtml(ch) {
     } catch (e) {}
     return null;
   }
-  function getCurrentChatInfo() {
-    try { const ctx = getSTCtx(); if (!ctx) return { chatId: '', avatar: '' }; const ch = (ctx.characters && ctx.characters[ctx.characterId]) || {}; return { chatId: ctx.chatId || '', avatar: ch.avatar || '' }; } catch (e) { return { chatId: '', avatar: '' }; }
-  }
   // ⚠ 锚点一旦落下即固定（只写一次），之后不再随最新楼层漂移
   function saveAnchor(data) {
     const info = getCurrentChatInfo();
+    if (!info.key) return null;
     const anchor = {
       content: String((data && data.content) || ''),
       floorId: (data && data.floorId) || 0,
       chatId: info.chatId || '',
       avatar: info.avatar || '',
+      chatKey: info.key,
       lockedAt: Date.now(),
       inheritedFrom: (data && data.inheritedFrom) || ''
     };
@@ -6469,13 +6576,21 @@ function renderSettleTraceHtml(ch) {
     try {
       const ctx = getSTCtx();
       if (ctx && ctx.chatMetadata) { ctx.chatMetadata[ANCHOR_KEY] = anchor; if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata(); }
-      mainWin.localStorage.setItem(FATE_BACKUP_KEY, JSON.stringify({ content: anchor.content, floorId: anchor.floorId, avatar: anchor.avatar, chatId: anchor.chatId, ts: anchor.lockedAt }));
+      mainWin.localStorage.setItem(FATE_BACKUP_KEY, JSON.stringify(anchor));
     } catch (e) {}
     return anchor;
   }
+  function anchorMatchesChat(anchor, info) {
+    if (!info.key || !anchor || !anchor.content) return false;
+    if (anchor.chatKey) return anchor.chatKey === info.key;
+    return anchor.chatId === info.chatId && anchor.avatar === info.avatar;
+  }
   function loadAnchor() {
-    if (anchorData && anchorData.content) return anchorData;
-    try { const ctx = getSTCtx(); if (ctx && ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY] && ctx.chatMetadata[ANCHOR_KEY].content) { anchorData = ctx.chatMetadata[ANCHOR_KEY]; return anchorData; } } catch (e) {}
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (anchorMatchesChat(anchorData, info)) return anchorData;
+    const saved = ctx && ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY];
+    if (anchorMatchesChat(saved, info)) { anchorData = saved; return saved; }
     return null;
   }
   function clearAnchor() {
@@ -6538,26 +6653,20 @@ function renderSettleTraceHtml(ch) {
     try {
       const ctx = getSTCtx();
       if (!ctx) return;
-      const currentInfo = getCurrentChatInfo();
-      // ① 当前对话自带锚点：分支会整份复制 chatMetadata，直接生效
-      if (ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY] && ctx.chatMetadata[ANCHOR_KEY].content) {
-        anchorData = ctx.chatMetadata[ANCHOR_KEY];
-        injectFateCollapse(anchorData);
-        return;
-      }
-      // ② 兜底：metadata 丢失时，只接受「同一 chatId」或「当前对话里确实存在锚点楼层」的备份
-      //    新对话两条都不满足 → 不继承，也不会破坏别人（旧版会无条件删掉备份）
-      const cached = mainWin.localStorage.getItem(FATE_BACKUP_KEY);
-      if (!cached) return;
-      let parsed = null;
-      try { parsed = JSON.parse(cached); } catch (e) { return; }
+      const currentInfo = getCurrentChatInfo(ctx);
+      if (!currentInfo.key || !ctx.chatMetadata) return;
+      const own = loadAnchor();
+      if (own) { injectFateCollapse(own); return; }
+      // 只有明确标记为分支且保留了原楼层才继承锚点，同样的开场白不算。
+      const parsed = ctx.chatMetadata[ANCHOR_KEY] || readMoonLocal(FATE_BACKUP_KEY);
       if (!parsed || !parsed.content) return;
-      const sameChat = !!(parsed.chatId && currentInfo.chatId && parsed.chatId === currentInfo.chatId);
-      const isBranchOfAnchor = chatContainsAnchorFloor(ctx, parsed);
+      const sameChat = anchorMatchesChat(parsed, currentInfo);
+      const isBranchOfAnchor = !!(ctx.chatMetadata.main_chat && currentInfo.avatar === parsed.avatar &&
+        (ctx.chatMetadata[ANCHOR_KEY] === parsed || ctx.chatMetadata.main_chat === parsed.chatId) && chatContainsAnchorFloor(ctx, parsed));
       if (!sameChat && !isBranchOfAnchor) return;
       ctx.chatMetadata[ANCHOR_KEY] = {
         content: parsed.content, floorId: parsed.floorId || 0,
-        chatId: currentInfo.chatId || '', avatar: currentInfo.avatar || '',
+        chatId: currentInfo.chatId || '', avatar: currentInfo.avatar || '', chatKey: currentInfo.key,
         lockedAt: Date.now(), inheritedFrom: parsed.chatId || ''
       };
       if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata();
@@ -6567,6 +6676,8 @@ function renderSettleTraceHtml(ch) {
     } catch (e) {}
   }
   function onMessageDeletedOrSwiped() {
+    const scope = captureMoonChat();
+    if (!isMoonChatCurrent(scope)) return;
     /* 楼层被删 / 被 swipe：把上一轮已发的分退回去，否则滑两下就能刷满。
        只在「被删的楼层 >= 上次结算楼层」时回滚 —— 删一条很早的楼不该动当前数值。 */
     try {
@@ -6592,8 +6703,8 @@ function renderSettleTraceHtml(ch) {
       if (dirty) writeMvuLatest(state.stat_data).then(function() { try { refreshPanel(); } catch (e) {} });
     } catch (e) {}
     // Galgame 层：清掉越界分页进度并刷新展示（不改聊天记录）
-    setTimeout(function() { try { onGalMessageMutated(); } catch (e) {} }, 120);
-    setTimeout(function() {
+    afterMoonChat(scope, function() { try { onGalMessageMutated(); } catch (e) {} }, 120);
+    afterMoonChat(scope, function() {
       // 只看锚点是否存在，不看当前好感度：锁一旦落下就不会因为「刷回正数」而失效
       const anchor = loadAnchor(); if (!anchor) return;
       injectFateCollapse(anchor);
@@ -8286,6 +8397,7 @@ function openUpdateConfigDialog(panel) {
   }
   /* ───────────────────────────────────────────────────────── */
   async function triggerBioRewriteFor(charNames) {
+    const scope = captureMoonChat();
     if (!Array.isArray(charNames) || !charNames.length) return;
     const cardName = getCurrentCardName();
     if (!cardName || cardName === '(未知卡牌)') return;
@@ -8308,6 +8420,7 @@ function openUpdateConfigDialog(panel) {
           const oldCurrent = String(b.versions.current.content || '');
           if (!oldCurrent) continue;
           const revised = await _mb_rewriteForR(charName, oldCurrent, newStage.desc, b.wordLimit || 260, chatHistory);
+          if (!isMoonChatCurrent(scope)) return;
           if (!revised || !revised.trim()) continue;
           if (!b.versions || typeof b.versions !== 'object') b.versions = {};
           if (!Array.isArray(b.versions.history)) b.versions.history = [];
@@ -8315,7 +8428,7 @@ function openUpdateConfigDialog(panel) {
           if (b.versions.history.length > 10) b.versions.history = b.versions.history.slice(-10);
           b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newStage.r, wordLimit: b.wordLimit || 260 };
           b.updatedAt = now; b._pendingRewriteNotice = true; rewritten++;
-        } catch (e) { console.warn('[Doki] R 重写失败：', e); }
+        } catch (e) { if (!isMoonChatCurrent(scope)) return; console.warn('[Doki] R 重写失败：', e); }
       }
     }
     if (rewritten > 0) {
@@ -12560,12 +12673,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     return (hash >>> 0).toString(36) + ':' + s.length;
   }
   function galCurrentChatInfo() {
-    try {
-      const ctx = getSTCtx();
-      if (!ctx) return { chatId: '', avatar: '' };
-      const ch = (ctx.characters && ctx.characters[ctx.characterId]) || {};
-      return { chatId: String(ctx.chatId || ''), avatar: String(ch.avatar || '') };
-    } catch (e) { return { chatId: '', avatar: '' }; }
+    return getCurrentChatInfo();
   }
 
   function galCreateSave(name) {
@@ -12636,6 +12744,9 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 
   /* 删除 floor 之后的所有消息。返回 {ok, deleted, reason} */
   async function galRollbackToFloor(targetFloor) {
+    const scope = captureMoonChat();
+    const switched = { ok: false, reason: '聊天已切换，已停止回退。' };
+    if (!isMoonChatCurrent(scope)) return switched;
     const ctx = getSTCtx();
     if (!ctx || !Array.isArray(ctx.chat)) return { ok: false, deleted: 0, reason: '读不到聊天记录' };
     if (targetFloor < 0 || targetFloor >= ctx.chat.length) return { ok: false, deleted: 0, reason: '目标楼层超出范围' };
@@ -12650,11 +12761,13 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       try {
         if (typeof mainWin.deleteMessage === 'function') { await mainWin.deleteMessage(i); done = true; }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return switched;
       if (!done) {
         try {
           if (ctx && typeof ctx.deleteMessage === 'function') { await ctx.deleteMessage(i); done = true; }
         } catch (e) {}
       }
+      if (!isMoonChatCurrent(scope)) return switched;
       if (!done) break;
       // 删掉末尾一条后长度必须恰好是 i（原长度 i+1）。没变或变了别的数目都说明接口不可靠，立即停手
       if (ctx.chat.length !== i) {
@@ -12761,7 +12874,9 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       r.rollbackFailed = true;
       return r;
     }
+    const scope = captureMoonChat();
     const rb = await galRollbackToFloor(pv.save.floor);
+    if (!isMoonChatCurrent(scope)) return { ok: false, reason: '聊天已切换，已停止恢复存档。' };
     if (!rb.ok) {
       const r = galRestoreViewOnly(id);
       r.rollbackFailed = true;
@@ -13180,7 +13295,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     try { galApplyCssVars(root); } catch (e) {}
     root.style.display = 'block';
     root.classList.add('open');
-    galPatchState({ on: true });
+    if (!galIsOn()) galPatchState({ on: true });
     GAL_RUNTIME.reviewMode = false;
     GAL_RUNTIME.waiting = false;
     GAL_RUNTIME.sheet = '';
@@ -13721,24 +13836,31 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     GAL_RUNTIME.cacheKey = '';
     GAL_RUNTIME.typedKey = '';
     GAL_RUNTIME.cgShownFor = '';
-    if (galIsOn()) setTimeout(function() { try { galRender(true); } catch (e) {} }, 220);
+    if (galIsOn()) {
+      const scope = captureMoonChat();
+      setTimeout(function() { if (isMoonChatCurrent(scope)) { try { galRender(true); } catch (e) {} } }, 220);
+    }
   }
 
-  function onGalChatChanged() {    GAL_RUNTIME.floor = -1;
+  function resetGalChatUI() {
+    /* galClose 会改写当前聊天的开关，切换时只拆旧画面和计时器。 */
+    galRelease();
+    GAL_RUNTIME.floor = -1;
     GAL_RUNTIME.page = 0;
     GAL_RUNTIME.pages = null;
     GAL_RUNTIME.parsed = null;
     GAL_RUNTIME.cacheKey = '';
+    GAL_RUNTIME.typedKey = '';
+    GAL_RUNTIME.cgShownFor = '';
+    GAL_RUNTIME.choices = [];
+    GAL_RUNTIME.sheet = '';
+    GAL_RUNTIME.hideUI = false;
     GAL_RUNTIME.reviewMode = false;
     GAL_RUNTIME.waiting = false;
-    galStopTimers();
-    const root = galRootEl();
-    if (!root) {
-      if (galIsOn()) setTimeout(function() { galOpen(); }, 400);
-      return;
-    }
-    if (galIsOn()) { root.classList.add('open'); galRender(true); }
-    else root.classList.remove('open');
+  }
+
+  function onGalChatChanged() {
+    if (galIsOn() && !galIsOpenInDom()) galOpen();
   }
 
   /* ── 遮罩式面板（设置 / 存档 / 标签 / 历史共用） ────────── */
@@ -13995,13 +14117,15 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       if (rbBtn) rbBtn.addEventListener('click', async function() {
         this.disabled = true;
         this.textContent = '正在回退…';
+        const scope = captureMoonChat();
         const r = await galApplyRestore(id, { rollback: true });
+        if (!isMoonChatCurrent(scope)) return;
         galCloseSheet();
         if (r.ok) {
           GAL_RUNTIME.floor = r.floor;
           GAL_RUNTIME.page = r.page;
           GAL_RUNTIME.cacheKey = '';
-          setTimeout(function() { galRender(true); }, 300);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) galRender(true); }, 300);
         }
         toast(r.reason || (r.ok ? '读档完成' : '读档失败'), r.rollbackFailed ? 'warning' : (r.ok ? 'success' : 'warning'));
       });
@@ -19627,10 +19751,16 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   /* ── 预言家日报完整版大报弹窗（点击头版/按钮查看全版特刊与全员详录） ── */
+  function closeProphetFullModal() {
+    const mask = mainDoc.getElementById('moon-prophet-full-mask');
+    if (!mask) return;
+    if (mask._moonClose) mask._moonClose();
+    else mask.remove();
+  }
+
   function openProphetFullModal(statData, msgId) {
     try {
-      const old = mainDoc.getElementById('moon-prophet-full-mask');
-      if (old) old.remove();
+      closeProphetFullModal();
       ensureSkinStyle('prophet');
       const src = statData || getSkinStatData() || {};
       const world = (src.世界 && typeof src.世界 === 'object') ? src.世界 : {};
@@ -19726,6 +19856,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
           return;
         }
       });
+      mask._moonClose = closeFull;
       mainDoc.addEventListener('keydown', onEsc, true);
       mountMoonOverlay(mask);
     } catch (e) {}
@@ -20511,6 +20642,16 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   /* ── 挂载与刷新 ──────────────────────────────────────── */
+  let _skinChatScope = null;
+  let _skinRefreshTimer = null;
+  function resetSkinChatUI() {
+    if (_skinRefreshTimer) clearTimeout(_skinRefreshTimer);
+    _skinRefreshTimer = null;
+    _skinChatScope = null;
+    closeProphetFullModal();
+    clearSkinNodes(mainDoc);
+  }
+
   function clearSkinNodes(scope) {
     try {
       const olds = (scope || mainDoc).querySelectorAll('.' + SKIN_HOLDER_CLASS);
@@ -20595,6 +20736,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
   function refreshMessageSkins(opts) {
     opts = opts || {};
+    /* 同一个人、相同楼层、相同数值也可能来自不同聊天。只在本轮聊天内
+       复用卡片和展开状态，不把聊天标识写进消息 DOM。 */
+    if (!_skinChatScope || !isMoonChatCurrent(_skinChatScope)) {
+      resetSkinChatUI();
+      if (!getChatStateKey()) return;
+      _skinChatScope = captureMoonChat();
+    }
     const skin = getSkinId();
     const nodes = getMessageNodes();
     if (skin === 'none' || !nodes.length) { clearSkinNodes(mainDoc); return; }
@@ -20652,11 +20800,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
   }
 
-  let _skinRefreshTimer = null;
   function scheduleSkinRefresh(opts) {
     if (_skinRefreshTimer) { try { clearTimeout(_skinRefreshTimer); } catch (e) {} }
+    const scope = captureMoonChat();
     _skinRefreshTimer = setTimeout(function() {
       _skinRefreshTimer = null;
+      if (!isMoonChatCurrent(scope)) return;
       try { refreshMessageSkins(opts); } catch (e) {}
     }, 120);
   }
@@ -21223,24 +21372,44 @@ var worldData = (rawVars && rawVars['世界']) || {};
   function escapeFeatureHtml(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  function featureFallbackKey(key) { return getChatStateKey() + '__' + key; }
   function readChatFeatureValue(key, fallback) {
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (!info.key) return fallback;
+    const meta = ctx && ctx.chatMetadata;
+    const suffix = '__' + key;
+    const scoped = info.key + suffix;
     try {
-      const raw = mainWin.localStorage.getItem(featureFallbackKey(key));
-      if (raw != null) return JSON.parse(raw);
+      if (meta && Object.prototype.hasOwnProperty.call(meta, scoped)) return JSON.parse(JSON.stringify(meta[scoped]));
     } catch (e) {}
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.chatMetadata && Object.prototype.hasOwnProperty.call(ctx.chatMetadata, key)) return ctx.chatMetadata[key];
-    } catch (e) {}
-    return fallback;
+    const saved = readMoonLocal(scoped);
+    if (saved != null && (info.key !== info.legacyKey || canUseMoonLegacy(info, suffix))) return saved;
+    // 旧版把进度直接写在聊天头里。复制自其他对话的元数据，不能用来恢复本局进度。
+    if (meta && Object.prototype.hasOwnProperty.call(meta, key)) {
+      const foreign = Object.keys(meta).some(function(k) {
+        return k.startsWith(LOCAL_STATE_KEY) && k !== info.key && k !== info.legacyKey &&
+          ((meta[k] && meta[k].stat_data) || k.endsWith(suffix));
+      });
+      if (!foreign) {
+        if (info.key !== info.legacyKey) canUseMoonLegacy(info, suffix);
+        try { return JSON.parse(JSON.stringify(meta[key])); } catch (e) {}
+      }
+    }
+    if (info.key === info.legacyKey) return fallback;
+    const old = readMoonLocal(info.legacyKey + suffix);
+    return old != null && canUseMoonLegacy(info, suffix) ? old : fallback;
   }
   function writeChatFeatureValue(key, value) {
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (!info.key) return false;
+    let raw;
+    try { raw = JSON.stringify(value); } catch (e) { return false; }
+    if (raw === undefined) return false;
     let saved = false;
     try {
-      const ctx = getSTCtx();
       if (ctx && ctx.chatMetadata) {
-        ctx.chatMetadata[key] = value;
+        ctx.chatMetadata[info.key + '__' + key] = JSON.parse(raw);
         saved = true;
         if (typeof ctx.saveMetadata === 'function') {
           /* 走合并队列：一回合里多次 feature 写入只落盘一次 */
@@ -21249,7 +21418,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         }
       }
     } catch (e) {}
-    try { mainWin.localStorage.setItem(featureFallbackKey(key), JSON.stringify(value)); saved = true; } catch (e) {}
+    try { getStorage().setItem(info.key + '__' + key, raw); saved = true; } catch (e) {}
     return saved;
   }
   function getGalleryList() {
@@ -21308,12 +21477,14 @@ var worldData = (rawVars && rawVars['世界']) || {};
     });
   }
   async function persistGalleryImage(id, imageUrl) {
+    const scope = captureMoonChat();
     const url = String(imageUrl || '');
     if (!/^https?:\/\//i.test(url) && !/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(url) && !/^blob:/i.test(url)) throw new Error('图片地址格式无效');
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error('图片下载失败');
       const blob = await response.blob();
+      if (!isMoonChatCurrent(scope)) throw new Error('聊天已切换');
       if (!blob || !blob.size || blob.size > 15 * 1024 * 1024) throw new Error('图片为空或超过 15 MB');
       const key = getGalleryImageKey(id);
       await galleryImageTransaction('readwrite', function(store) { return store.put({ key: key, blob: blob, savedAt: Date.now() }); });
@@ -21338,6 +21509,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     try { await galleryImageTransaction('readwrite', function(store) { return store.delete(item.imageKey); }); } catch (e) {}
   }
   async function cleanExpiredGalleryImages() {
+    const scope = captureMoonChat();
     const days = Math.max(0, Number(getSettings().galleryRetentionDays) || 0);
     if (!days) return;
     const now = Date.now(), list = getGalleryList();
@@ -21346,6 +21518,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       const item = list[i];
       if (item.createdAt && now - Number(item.createdAt) > days * 86400000 && (item.imageKey || item.imageUrl)) {
         await deleteGalleryImage(item);
+        if (!isMoonChatCurrent(scope)) return;
         item.imageKey = ''; item.imageUrl = ''; item.isExpired = true; changed = true;
       }
     }
@@ -21801,14 +21974,17 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   function triggerAchievementUnlock(charName, eventType, triggerReason, triggerKey) {
+    const scope = captureMoonChat();
     return (async function() {
-      const list = getGalleryList();
-      if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
+      if (getGalleryList().some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
       const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return;
+      const list = getGalleryList();
+      if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
       result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
       let rawPrompt = String(result.prompt || ('horizontal composition, 16:9 aspect ratio, widescreen, romantic anime visual novel CG, ' + charName + ', tender emotional scene, cinematic horizontal composition')).trim();
       if (!/horizontal composition|16:9/i.test(rawPrompt)) {
@@ -21836,6 +22012,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   async function developCGItem(item) {
+    const scope = captureMoonChat();
     if (!item || !item.prompt) { toast('这条回忆没有图片提示词', 'warning'); return; }
     const gate = galImageGenerationAllowed();
     if (!gate.allowed) { toast(gate.reason, 'warning'); return; }
@@ -21843,9 +22020,11 @@ var worldData = (rawVars && rawVars['世界']) || {};
     showLoadingDialog('正在显影这段回忆 CG…');
     try {
       const generated = await callImageGenerationApi(item.prompt, item.uc);
+      if (!isMoonChatCurrent(scope)) return;
       // 生成期间玩家可能已经把模式切成第三方 / 关闭：这时结果必须丢弃，不能继续归档
       if (!galImageTaskStillValid(taskToken)) { closeLoadingDialog(); return; }
       const stored = await persistGalleryImage(item.id, generated);
+      if (!isMoonChatCurrent(scope)) return;
       const list = getGalleryList();
       const index = list.findIndex(function(row) { return row.id === item.id; });
       if (index < 0) throw new Error('回忆记录已不存在');
@@ -21855,6 +22034,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       const previewUrl = /^https?:\/\//i.test(stored.imageUrl) ? stored.imageUrl : generated;
       showModalDialog('回忆 CG 已显影', '<div id="moon-cg-preview" style="margin:8px 0"></div><div>已归档到当前聊天的回忆画廊。</div>', null, { confirmText: '知道了', onOpen: function(mask) { const image = mainDoc.createElement('img'); image.src = previewUrl; image.alt = item.title; image.style.cssText = 'width:100%;display:block;border:1px solid var(--k-frame, #693253)'; mask.querySelector('#moon-cg-preview').appendChild(image); } });
     } catch (err) {
+      if (!isMoonChatCurrent(scope)) return;
       closeLoadingDialog();
       toast('CG 显影失败：' + String(err && err.message || err).slice(0, 180), 'warning');
     }
@@ -21875,7 +22055,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     if (button) button.click();
   }
   async function openMemoryGalleryDialog() {
+    const scope = captureMoonChat();
     await cleanExpiredGalleryImages();
+    if (!isMoonChatCurrent(scope)) return;
     const list = getGalleryList();
     const enabledPreset = getEnabledCgStylePreset();
     const imgCfg = getImageGenConfig();
@@ -21926,7 +22108,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       });
       mask.querySelectorAll('[data-gallery-generate]').forEach(function(button) { button.addEventListener('click', function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-generate'); });
-        closeFeatureModal(mask); setTimeout(function() { developCGItem(item); }, 180);
+        closeFeatureModal(mask); afterMoonChat(scope, function() { developCGItem(item); }, 180);
       }); });
       mask.querySelectorAll('[data-gallery-download]').forEach(function(button) { button.addEventListener('click', async function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-download'); });
@@ -21935,9 +22117,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       mask.querySelectorAll('[data-gallery-delete]').forEach(function(button) { button.addEventListener('click', function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-delete'); });
         closeFeatureModal(mask);
-        setTimeout(function() { showModalDialogCancelable('移除回忆', '<div>确定移除《' + escapeFeatureHtml(item && item.title || '未命名回忆') + '》及其本地图片吗？</div>', async function() {
+        afterMoonChat(scope, function() { showModalDialogCancelable('移除回忆', '<div>确定移除《' + escapeFeatureHtml(item && item.title || '未命名回忆') + '》及其本地图片吗？</div>', async function() {
           if (!item) return;
           await deleteGalleryImage(item);
+          if (!isMoonChatCurrent(scope)) return;
           saveGalleryList(getGalleryList().filter(function(row) { return row.id !== item.id; }));
           openMemoryGalleryDialog();
         }, null, { confirmText: '移除', cancelText: '保留' }); }, 180);
@@ -22160,7 +22343,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
         }
       } catch (e) {}
 
-      setTimeout(function() {
+      afterMoonChat(captureMoonChat(), function() {
+        if (textarea.value !== built.chatboxText) return;
         let sent = false;
         if (sendBtn && typeof sendBtn.click === 'function') {
           try {
@@ -22239,7 +22423,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       textarea.dispatchEvent(new Event('change', { bubbles: true }));
       try { textarea.focus(); } catch (e) {}
 
-      setTimeout(function() {
+      afterMoonChat(captureMoonChat(), function() {
+        if (textarea.value !== prompts.chatboxText) return;
         let sent = false;
         if (sendBtn && typeof sendBtn.click === 'function') {
           sendBtn.click();
@@ -22296,7 +22481,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
           if (chatBtn) {
             chatBtn.addEventListener('click', function() {
               closeFeatureModal(mask);
-              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
+              afterMoonChat(captureMoonChat(), function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
             });
           }
         }
@@ -22337,6 +22522,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     );
   }
   async function runEndingSettlement(charName, ch, endingType) {
+    const scope = captureMoonChat();
     showLoadingDialog('正在整理本周目历程…');
     const history = collectChatHistoryContext(6000);
     const chatTail = String(history && history.chat || '').slice(-6000);
@@ -22353,6 +22539,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
         : await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt);
       result = extractJson(raw);
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
     const title = String(result.title || charName + '之篇 · 终末之约').slice(0, 80);
     const summary = String(result.summary || '漫长的相遇与抉择，在此刻成为这一周目的最终注脚。').slice(0, 500);
@@ -22382,6 +22569,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       if (typeof finale !== 'string') finale = String((finale && (finale.content || finale.text)) || '');
       finale = String(finale || '').trim().slice(0, 6000);
     } catch (e) { finale = ''; }
+    if (!isMoonChatCurrent(scope)) return;
 
     const id = newFeatureId('ending');
     const record = { id: id, title: title, endingType: String(endingType || 'TE'), charName: charName, totalTime: String(readVar('世界.时间', '未记录')), E: Number(ch.好感度) || 0, P: Number(ch.肉体值) || 0, R: Number(ch.阶段值) || 0, I: Number(ch.嫉妒值) || 0, summary: summary, monologue: monologue, keyMoment: keyMoment, cgPrompt: prompt, finale: finale, createdAt: Date.now() };
@@ -22432,6 +22620,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     } catch (e) { toast('结算卡导出失败：' + String(e && e.message || e), 'warning'); }
   }
   async function startEpilogueGenerationEngine(charName, record) {
+    const scope = captureMoonChat();
     record = record || {};
     const settings = getSettings(), targetWords = Math.max(1500, Math.min(8000, Number(settings.epilogueTargetWords) || 8000));
     const chapters = [
@@ -22454,6 +22643,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
             ? await callQuietModel(systemPrompt, userPrompt)
             : await callOpeningModel('main', systemPrompt, userPrompt);
         } catch (e) { body = ''; }
+        if (!isMoonChatCurrent(scope)) return;
         if (typeof body !== 'string') body = body && body.content ? body.content : String(body || '');
         if (!body.trim()) {
           /* 单独一章失败不该把整篇扔掉：跳过它，剩下的照写 */
@@ -26232,11 +26422,13 @@ function reverseFmtTokens(n) {
   /* 结算完的收尾：后台补旁白 → 写回 history → 落档案柜。
      不 await —— 玩家点完结算就能继续聊，旁白晚几秒自己长出来。 */
   async function dungeonAfterSettle() {
+    const scope = captureMoonChat();
     const st = dungeonState();
     const h = st.history[0];
     if (!h) return;
     let text = '';
     try { text = await dungeonSettleNarration(h); } catch (e) { text = ''; }
+    if (!isMoonChatCurrent(scope)) return;
     if (text) {
       const st2 = dungeonState();
       if (st2.history[0] && st2.history[0].runId === h.runId) {
@@ -28124,7 +28316,45 @@ function wbUiBindFileInput() {
     deferIfTyping(0);
   }
 
+  /* 切聊天时先拆旧画面，不等后台建档与延时刷新。旧按钮、选中的角色、
+     掌机和街机都不能跟进下一局。保留主面板是否打开，下一局从首页开始。 */
+  function resetMoonChatUI() {
+    try { closeTour(false); } catch (e) {}
+    try { reverseHudUnmount(); } catch (e) {}
+    try { resetSkinChatUI(); } catch (e) {}
+    try { resetGalChatUI(); } catch (e) {}
+    if (mainWin.__moonPhasePadKeyHandler) {
+      mainDoc.removeEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true);
+      mainWin.__moonPhasePadKeyHandler = null;
+    }
+    const mask = mainDoc.getElementById('moon-phase-mask');
+    const panel = mask && mask.querySelector('#moon-phase-panel');
+    if (!panel) return;
+    stopMoonPanelActivities(panel);
+    panel.replaceChildren();
+    if (!mask.classList.contains('open')) { panel.remove(); return; }
+    const home = mainDoc.createElement('div');
+    home.id = 'moon-phase-panel';
+    home.textContent = '正在读取当前聊天…';
+    panel.replaceWith(home);
+  }
+
+  function refreshMoonChatUI() {
+    try { refreshPanel(); } catch (e) {}
+    if (!getChatStateKey()) return;
+    try { reverseHudSync(); } catch (e) {}
+    try { refreshMessageSkins({ force: true }); } catch (e) {}
+    try { onGalChatChanged(); } catch (e) {}
+  }
+
+  function stopMoonPanelActivities(panel) {
+    if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
+    if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
+  }
+
   function renderPanel(panel) {
+    if (!panel || panel.isConnected === false) return;
     /* 卡带机模式下整个屏就是一个 sandbox iframe，里面跑着有状态的模拟器。
        面板的定时刷新（refreshPanel）如果照常重绘，会先 _pocketStop() 把 iframe 拆掉，
        玩家正在玩的这一局就没了。这个模式下界面全部由 iframe 自己渲染，
@@ -28146,9 +28376,7 @@ function wbUiBindFileInput() {
     /* 这些按钮不一定存在：切到街机 / 卡带机时液晶屏内容整块不渲染。
        以前这里直接 querySelector(...).addEventListener 会抛 null，导致后面的绑定全断。 */
     const bindClick = function(sel, fn) { const el = panel.querySelector(sel); if (el) el.addEventListener('click', fn); return el; };
-    if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
-    if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
-    if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
+    stopMoonPanelActivities(panel);
     const mode = getCurrentMode();
     const rawDisplay = panel.dataset.displayMode;
     const displayMode = (rawDisplay === 'arcade' || rawDisplay === 'pocket') ? rawDisplay : 'system';
@@ -29007,7 +29235,15 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
     bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
-    bindClick('#moon-phase-selfcheck', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#f472d0">运行自检...</span>'; const html = await runSelfCheckWithArcade(); statusEl.innerHTML = '<span style="color:#f9a8d4">✔ 自检完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 自检报告', html); });
+    bindClick('#moon-phase-selfcheck', async function() {
+      const epoch = moonChatEpoch;
+      const statusEl = panel.querySelector('#moon-phase-status');
+      if (statusEl) statusEl.innerHTML = '<span style="color:#f472d0">运行自检...</span>';
+      const html = await runSelfCheckWithArcade();
+      if (epoch !== moonChatEpoch) return;
+      if (statusEl) statusEl.innerHTML = '<span style="color:#f9a8d4">✔ 自检完成。</span>';
+      showResultDialog(SYSTEM_UI_NAME + ' · 自检报告', html);
+    });
     bindClick('#moon-phase-simtest', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">运行测试...</span>'; const html = await runSimulationTest(); statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 测试完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 测试结果', html); });
     bindClick('#moon-phase-conflict', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">扫描冲突...</span>'; const result = await runConflictScan(); statusEl.innerHTML = result.hasConflict ? '<span style="color:#fbbf24">⚠ 发现冲突</span>' : '<span style="color:#6ee7b7">✔ 未发现冲突</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 冲突扫描', result.html); });
     bindClick('#moon-phase-data-repair', function() { openDataRepairDialog(panel); });
@@ -29036,7 +29272,7 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-char-del', function() { openCharListDeleteDialog(panel); });
     bindClick('#moon-phase-ai-detect', function() { openAiConflictDialog(panel); });
     bindClick('#moon-token-refresh', function() { refreshTokenCard(panel); });
-    setTimeout(function() { try { refreshTokenCard(panel); } catch (e) {} }, 120);
+    setTimeout(function() { if (panel.isConnected) { try { refreshTokenCard(panel); } catch (e) {} } }, 120);
     bindClick('#moon-phase-scan-timeline', function() { openScanTimelineDialog(panel); });
     bindClick('#moon-phase-tl-on', function() {
       const s = getSettings();
@@ -29134,23 +29370,22 @@ bindClick('#moon-phase-update', function() {
       }
     }
 
-lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
-    const stateKey = getChatStateKey();
-    const localRaw = (getStorage() || localStorage).getItem(stateKey);
-    if (localRaw) {
+    lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
+    const stateCtx = getSTCtx();
+    const stateInfo = getCurrentChatInfo(stateCtx);
+    const saved = readMoonSavedState(stateInfo, stateCtx && stateCtx.chatMetadata);
+    if (!stateInfo.key) warn('聊天还在加载，暂时不会读取或写入档案');
+    else if (saved) {
       try {
-        const parsed = JSON.parse(localRaw);
+        const parsed = saved.data;
         const charCount = Object.keys(parsed.stat_data && parsed.stat_data.角色 || {}).filter(function(k) { return !isCharSkeleton(parsed.stat_data.角色[k]); }).length;
         ok('档案已经存好了 · 角色数: ' + charCount);
+        if (saved.source === 'chat') ok('已从当前聊天读取档案');
+        else warn('目前只找到了本机缓存，清理缓存前请先备份');
         const worldTime = parsed.stat_data && parsed.stat_data.世界 && parsed.stat_data.世界.时间;
         if (worldTime) info('世界时间：' + worldTime);
       } catch (e) { fail('档案读不出来了：' + e.message); }
     } else { warn('还没有档案 —— 第一次玩的话这是正常的'); }
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.chatMetadata && ctx.chatMetadata[stateKey]) ok('另外还存了一份备份（清缓存、换设备都不怕）');
-      else warn('目前只有一份，聊几句再看一次更稳');
-    } catch (e) { fail('备份读取失败'); }
     lines.push('<div class="mp-log-subhead">── 算分规则 ──</div>');
     info('暗号格式：[判定|角色名|类型|心情|方向|程度|依据]（旧 Sylveina / 转指标签已废弃）');
     info('基础值：轻微 0.1 · 普通 0.2 · 显著 0.35 · 极大 0.5');
@@ -29195,14 +29430,16 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
   }
 
   async function runSelfCheckWithArcade() {
+    const epoch = moonChatEpoch;
     let seen = false;
     try { seen = mainWin.localStorage.getItem(SELF_CHECK_ARCADE_SEEN_KEY) === '1'; } catch (e) {}
     if (seen) return await runSelfCheck();
     try { mainWin.localStorage.setItem(SELF_CHECK_ARCADE_SEEN_KEY, '1'); } catch (e) {}
     showLoadingDialog('首次系统自检 · 正在启动像素扫描…', true);
     await sleep(1400);
+    if (epoch !== moonChatEpoch) return '';
     try { return await runSelfCheck(); }
-    finally { closeLoadingDialog(); }
+    finally { if (epoch === moonChatEpoch) closeLoadingDialog(); }
   }
 
   async function runSimulationTest() {
@@ -29435,10 +29672,15 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     let fatalCount = 0;
     lines.push('<b style="color:#93c5fd">全环境冲突扫描</b>');
 
-const stateKey = getChatStateKey();
-    const localRaw = (getStorage() || localStorage).getItem(stateKey);
-    if (localRaw) { try { JSON.parse(localRaw); ok('LocalStorage 数据结构合法'); } catch (e) { bad('LocalStorage 数据损坏'); fatalCount++; } }
-    else warn('LocalStorage 尚无数据');
+    const stateCtx = getSTCtx();
+    const stateInfo = getCurrentChatInfo(stateCtx);
+    if (!stateInfo.key) warn('当前聊天还未加载完成，暂不检查档案');
+    else {
+      const saved = readMoonSavedState(stateInfo, stateCtx && stateCtx.chatMetadata);
+      if (saved) ok('当前聊天档案可读');
+      else if (getStorage() && getStorage().getItem(stateInfo.key)) { bad('当前聊天的本机档案损坏'); fatalCount++; }
+      else warn('当前聊天尚未建档');
+    }
 
     lines.push('<div class="mp-log-subhead">── 世界书条目检查 ──</div>');
     let entries = [];
@@ -29635,7 +29877,9 @@ const stateKey = getChatStateKey();
           fmPending.push(name);
         }
       });
+      const scope = captureMoonChat();
       writeMvuLatest(stat).then(async function(ok) {
+        if (!isMoonChatCurrent(scope)) return;
         if (!ok) { toast('写入失败', 'warning'); return; }
         let fmNote = '';
         for (let i = 0; i < fmPending.length; i++) {
@@ -29644,8 +29888,12 @@ const stateKey = getChatStateKey();
             const inv = await processFirstMeetForChar(n, stat.角色[n], getCurrentMode(), { allowScriptRoll: true, force: true, source: '面板补掷' });
             if (inv) fmNote += (fmNote ? '、' : '') + n + ' E' + (inv.delta >= 0 ? '+' : '') + inv.delta + '（' + inv.tier + '）';
           } catch (e) {}
+          if (!isMoonChatCurrent(scope)) return;
         }
-        if (fmNote) { await writeMvuLatest(stat); toast('初见已掷：' + fmNote, 'success'); }
+        if (fmNote) {
+          if (!await writeMvuLatest(stat) || !isMoonChatCurrent(scope)) return;
+          toast('初见已掷：' + fmNote, 'success');
+        }
         else toast('改好了，下一轮就生效', 'success');
         try { injectEventPrompt(); } catch (e) {}
         try { refreshPanel(); } catch (e) {}
@@ -32519,12 +32767,14 @@ async function openScanTimelineDialog(panel) {
      扫出来的条目不自动转写、不自动启用 —— 摆给玩家勾，勾不勾、转不转都由他。 */
   function timelineAutoScanKey() { return 'moon_timeline_autoscan_v1'; }
   async function maybeAutoScanTimeline(panel) {
+    const scope = captureMoonChat();
     try {
       if (getSettings().timelineAutoScan === false) return false;
       try { if (readChatFeatureValue(timelineAutoScanKey(), false)) return false; } catch (e) {}
       try { if (loadTimelineStore().length) return false; } catch (e) {}
       /* 自动扫描优先只看已被激活/启用的世界书，避免把无关禁用书弹出来打扰玩家 */
       const entries = await scanAllTimelineEntries({ activeOnly: true });
+      if (!isMoonChatCurrent(scope)) return false;
       try { writeChatFeatureValue(timelineAutoScanKey(), true); } catch (e) {}
       if (!entries.length) return false;
       /* 面板可能已经关了（建档流程跑完才延迟到这里），能取到就用真实面板，
@@ -32924,11 +33174,13 @@ function openTimelineKeywordDialog(panel, onDone) {
   /* 打开聊天 / 启动时静默清掉旧存档里误建的「多人卡名假人物」（即使还没发过新消息） */
   async function cleanBogusCardTitleChars() {
     try {
+      const scope = captureMoonChat();
       const data = readMvuLatest();
       if (!data || !data.stat_data || !data.stat_data.角色) return 0;
       const changed = repairPlaceholderCharKeys(data.stat_data);
       if (!changed) return 0;
       await writeMvuLatest(data.stat_data);
+      if (!isMoonChatCurrent(scope)) return 0;
       try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
       try { console.log('[月相] 已自动清理旧存档中的非人物/卡名假角色：' + changed + ' 个'); } catch (e) {}
@@ -33232,6 +33484,7 @@ function openTimelineKeywordDialog(panel, onDone) {
      数值在这一步落定，之后一律由判定标签推进，不再走初见骰。 */
   async function applyBootstrapTagsFromLatest() {
     try {
+      const scope = captureMoonChat();
       if (typeof extractAllBootstrapTags !== 'function') return 0;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
@@ -33311,7 +33564,7 @@ function openTimelineKeywordDialog(panel, onDone) {
          下次读回来还是旧值，于是「已经建过档」的判断一直为假。 */
       statData[MIGRATED_FLAG] = true;
       const ok = await writeMvuLatest(statData);
-      if (!ok) return made.length;
+      if (!ok || !isMoonChatCurrent(scope)) return made.length;
       /* 只解掉「这一轮真的建好了」的人：多人卡一次要给四五个角色写档案，
          模型漏写一两个很常见。以前收到任意一条就整体解除挂起，
          剩下的角色就再也不会被提醒了 —— 名单要按剩余的重写，下一轮继续追。 */
@@ -33337,9 +33590,10 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* 每轮回复后调一次：收到档案就收尾；没收到就记一轮，够了就回落 */
   async function tickBootstrapAfterReply() {
+    const scope = captureMoonChat();
     let got = 0;
     try { got = await applyBootstrapTagsFromLatest(); } catch (e) { got = 0; }
-    if (got > 0) return got;
+    if (got > 0 || !isMoonChatCurrent(scope)) return got;
     const st = readBootstrapState();
     if (!st.pending) return 0;
     writeBootstrapState({ pending: true, names: st.names, rounds: st.rounds + 1, at: st.at || Date.now() });
@@ -33349,6 +33603,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* 挂起太久没等到档案：回落到「0 值骨架 + 初见骰（封顶 8）」，别让玩家一直空着 */
   async function bootstrapFallbackIfStuck() {
+    const scope = captureMoonChat();
     const st = readBootstrapState();
     if (!st.pending) return false;
     if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
@@ -33371,6 +33626,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         if (touched) await writeMvuLatest(sd);
       }
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return false;
     /* 单人卡：主 AI 连着几轮没写档案 → 回落到 0 值骨架（之后初见骰等首次涨好感）。
        多人卡且没有任何待建档名单：不按世界书标题猜人名，直接提示手动兜底。 */
     if (getCardMode() === 'multi' && !pendingNames.length) {
@@ -33384,6 +33640,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       return true;
     }
     try { await autoBootstrapCharacter('fallback'); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return false;
     try { clearBootstrapPending(); } catch (e) {}
     return true;
   }
@@ -33433,6 +33690,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   /* reason: 'first-reply'（对面第一次回复后触发）| 'chat-open'（打开已有聊天时补建） */
   async function autoBootstrapCharacter(reason) {
     try {
+      const scope = captureMoonChat();
       if (isAdaptiveFlowRunning) {
         // 弹窗还开着就别抢；已经被关掉却忘了复位的话，这里顺手复位
         if (mainDoc.getElementById('moon-modal-mask')) return null;
@@ -33454,6 +33712,7 @@ function openTimelineKeywordDialog(panel, onDone) {
           try { console.log('[月相] 已把占位角色键改回真名：' + repaired + ' 个'); } catch (e) {}
         }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return null;
       const tableEmpty = isCharsTableEmpty(statData.角色);
 
       const mode = getCardMode();
@@ -33602,7 +33861,7 @@ function openTimelineKeywordDialog(panel, onDone) {
          把结算放在写盘之前，会让出微任务，后台变量的写入先发生、再被这里的
          旧快照盖掉（心声会丢）。所以维持原来的写入时机，写完再补掷。 */
       const ok = await writeMvuLatest(statData);
-      if (!ok) return null;
+      if (!ok || !isMoonChatCurrent(scope)) return null;
 
       /* ── 初见骰子：建档那一刻就掷，不等下一轮 AI 的标签 ──────────────
          以前建档只写一份 0 值骨架，把初见完全押给「下一轮 AI 会不会写
@@ -33631,10 +33890,12 @@ function openTimelineKeywordDialog(panel, onDone) {
               });
               if (inv) firstMeetNotes.push(n + ' E' + (inv.delta >= 0 ? '+' : '') + inv.delta + '（' + inv.tier + '）');
             } catch (e) {}
+            if (!isMoonChatCurrent(scope)) return null;
           }
           if (firstMeetNotes.length) await writeMvuLatest(sd);
         }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return null;
 
       try { console.log('[月相] 自动建档：' + made.join('、') + (awaitingBootstrap ? ' / 等主 AI 写初始档案' : '') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
       if (reason !== 'silent') {
@@ -33649,7 +33910,7 @@ function openTimelineKeywordDialog(panel, onDone) {
          时弹一次，扫出来的摆给玩家勾选，脚本不替他决定要不要用。 */
       try {
         if (reason !== 'silent' && typeof maybeAutoScanTimeline === 'function') {
-          setTimeout(function() { try { maybeAutoScanTimeline(null); } catch (e) {} }, 1600);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
         }
       } catch (e) {}
       return made;
@@ -33657,6 +33918,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function showAdaptiveStartDialog(charName) {
+    const scope = captureMoonChat();
     const savedPref = (function() { try { return mainWin.localStorage.getItem(ADAPT_MODEL_PREF_KEY) || ''; } catch (e) { return ''; } })();
     const cardMode = getCardMode(); const isMulti = cardMode === 'multi';
     /* 已有真档案时，这里走的是「重新建档 / 重新校准」：不拦玩家，但要说清楚会覆盖。 */
@@ -33679,6 +33941,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       '</div><label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;color:#94a3b8;cursor:pointer;"><input type="checkbox" id="moon-adapt-remember"> 记住我的选择</label>';
     showModalDialogCancelable(hasArchive ? '🔁 重新建档 · 重新校准' : '🌅 开始建角色档案', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const sel = mask ? mask.querySelector('input[name="moon-adapt-model"]:checked') : null;
         const provider = sel ? sel.value : 'main';
@@ -33688,6 +33951,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         runAdaptiveFirstPass(charName, provider); isAdaptiveFlowRunning = false;
       },
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         if (getCardMode() !== 'multi' && !hasArchive && charName && charName !== '(多人卡)') {
           const data = readMvuLatest();
           if (data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[charName]) {
@@ -33702,6 +33966,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   async function runAdaptiveFirstPass(charName, provider) {
     if (getCardMode() === 'multi') { await runMultiCardAdaptiveFirstPass(provider, ''); return; }
+    const scope = captureMoonChat();
     const ctxData = collectOpeningContext(charName);
     const tpl = getPromptTemplates().opening;
     const vars = { playerName: ctxData.playerName, playerPersona: ctxData.playerPersona, charName: ctxData.charName, charDesc: ctxData.charDesc, charPersonality: ctxData.charPersonality, charScenario: ctxData.charScenario, charFirstMes: ctxData.charFirstMes, charCreatorNotes: ctxData.charCreatorNotes, chatHistory: ctxData.hasHistory ? ctxData.chatHistory : '(无对话历史)' };
@@ -33716,7 +33981,8 @@ function openTimelineKeywordDialog(panel, onDone) {
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
       summaryText = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
     } catch (e) { summaryText = ''; }
-      try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summaryText); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
+    try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summaryText); } catch (e) {}
     if (summaryText) {
       vars.charDesc = '【摘要·请据此判断关系，不要再问别的】\n' + summaryText;
       vars.charFirstMes = '(见摘要)';
@@ -33725,7 +33991,8 @@ function openTimelineKeywordDialog(panel, onDone) {
     showLoadingDialog(summaryText ? '正在梳理人物关系中…' : (ctxData.hasHistory ? '正在通读对话历史...' : '正在根据开场白推断...'));
     let reply = '';
     try { reply = await callOpeningModel(provider, renderPromptTemplate(tpl.sys, vars), renderPromptTemplate(tpl.user, vars)); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     const parsed = extractJson(reply);
@@ -33734,6 +34001,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function openAdaptiveResultDialog(charName, provider, initial) {
+    const scope = captureMoonChat();
     const initE = roundCent(Number(initial.好感度) || 0); const initP = Number(initial.肉体值) || 0;
     const initI = Number(initial.嫉妒值) || 0; const initEmoji = String(initial.情绪 || '😐');
     const initVoice = String(initial.心声 || '……'); const initReason = String(initial.推断理由 || '');
@@ -33752,6 +34020,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     } catch (e) {}
     showModalDialogCancelable(existedArchive ? '🔁 重新建档 · 确认覆盖' : '🌅 自适应开局 · 确认', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const finalE = roundCent(Number(mask.querySelector('#moon-open-e').value) || 0); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
         const finalStage = getRStageFromE(finalE); try { mask.remove(); } catch (e) {}
@@ -33777,6 +34046,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   async function applyAdaptiveOpening(charName, values) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色 || !data.stat_data.角色[charName]) {
       await forceBootstrapVariables(charName, values);
@@ -33795,12 +34065,13 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
     if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (ok) {
       toast('建档完成：' + charName + ' ' + formatEShow(ch.好感度), 'success');
       try { refreshPanel(); } catch (e) {}
       try {
         if (typeof maybeAutoScanTimeline === 'function') {
-          setTimeout(function() { try { maybeAutoScanTimeline(null); } catch (e) {} }, 1600);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
         }
       } catch (e) {}
     } else {
@@ -33809,6 +34080,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   async function forceBootstrapVariables(charName, values) {
+    const scope = captureMoonChat();
     const now = '2000年01月01日 · 星期六 · 00:00';
     let data = readMvuLatest();
     let statData = (data && data.stat_data) ? data.stat_data : null;
@@ -33863,12 +34135,14 @@ function openTimelineKeywordDialog(panel, onDone) {
     }
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
+    if (!isMoonChatCurrent(scope)) return ok;
     if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
     return ok;
   }
   /* ───────────────────────────────────────────────────────── */
   async function runMultiCardAdaptiveFirstPass(provider, manualNames) {
+    const scope = captureMoonChat();
     const ctxData = collectChatHistoryContext(10000);
     const hasHistory = ctxData.chat && ctxData.chat.length >= 30;
     let charInfo = ''; let charFirstMes = ''; let charScenario = '';
@@ -33890,10 +34164,12 @@ function openTimelineKeywordDialog(panel, onDone) {
       const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、用户人设、开场白（以及对话历史）拆成结构化摘要。只做抽取和归纳，不评价、不写数值、不编造没写的东西。';
       const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
+      if (!isMoonChatCurrent(scope)) return;
       const st2 = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
       if (st2) { charInfo = '【摘要·请据此判断每个角色的关系，不要再问别的】\n' + st2; charFirstMes = '(见摘要)'; charScenario = ''; }
       try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(st2); } catch (e) {}
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     showLoadingDialog('正在梳理人物关系中…');
     const sysPrompt = [
       '你是月相多维情感系统的「多人卡批量正式建档」助手。',
@@ -33918,7 +34194,8 @@ function openTimelineKeywordDialog(panel, onDone) {
     showLoadingDialog(hasHistory ? 'AI 正在扫描对话历史...' : 'AI 正在分析开场白...');
     let reply = '';
     try { reply = await callOpeningModel(provider, sysPrompt, userPrompt); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     reply = String(reply).trim();
@@ -33933,6 +34210,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function openMultiCardAdaptiveResultDialog(chars) {
+    const scope = captureMoonChat();
     const rows = chars.map(function(c, idx) {
       const e = Number(c.好感度) || 0; const p = Number(c.肉体值) || 0;
       const name = String(c.名字 || '').trim(); const imp = String(c.重要度 || '主要');
@@ -33962,6 +34240,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     } catch (e) {}
     showModalDialogCancelable(hasExistedInList ? '🔁 多人卡 · 确认重新建档' : '🌅 多人卡 · 确认建档', html,
       async function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const finalList = [];
         mask.querySelectorAll('.moon-mc-row').forEach(function(row) {
@@ -33992,6 +34271,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   async function applyMultiCardAdaptiveOpening(list) {
+    const scope = captureMoonChat();
     let data = readMvuLatest();
     let statData = (data && data.stat_data) ? data.stat_data : null;
     const now = '2000年01月01日 · 星期六 · 00:00';
@@ -34066,6 +34346,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       syncBootstrapFirstMeet(statData.角色[name], item.已有关系, item.初见延后);
     });
     const ok = await writeMvuLatest(statData);
+    if (!isMoonChatCurrent(scope)) return;
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
     if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
@@ -34122,6 +34403,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   async function aiJudgeManualSelected(names) {
+    const scope = captureMoonChat();
     const dossier = (typeof moonPlayerDossier === 'function') ? moonPlayerDossier() : null;
     const ctx = getSTCtx() || {};
     let card = '', opening = '', persona = '', playerName = '';
@@ -34143,6 +34425,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":"各人的口吻和相处习惯，无依据留空"}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【玩家人设（最高优先级）】' + (playerName || '玩家') + '\n' + (persona || '(无)') + '\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
     let summary = '';
     try { const sr = await callOpeningModel('main', SUM_SYS, SUM_USER); summary = (typeof sr === 'string') ? sr : String((sr && (sr.content || sr.text)) || ''); } catch (e) { summary = ''; }
+    if (!isMoonChatCurrent(scope)) return {};
     try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summary); } catch (e) {}
     const JUDGE_SYS = '你是月相系统的正式建档核验裁判。严格遵守因果顺序：先查已发生事实（玩家人设 > 世界书 > 角色卡与开场白）→ 剥离性格热情与单次帮忙干扰 → 先定档 → 出数前终检 → 给数。只输出 JSON 数组。';
     const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0至100），按各人的性格、口吻和当时处境写第一人称心声：' + list + '\n【证据尺度与终检】此前互不相识或初见（哪怕刚救场/帮忙/外貌吸引）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。热情或寡言都不能单独说明感情深浅；拿掉单次帮忙和性格后若实为初见，必须拉回 0~5。肉体值仅按已明确发生的身体亲密事实给，未发生一律 0。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤40字，引原文事实或写仅初见无相处史"}]';
@@ -34218,6 +34501,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function openManualBootstrapDialog(panel) {
+    const scope = captureMoonChat();
     const cands = collectManualBootstrapCandidates();
     const head = '<div style="font-size:11.5px;color:#94a3b8;line-height:1.7;margin-bottom:10px;">勾选要建档的角色，然后选「让 AI 判」或「自己填」。<br>候选来自：世界书条目、当前角色卡、聊天里出现过的人名、已有存档。</div>';
     let rows = '';
@@ -34237,6 +34521,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       + '<div style="margin-top:8px;font-size:10px;color:#64748b;">· 未勾选的不写入　· 已存在的角色会被覆盖　· 「让 AI 判」会先梳理一遍人物设定再判</div>';
     showModalDialogCancelable('🖊 手动建档', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const picked = [];
         mask.querySelectorAll('.moon-mb-row').forEach(function (row) {
@@ -34255,6 +34540,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         let aiMap = {};
         if (picked.some(function (p) { return p.mode === 'ai'; })) {
           try { showLoadingDialog('正在梳理人物设定…'); aiMap = await aiJudgeManualSelected(picked.filter(function (p) { return p.mode === 'ai'; }).map(function (p) { return p.name; })); } catch (e) { aiMap = {}; }
+          if (!isMoonChatCurrent(scope)) return;
           try { closeLoadingDialog(); } catch (e) {}
         }
         const list = picked.map(function (p) {
@@ -34263,7 +34549,8 @@ function openTimelineKeywordDialog(panel, onDone) {
           const st = getRStageFromE(E);
           return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: (ai && ai.emoji) ? ai.emoji : '😐', 心声: (ai && ai.voice) ? ai.voice : '……' };
         });
-        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { toast('写入失败：' + (e && e.message || e), 'warning'); }
+        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
+        if (!isMoonChatCurrent(scope)) return;
         try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
         toast('手动建档完成：' + list.map(function (x) { return x.名字 + ' ' + x.好感度 + '/' + x.肉体值; }).join('、'), 'success');
       },
@@ -34406,7 +34693,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   function wbCharacterCandidates() {
     const cacheKey = moonBlockedNames().join('|') + '#' + wbBooksRaw().length;
-    if (wbCandCache.list && wbCandCache.key === cacheKey && Date.now() - wbCandCache.at < 30000) return wbCandCache.list;
+    if (wbCandCache.list && isMoonChatCurrent(wbCandCache.scope) && wbCandCache.key === cacheKey && Date.now() - wbCandCache.at < 30000) return wbCandCache.list;
     const seen = {};
     const out = [];
     const add = function (name, entry, book, keys, score) {
@@ -34457,7 +34744,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       });
     });
     out.sort(function (a, b) { return b.score - a.score; });
-    wbCandCache = { key: cacheKey, at: Date.now(), list: out };
+    wbCandCache = { scope: captureMoonChat(), key: cacheKey, at: Date.now(), list: out };
     return out;
   }
 
@@ -34629,6 +34916,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* ── 删除档案 ──────────────────────────────────────────────── */
   async function deleteCharProfile(name, permanent) {
+    const scope = captureMoonChat();
     const n = String(name || '').trim();
     if (!n) return false;
     const data = readMvuLatest();
@@ -34636,6 +34924,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (!sd || !sd.角色 || !sd.角色[n]) { toast('没找到这个人的档案', 'info'); return false; }
     delete sd.角色[n];
     const ok = await writeMvuLatest(sd);
+    if (!isMoonChatCurrent(scope)) return false;
     if (!ok) { toast('删除失败：' + (lastWriteError || '写入被拒'), 'warning'); return false; }
     if (permanent) setMoonCharBlocked(n, true);
     try { refreshPanel(); } catch (e) {}
@@ -34644,6 +34933,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function openCharDeleteDialog(name, after) {
+    const scope = captureMoonChat();
     const n = String(name || '').trim();
     if (!n) return;
     const html = '<div style="font-size:12px;line-height:1.8;color:#e2e8f0;">要删除 <b style="color:#fca5a5;">' + n + '</b> 的档案吗？<br>'
@@ -34653,11 +34943,12 @@ function openTimelineKeywordDialog(panel, onDone) {
       + '<div style="margin-top:8px;font-size:10px;color:#64748b;">勾了这项会记进这个聊天的排除名单，可以在「世界书建档」里点「恢复」撤销。</div>';
     showModalDialogCancelable('🗑 删除角色档案', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const perm = !!(mask && mask.querySelector('#moon-del-perm') && mask.querySelector('#moon-del-perm').checked);
         try { if (mask) mask.remove(); } catch (e) {}
         const ok = await deleteCharProfile(n, perm);
-        if (ok && typeof after === 'function') { try { after(); } catch (e) {} }
+        if (ok && isMoonChatCurrent(scope) && typeof after === 'function') { try { after(); } catch (e) {} }
       },
       null,
       { confirmText: '删除', cancelText: '取消' });
@@ -34665,6 +34956,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* ── 主弹窗：世界书角色建档 ─────────────────────────────────── */
   function openWorldbookBootstrapDialog(panel) {
+    const scope = captureMoonChat();
     const cands = wbCharacterCandidates();
     const data = readMvuLatest();
     const chars = (data && data.stat_data && data.stat_data.角色) || {};
@@ -34726,6 +35018,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
     showModalDialogCancelable('📖 世界书建档', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const picked = [];
         mask.querySelectorAll('.moon-wb-row').forEach(function (row) {
@@ -34773,6 +35066,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         if (aiList.length) {
           try { showLoadingDialog('先读一遍你的人设和旧情…'); } catch (e) {}
           try { brief = await moonSummarizeRelations(); } catch (e) { brief = ''; }
+          if (!isMoonChatCurrent(scope)) return;
           try { closeLoadingDialog(); } catch (e) {}
         }
         for (let i = 0; i < aiList.length; i += WB_BATCH_SIZE) {
@@ -34780,6 +35074,7 @@ function openTimelineKeywordDialog(panel, onDone) {
           try { showLoadingDialog('正在建档 ' + (i + 1) + '–' + Math.min(i + batch.length, aiList.length) + ' / ' + aiList.length + '…'); } catch (e) {}
           let part = {};
           try { part = await moonJudgeCharsBatch(batch, brief); } catch (e) { part = {}; }
+          if (!isMoonChatCurrent(scope)) return;
           Object.keys(part).forEach(function (k) { map[k] = part[k]; });
           /* AI 漏掉的人：这一批里没返回的，退成 0 值 + 提示，不留空 */
           batch.forEach(function (b) { if (!map[b.name]) map[b.name] = { E: b.E, B: b.B, rel: '', why: 'AI 没返回，按手填值写入' }; });
@@ -34799,7 +35094,8 @@ function openTimelineKeywordDialog(panel, onDone) {
             情绪: (ai && ai.emoji) ? ai.emoji : '😐', 心声: (ai && ai.voice) ? String(ai.voice).slice(0, 40) : (p._dice ? '开局掷骰 ' + p._dice.sum : '……')
           };
         });
-        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { toast('写入失败：' + (e && e.message || e), 'warning'); }
+        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
+        if (!isMoonChatCurrent(scope)) return;
         try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
       },
       function () { toast('已取消', 'info'); },
@@ -34813,20 +35109,22 @@ function openTimelineKeywordDialog(panel, onDone) {
                  表现就是「点了删除没反应」。 */
               try { mask.remove(); } catch (e) {}
               setTimeout(function () {
+                if (!isMoonChatCurrent(scope)) return;
                 openCharDeleteDialog(n, function () {
-                  setTimeout(function () { try { openWorldbookBootstrapDialog(panel); } catch (e) {} }, 220);
+                  setTimeout(function () { if (isMoonChatCurrent(scope)) openWorldbookBootstrapDialog(panel); }, 220);
                 });
               }, 160);
             });
           });
           const ub = mask.querySelector('#moon-wb-unblock');
           if (ub) ub.addEventListener('click', function () {
+            if (!isMoonChatCurrent(scope)) return;
             const m = moonBlockedMap();
             m.names = {};
             writeChatFeatureValue(MOON_PERM_BLOCK_KEY, m);
             toast('已清空排除名单', 'success');
             try { mask.remove(); } catch (e) {}
-            setTimeout(function () { try { openWorldbookBootstrapDialog(panel); } catch (e) {} }, 200);
+            setTimeout(function () { if (isMoonChatCurrent(scope)) openWorldbookBootstrapDialog(panel); }, 200);
           });
         }
       });
@@ -34834,6 +35132,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* 只列现有档案、专门删除的入口（面板「人物档案」里挂一个） */
   function openCharListDeleteDialog(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     const chars = (data && data.stat_data && data.stat_data.角色) || {};
     const names = Object.keys(chars).filter(function (n) { return chars[n] && !isCharSkeleton(chars[n]); });
@@ -34858,8 +35157,9 @@ function openTimelineKeywordDialog(panel, onDone) {
             const n = btn.getAttribute('data-name');
             try { mask.remove(); } catch (e) {}
             setTimeout(function () {
+              if (!isMoonChatCurrent(scope)) return;
               openCharDeleteDialog(n, function () {
-                setTimeout(function () { try { openCharListDeleteDialog(panel); } catch (e) {} }, 220);
+                setTimeout(function () { if (isMoonChatCurrent(scope)) openCharListDeleteDialog(panel); }, 220);
               });
             }, 160);
           });
@@ -34946,6 +35246,7 @@ function openTimelineKeywordDialog(panel, onDone) {
      玩家自己建 / 改的档案（没有这些痕迹）一律不碰。 */
   async function autoWbDropPrematureProfiles() {
     try {
+      const scope = captureMoonChat();
       if (typeof countAiReplies === 'function' && countAiReplies() >= 1) return false;
       const st = readAutoWbState();
       const hasState = !!(st.stage || st.tried || st.names.length || st.keep.length || st.known.length || st.skipped.length);
@@ -34964,7 +35265,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       }
       if (removed.length) {
         const ok = await writeMvuLatest(sd);
-        if (!ok) return false;
+        if (!ok || !isMoonChatCurrent(scope)) return false;
       }
       if (hasState) {
         writeAutoWbState({ stage: '', tried: 0, names: [], keep: [], known: [], skipped: [], note: '' });
@@ -35011,6 +35312,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   function checkAndPromptMigrate() { return; }
 
   function startMigrationPack(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色) {
       showModalDialog('📦 打包迁移', '<div>当前对话没有可打包的数据。</div>', null, { confirmText: '关闭' });
@@ -35036,6 +35338,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       '</div>';
     showModalDialogCancelable('📦 打包迁移', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         runMigrationPack();
@@ -35048,7 +35351,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     const data = readMvuLatest();
     if (!data || !data.stat_data) { toast('没有可打包的数据', 'warning'); return; }
     const pending = {
-      fromChatId: (function() { try { return getSTCtx().chatId || ''; } catch(e) { return ''; } })(),
+      fromChatId: getCurrentChatInfo().chatId,
       fromCardName: getCurrentCardName(),
       packedAt: Date.now(),
       stat_data: JSON.parse(JSON.stringify(data.stat_data))
@@ -35068,6 +35371,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function checkPendingMigration() {
+    const scope = captureMoonChat();
     let pending = null;
     try {
       const raw = (getStorage() || localStorage).getItem(PENDING_MIGRATION_KEY);
@@ -35100,6 +35404,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       '<div style="margin-top:10px;font-size:11px;color:#fbbf24;line-height:1.7;">⚠️ 导入后会完整覆盖当前对话的变量数据（含所有 _quota / _eventState / _debuff / _timelineCompleted 等字段）。</div>';
     showModalDialogCancelable('📦 检测到迁移数据', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         applyPendingMigration(pending);
@@ -35110,7 +35415,9 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   async function applyPendingMigration(pending) {
     if (!pending || !pending.stat_data) return;
+    const scope = captureMoonChat();
     const ok = await writeMvuLatest(pending.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (!ok) { toast('迁移写入失败', 'warning'); return; }
     try {
       (getStorage() || localStorage).removeItem(PENDING_MIGRATION_KEY);
@@ -35125,6 +35432,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function manualMigrate(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data) { toast('无法读取变量数据', 'warning'); return; }
     const pending = getPendingMigrateChars(data.stat_data);
@@ -35137,6 +35445,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       + '<div style="margin-top:10px;font-size:11px;color:#fbbf24;">旧字段会转换为新字段，四维数值保留，计时字段重置。</div>';
     showModalDialogCancelable('🔄 兼容迁移', html,
       async function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         const statData = data.stat_data;
@@ -35163,6 +35472,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         }
         statData[MIGRATED_FLAG] = true;
         const ok = await writeMvuLatest(statData);
+        if (!isMoonChatCurrent(scope)) return;
         if (ok) { toast('兼容迁移完成', 'success'); try { refreshPanel(); } catch (e) {} }
         else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
       },
@@ -35177,6 +35487,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function showAiMigrateEntryDialog(data, panel) {
+    const scope = captureMoonChat();
     const savedPref = getAiMigrateModelPref();
     if (savedPref) { runAiAssistedMigrate(savedPref, data, panel); return; }
     const html = '<div style="font-size:11px;color:#cbd5e1;line-height:1.7;margin-bottom:10px;">让 AI 通读聊天上下文，判断哪些条目该保留、改名、删除、合并。</div>'
@@ -35186,6 +35497,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       + '<label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px;border-radius:4px;border:1px solid rgba(148,163,184,0.25);cursor:pointer;"><input type="radio" name="moon-aimig-model" value="main" ' + (!hasValidCustomAIConfig() ? 'checked' : '') + '><span style="font-size:12px;">🎭 就用酒馆现在这个 AI</span></label></div>';
     showModalDialogCancelable('🤖 AI 辅助迁移 · 选择模型', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const sel = mask ? mask.querySelector('input[name="moon-aimig-model"]:checked') : null;
         const provider = sel ? sel.value : 'main';
@@ -35201,6 +35513,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   function saveAiMigrateModelPref(p) { try { mainWin.localStorage.setItem(AI_MIGRATE_MODEL_PREF_KEY, p); } catch (e) {} }
 
   async function runAiAssistedMigrate(provider, data, panel) {
+    const scope = captureMoonChat();
     if (!data || !data.stat_data || !data.stat_data.角色) { toast('没有可整理的角色数据', 'warning'); return; }
     const chars = data.stat_data.角色;
     const names = Object.keys(chars);
@@ -35224,7 +35537,8 @@ function openTimelineKeywordDialog(panel, onDone) {
     showLoadingDialog('AI 正在整理变量...');
     let reply = '';
     try { reply = await callOpeningModel(provider, sysPrompt, userPrompt); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     const decision = extractJson(reply);
@@ -35233,6 +35547,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   function renderAiMigratePreview(data, decision, panel) {
+    const scope = captureMoonChat();
     const chars = data.stat_data.角色 || {};
     const names = Object.keys(chars);
     const actions = [];
@@ -35270,6 +35585,7 @@ function openTimelineKeywordDialog(panel, onDone) {
           boxes.forEach(function(b) { b.checked = !allChecked; });
         });
         mask.querySelector('#moon-aimig-apply').addEventListener('click', function() {
+          if (!isMoonChatCurrent(scope)) return;
           const selected = [];
           mask.querySelectorAll('.moon-aimig-check').forEach(function(b) {
             if (b.checked) selected.push(actions[Number(b.getAttribute('data-idx'))]);
@@ -35283,6 +35599,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   async function applyAiMigration(data, selectedActions, panel) {
+    const scope = captureMoonChat();
     const chars = data.stat_data.角色 || {};
     const now = (data.stat_data.世界 && data.stat_data.世界.时间) || '2000年01月01日 · 星期六 · 00:00';
     const newChars = {};
@@ -35318,6 +35635,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     data.stat_data.角色 = newChars;
     data.stat_data[MIGRATED_FLAG] = true;
     const ok = await writeMvuLatest(data.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (ok) { toast('AI 辅助迁移完成', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }

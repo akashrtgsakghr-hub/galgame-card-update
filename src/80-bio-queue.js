@@ -86,6 +86,7 @@
   }
   /* ───────────────────────────────────────────────────────── */
   async function triggerBioRewriteFor(charNames) {
+    const scope = captureMoonChat();
     if (!Array.isArray(charNames) || !charNames.length) return;
     const cardName = getCurrentCardName();
     if (!cardName || cardName === '(未知卡牌)') return;
@@ -108,6 +109,7 @@
           const oldCurrent = String(b.versions.current.content || '');
           if (!oldCurrent) continue;
           const revised = await _mb_rewriteForR(charName, oldCurrent, newStage.desc, b.wordLimit || 260, chatHistory);
+          if (!isMoonChatCurrent(scope)) return;
           if (!revised || !revised.trim()) continue;
           if (!b.versions || typeof b.versions !== 'object') b.versions = {};
           if (!Array.isArray(b.versions.history)) b.versions.history = [];
@@ -115,7 +117,7 @@
           if (b.versions.history.length > 10) b.versions.history = b.versions.history.slice(-10);
           b.versions.current = { content: revised.trim(), generatedAt: now, rValue: newStage.r, wordLimit: b.wordLimit || 260 };
           b.updatedAt = now; b._pendingRewriteNotice = true; rewritten++;
-        } catch (e) { console.warn('[Doki] R 重写失败：', e); }
+        } catch (e) { if (!isMoonChatCurrent(scope)) return; console.warn('[Doki] R 重写失败：', e); }
       }
     }
     if (rewritten > 0) {

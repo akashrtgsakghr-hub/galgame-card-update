@@ -63,6 +63,7 @@
      玩家自己建 / 改的档案（没有这些痕迹）一律不碰。 */
   async function autoWbDropPrematureProfiles() {
     try {
+      const scope = captureMoonChat();
       if (typeof countAiReplies === 'function' && countAiReplies() >= 1) return false;
       const st = readAutoWbState();
       const hasState = !!(st.stage || st.tried || st.names.length || st.keep.length || st.known.length || st.skipped.length);
@@ -81,7 +82,7 @@
       }
       if (removed.length) {
         const ok = await writeMvuLatest(sd);
-        if (!ok) return false;
+        if (!ok || !isMoonChatCurrent(scope)) return false;
       }
       if (hasState) {
         writeAutoWbState({ stage: '', tried: 0, names: [], keep: [], known: [], skipped: [], note: '' });

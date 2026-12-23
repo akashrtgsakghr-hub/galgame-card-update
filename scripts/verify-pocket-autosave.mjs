@@ -49,7 +49,8 @@ function boot(opts = {}) {
     chatMetadata: {},
     saveMetadata() { ctx._saved = (ctx._saved || 0) + 1; },
   };
-  const frame = { contentWindow: { postMessage: (m) => posted.push(m) } };
+  let chatScope = { chatId: 'A' };
+  const frame = { _moonChatScope: chatScope, contentWindow: { postMessage: (m) => posted.push(m) } };
 
   /* host 是 iframe 的容器，nudge 会挂到它上面 */
   const host = fakeEl('div');
@@ -109,6 +110,7 @@ function boot(opts = {}) {
     console, Math, Date, JSON, String, Number, Object, Array, Promise, isNaN, Error, Uint8Array,
     mainWin, mainDoc,
     getSTCtx: () => ctx,
+    isMoonChatCurrent: (scope) => scope === chatScope,
     atob: (s) => Buffer.from(s, 'base64').toString('binary'),
     closePanel: () => { closed++; },
     AudioContext: undefined,
@@ -121,7 +123,8 @@ function boot(opts = {}) {
     api: sandbox, posted, store, ctx, audio, listeners, host, chat,
     closed: () => closed,
     /* 让宿主收到一条来自掌机的消息 */
-    fromPocket(data) { listeners.forEach((fn) => fn({ data })); },
+    fromPocket(data, source = frame.contentWindow) { listeners.forEach((fn) => fn({ data, source })); },
+    changeChat(chatId) { chatScope = { chatId }; ctx.chatMetadata = {}; },
     /* 让掌机 iframe 消失（切显示模式 / 换聊天时会被拆掉） */
     unmount() { hasHost = false; },
   };
@@ -277,6 +280,22 @@ console.log('\n— 拆掉 iframe 之后 —————————————�
   t.api.pocketPlayingOff();
   const did = t.api.pocketAfterAiReply('generation_ended');
   ok('掌机被拆掉后不再对着空气响', did === false);
+}
+
+{
+  const t = boot();
+  t.fromPocket({ type: 'moon-pocket:saved', ok: true }, {});
+  ok('非当前掌机发来的存档通知无效', !t.ctx._saved);
+  t.changeChat('B');
+  t.fromPocket({ type: 'moon-pocket:playing' });
+  t.fromPocket({ type: 'moon-pocket:saved', ok: true });
+  ok('新聊天已打开、旧掌机还没拆掉时，不写入旧通知', !t.api.pocketPlaying && !t.ctx._saved);
+  t.changeChat('A');
+  t.fromPocket({ type: 'moon-pocket:saved', ok: true });
+  ok('切回同名聊天，不接收原来那一轮的通知', !t.ctx._saved);
+  t.unmount();
+  t.fromPocket({ type: 'moon-pocket:playing' });
+  ok('掌机拆掉后迟到的开始消息不能重新激活它', !t.api.pocketPlaying);
 }
 
 const fail = results.filter((r) => !r.pass);

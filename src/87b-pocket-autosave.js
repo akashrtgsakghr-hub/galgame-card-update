@@ -34,7 +34,7 @@ var pocketNudgeTimer = 0;
 
 /* 掌机的 iframe 被拆掉（切显示模式 / 换聊天）时清掉「在玩」标记：
    不然下次 AI 回复完会对着一个不存在的掌机响一声。 */
-function pocketPlayingOff() { pocketPlaying = false; pocketNudgeDismiss(); }
+function pocketPlayingOff() { pocketPlaying = false; pocketReplyAt = 0; pocketNudgeDismiss(); }
 
 /* ── 提示音开关（存在酒馆这一层，玩家换聊天也还是这个选择） ─────────────── */
 function pocketChimeGet() {
@@ -163,7 +163,7 @@ function pocketFrame() {
     const host = mainDoc.getElementById('moon-pocket-host');
     if (!host) return null;
     const f = host.querySelector('#moon-pocket-frame');
-    return f || null;
+    return f && isMoonChatCurrent(f._moonChatScope) ? f : null;
   } catch (e) { return null; }
 }
 
@@ -289,6 +289,8 @@ function pocketAfterAiReply(reason) {
     mainWin.addEventListener('message', function (event) {
       const d = event.data;
       if (!d || typeof d.type !== 'string' || d.type.indexOf('moon-pocket:') !== 0) return;
+      const frame = pocketFrame();
+      if (!frame || !frame.contentWindow || event.source !== frame.contentWindow) return;
       if (d.type === 'moon-pocket:playing') {
         pocketPlaying = true;
         pocketChimePrime();

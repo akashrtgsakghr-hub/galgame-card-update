@@ -21,12 +21,7 @@
     return (hash >>> 0).toString(36) + ':' + s.length;
   }
   function galCurrentChatInfo() {
-    try {
-      const ctx = getSTCtx();
-      if (!ctx) return { chatId: '', avatar: '' };
-      const ch = (ctx.characters && ctx.characters[ctx.characterId]) || {};
-      return { chatId: String(ctx.chatId || ''), avatar: String(ch.avatar || '') };
-    } catch (e) { return { chatId: '', avatar: '' }; }
+    return getCurrentChatInfo();
   }
 
   function galCreateSave(name) {
@@ -97,6 +92,9 @@
 
   /* 删除 floor 之后的所有消息。返回 {ok, deleted, reason} */
   async function galRollbackToFloor(targetFloor) {
+    const scope = captureMoonChat();
+    const switched = { ok: false, reason: '聊天已切换，已停止回退。' };
+    if (!isMoonChatCurrent(scope)) return switched;
     const ctx = getSTCtx();
     if (!ctx || !Array.isArray(ctx.chat)) return { ok: false, deleted: 0, reason: '读不到聊天记录' };
     if (targetFloor < 0 || targetFloor >= ctx.chat.length) return { ok: false, deleted: 0, reason: '目标楼层超出范围' };
@@ -111,11 +109,13 @@
       try {
         if (typeof mainWin.deleteMessage === 'function') { await mainWin.deleteMessage(i); done = true; }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return switched;
       if (!done) {
         try {
           if (ctx && typeof ctx.deleteMessage === 'function') { await ctx.deleteMessage(i); done = true; }
         } catch (e) {}
       }
+      if (!isMoonChatCurrent(scope)) return switched;
       if (!done) break;
       // 删掉末尾一条后长度必须恰好是 i（原长度 i+1）。没变或变了别的数目都说明接口不可靠，立即停手
       if (ctx.chat.length !== i) {
@@ -222,7 +222,9 @@
       r.rollbackFailed = true;
       return r;
     }
+    const scope = captureMoonChat();
     const rb = await galRollbackToFloor(pv.save.floor);
+    if (!isMoonChatCurrent(scope)) return { ok: false, reason: '聊天已切换，已停止恢复存档。' };
     if (!rb.ok) {
       const r = galRestoreViewOnly(id);
       r.rollbackFailed = true;

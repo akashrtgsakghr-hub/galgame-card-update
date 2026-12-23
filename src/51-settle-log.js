@@ -13,7 +13,7 @@
   function saveLastSettle(rec) {
     try {
       const st = getStorage();
-      if (!st) return false;
+      if (!st || !getChatStateKey()) return false;
       st.setItem(LAST_SETTLE_KEY + '_' + getChatStateKey(), JSON.stringify(rec));
       return true;
     } catch (e) { return false; }
@@ -21,7 +21,7 @@
   function loadLastSettle() {
     try {
       const st = getStorage();
-      const raw = st && st.getItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+      const raw = st && getChatStateKey() && st.getItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
       const parsed = raw ? JSON.parse(raw) : null;
       return parsed && typeof parsed === 'object' ? parsed : null;
     } catch (e) { return null; }
@@ -29,7 +29,7 @@
   function clearLastSettle() {
     try {
       const st = getStorage();
-      if (st) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
+      if (st && getChatStateKey()) st.removeItem(LAST_SETTLE_KEY + '_' + getChatStateKey());
     } catch (e) {}
   }
 

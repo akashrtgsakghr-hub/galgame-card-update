@@ -15,17 +15,16 @@
     } catch (e) {}
     return null;
   }
-  function getCurrentChatInfo() {
-    try { const ctx = getSTCtx(); if (!ctx) return { chatId: '', avatar: '' }; const ch = (ctx.characters && ctx.characters[ctx.characterId]) || {}; return { chatId: ctx.chatId || '', avatar: ch.avatar || '' }; } catch (e) { return { chatId: '', avatar: '' }; }
-  }
   // ⚠ 锚点一旦落下即固定（只写一次），之后不再随最新楼层漂移
   function saveAnchor(data) {
     const info = getCurrentChatInfo();
+    if (!info.key) return null;
     const anchor = {
       content: String((data && data.content) || ''),
       floorId: (data && data.floorId) || 0,
       chatId: info.chatId || '',
       avatar: info.avatar || '',
+      chatKey: info.key,
       lockedAt: Date.now(),
       inheritedFrom: (data && data.inheritedFrom) || ''
     };
@@ -34,13 +33,21 @@
     try {
       const ctx = getSTCtx();
       if (ctx && ctx.chatMetadata) { ctx.chatMetadata[ANCHOR_KEY] = anchor; if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata(); }
-      mainWin.localStorage.setItem(FATE_BACKUP_KEY, JSON.stringify({ content: anchor.content, floorId: anchor.floorId, avatar: anchor.avatar, chatId: anchor.chatId, ts: anchor.lockedAt }));
+      mainWin.localStorage.setItem(FATE_BACKUP_KEY, JSON.stringify(anchor));
     } catch (e) {}
     return anchor;
   }
+  function anchorMatchesChat(anchor, info) {
+    if (!info.key || !anchor || !anchor.content) return false;
+    if (anchor.chatKey) return anchor.chatKey === info.key;
+    return anchor.chatId === info.chatId && anchor.avatar === info.avatar;
+  }
   function loadAnchor() {
-    if (anchorData && anchorData.content) return anchorData;
-    try { const ctx = getSTCtx(); if (ctx && ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY] && ctx.chatMetadata[ANCHOR_KEY].content) { anchorData = ctx.chatMetadata[ANCHOR_KEY]; return anchorData; } } catch (e) {}
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (anchorMatchesChat(anchorData, info)) return anchorData;
+    const saved = ctx && ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY];
+    if (anchorMatchesChat(saved, info)) { anchorData = saved; return saved; }
     return null;
   }
   function clearAnchor() {
@@ -103,26 +110,20 @@
     try {
       const ctx = getSTCtx();
       if (!ctx) return;
-      const currentInfo = getCurrentChatInfo();
-      // ① 当前对话自带锚点：分支会整份复制 chatMetadata，直接生效
-      if (ctx.chatMetadata && ctx.chatMetadata[ANCHOR_KEY] && ctx.chatMetadata[ANCHOR_KEY].content) {
-        anchorData = ctx.chatMetadata[ANCHOR_KEY];
-        injectFateCollapse(anchorData);
-        return;
-      }
-      // ② 兜底：metadata 丢失时，只接受「同一 chatId」或「当前对话里确实存在锚点楼层」的备份
-      //    新对话两条都不满足 → 不继承，也不会破坏别人（旧版会无条件删掉备份）
-      const cached = mainWin.localStorage.getItem(FATE_BACKUP_KEY);
-      if (!cached) return;
-      let parsed = null;
-      try { parsed = JSON.parse(cached); } catch (e) { return; }
+      const currentInfo = getCurrentChatInfo(ctx);
+      if (!currentInfo.key || !ctx.chatMetadata) return;
+      const own = loadAnchor();
+      if (own) { injectFateCollapse(own); return; }
+      // 只有明确标记为分支且保留了原楼层才继承锚点，同样的开场白不算。
+      const parsed = ctx.chatMetadata[ANCHOR_KEY] || readMoonLocal(FATE_BACKUP_KEY);
       if (!parsed || !parsed.content) return;
-      const sameChat = !!(parsed.chatId && currentInfo.chatId && parsed.chatId === currentInfo.chatId);
-      const isBranchOfAnchor = chatContainsAnchorFloor(ctx, parsed);
+      const sameChat = anchorMatchesChat(parsed, currentInfo);
+      const isBranchOfAnchor = !!(ctx.chatMetadata.main_chat && currentInfo.avatar === parsed.avatar &&
+        (ctx.chatMetadata[ANCHOR_KEY] === parsed || ctx.chatMetadata.main_chat === parsed.chatId) && chatContainsAnchorFloor(ctx, parsed));
       if (!sameChat && !isBranchOfAnchor) return;
       ctx.chatMetadata[ANCHOR_KEY] = {
         content: parsed.content, floorId: parsed.floorId || 0,
-        chatId: currentInfo.chatId || '', avatar: currentInfo.avatar || '',
+        chatId: currentInfo.chatId || '', avatar: currentInfo.avatar || '', chatKey: currentInfo.key,
         lockedAt: Date.now(), inheritedFrom: parsed.chatId || ''
       };
       if (typeof ctx.saveMetadata === 'function') ctx.saveMetadata();

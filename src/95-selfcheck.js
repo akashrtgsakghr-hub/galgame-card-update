@@ -124,7 +124,45 @@
     deferIfTyping(0);
   }
 
+  /* 切聊天时先拆旧画面，不等后台建档与延时刷新。旧按钮、选中的角色、
+     掌机和街机都不能跟进下一局。保留主面板是否打开，下一局从首页开始。 */
+  function resetMoonChatUI() {
+    try { closeTour(false); } catch (e) {}
+    try { reverseHudUnmount(); } catch (e) {}
+    try { resetSkinChatUI(); } catch (e) {}
+    try { resetGalChatUI(); } catch (e) {}
+    if (mainWin.__moonPhasePadKeyHandler) {
+      mainDoc.removeEventListener('keydown', mainWin.__moonPhasePadKeyHandler, true);
+      mainWin.__moonPhasePadKeyHandler = null;
+    }
+    const mask = mainDoc.getElementById('moon-phase-mask');
+    const panel = mask && mask.querySelector('#moon-phase-panel');
+    if (!panel) return;
+    stopMoonPanelActivities(panel);
+    panel.replaceChildren();
+    if (!mask.classList.contains('open')) { panel.remove(); return; }
+    const home = mainDoc.createElement('div');
+    home.id = 'moon-phase-panel';
+    home.textContent = '正在读取当前聊天…';
+    panel.replaceWith(home);
+  }
+
+  function refreshMoonChatUI() {
+    try { refreshPanel(); } catch (e) {}
+    if (!getChatStateKey()) return;
+    try { reverseHudSync(); } catch (e) {}
+    try { refreshMessageSkins({ force: true }); } catch (e) {}
+    try { onGalChatChanged(); } catch (e) {}
+  }
+
+  function stopMoonPanelActivities(panel) {
+    if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
+    if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
+  }
+
   function renderPanel(panel) {
+    if (!panel || panel.isConnected === false) return;
     /* 卡带机模式下整个屏就是一个 sandbox iframe，里面跑着有状态的模拟器。
        面板的定时刷新（refreshPanel）如果照常重绘，会先 _pocketStop() 把 iframe 拆掉，
        玩家正在玩的这一局就没了。这个模式下界面全部由 iframe 自己渲染，
@@ -146,9 +184,7 @@
     /* 这些按钮不一定存在：切到街机 / 卡带机时液晶屏内容整块不渲染。
        以前这里直接 querySelector(...).addEventListener 会抛 null，导致后面的绑定全断。 */
     const bindClick = function(sel, fn) { const el = panel.querySelector(sel); if (el) el.addEventListener('click', fn); return el; };
-    if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
-    if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
-    if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
+    stopMoonPanelActivities(panel);
     const mode = getCurrentMode();
     const rawDisplay = panel.dataset.displayMode;
     const displayMode = (rawDisplay === 'arcade' || rawDisplay === 'pocket') ? rawDisplay : 'system';
@@ -1007,7 +1043,15 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
     bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
-    bindClick('#moon-phase-selfcheck', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#f472d0">运行自检...</span>'; const html = await runSelfCheckWithArcade(); statusEl.innerHTML = '<span style="color:#f9a8d4">✔ 自检完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 自检报告', html); });
+    bindClick('#moon-phase-selfcheck', async function() {
+      const epoch = moonChatEpoch;
+      const statusEl = panel.querySelector('#moon-phase-status');
+      if (statusEl) statusEl.innerHTML = '<span style="color:#f472d0">运行自检...</span>';
+      const html = await runSelfCheckWithArcade();
+      if (epoch !== moonChatEpoch) return;
+      if (statusEl) statusEl.innerHTML = '<span style="color:#f9a8d4">✔ 自检完成。</span>';
+      showResultDialog(SYSTEM_UI_NAME + ' · 自检报告', html);
+    });
     bindClick('#moon-phase-simtest', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">运行测试...</span>'; const html = await runSimulationTest(); statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 测试完成。</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 测试结果', html); });
     bindClick('#moon-phase-conflict', async function() { const statusEl = panel.querySelector('#moon-phase-status'); statusEl.innerHTML = '<span style="color:#93c5fd">扫描冲突...</span>'; const result = await runConflictScan(); statusEl.innerHTML = result.hasConflict ? '<span style="color:#fbbf24">⚠ 发现冲突</span>' : '<span style="color:#6ee7b7">✔ 未发现冲突</span>'; showResultDialog(SYSTEM_UI_NAME + ' · 冲突扫描', result.html); });
     bindClick('#moon-phase-data-repair', function() { openDataRepairDialog(panel); });
@@ -1036,7 +1080,7 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-char-del', function() { openCharListDeleteDialog(panel); });
     bindClick('#moon-phase-ai-detect', function() { openAiConflictDialog(panel); });
     bindClick('#moon-token-refresh', function() { refreshTokenCard(panel); });
-    setTimeout(function() { try { refreshTokenCard(panel); } catch (e) {} }, 120);
+    setTimeout(function() { if (panel.isConnected) { try { refreshTokenCard(panel); } catch (e) {} } }, 120);
     bindClick('#moon-phase-scan-timeline', function() { openScanTimelineDialog(panel); });
     bindClick('#moon-phase-tl-on', function() {
       const s = getSettings();
@@ -1134,23 +1178,22 @@ bindClick('#moon-phase-update', function() {
       }
     }
 
-lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
-    const stateKey = getChatStateKey();
-    const localRaw = (getStorage() || localStorage).getItem(stateKey);
-    if (localRaw) {
+    lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
+    const stateCtx = getSTCtx();
+    const stateInfo = getCurrentChatInfo(stateCtx);
+    const saved = readMoonSavedState(stateInfo, stateCtx && stateCtx.chatMetadata);
+    if (!stateInfo.key) warn('聊天还在加载，暂时不会读取或写入档案');
+    else if (saved) {
       try {
-        const parsed = JSON.parse(localRaw);
+        const parsed = saved.data;
         const charCount = Object.keys(parsed.stat_data && parsed.stat_data.角色 || {}).filter(function(k) { return !isCharSkeleton(parsed.stat_data.角色[k]); }).length;
         ok('档案已经存好了 · 角色数: ' + charCount);
+        if (saved.source === 'chat') ok('已从当前聊天读取档案');
+        else warn('目前只找到了本机缓存，清理缓存前请先备份');
         const worldTime = parsed.stat_data && parsed.stat_data.世界 && parsed.stat_data.世界.时间;
         if (worldTime) info('世界时间：' + worldTime);
       } catch (e) { fail('档案读不出来了：' + e.message); }
     } else { warn('还没有档案 —— 第一次玩的话这是正常的'); }
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.chatMetadata && ctx.chatMetadata[stateKey]) ok('另外还存了一份备份（清缓存、换设备都不怕）');
-      else warn('目前只有一份，聊几句再看一次更稳');
-    } catch (e) { fail('备份读取失败'); }
     lines.push('<div class="mp-log-subhead">── 算分规则 ──</div>');
     info('暗号格式：[判定|角色名|类型|心情|方向|程度|依据]（旧 Sylveina / 转指标签已废弃）');
     info('基础值：轻微 0.1 · 普通 0.2 · 显著 0.35 · 极大 0.5');
@@ -1195,14 +1238,16 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
   }
 
   async function runSelfCheckWithArcade() {
+    const epoch = moonChatEpoch;
     let seen = false;
     try { seen = mainWin.localStorage.getItem(SELF_CHECK_ARCADE_SEEN_KEY) === '1'; } catch (e) {}
     if (seen) return await runSelfCheck();
     try { mainWin.localStorage.setItem(SELF_CHECK_ARCADE_SEEN_KEY, '1'); } catch (e) {}
     showLoadingDialog('首次系统自检 · 正在启动像素扫描…', true);
     await sleep(1400);
+    if (epoch !== moonChatEpoch) return '';
     try { return await runSelfCheck(); }
-    finally { closeLoadingDialog(); }
+    finally { if (epoch === moonChatEpoch) closeLoadingDialog(); }
   }
 
   async function runSimulationTest() {
@@ -1435,10 +1480,15 @@ lines.push('<div class="mp-log-subhead">── 档案存在哪 ──</div>');
     let fatalCount = 0;
     lines.push('<b style="color:#93c5fd">全环境冲突扫描</b>');
 
-const stateKey = getChatStateKey();
-    const localRaw = (getStorage() || localStorage).getItem(stateKey);
-    if (localRaw) { try { JSON.parse(localRaw); ok('LocalStorage 数据结构合法'); } catch (e) { bad('LocalStorage 数据损坏'); fatalCount++; } }
-    else warn('LocalStorage 尚无数据');
+    const stateCtx = getSTCtx();
+    const stateInfo = getCurrentChatInfo(stateCtx);
+    if (!stateInfo.key) warn('当前聊天还未加载完成，暂不检查档案');
+    else {
+      const saved = readMoonSavedState(stateInfo, stateCtx && stateCtx.chatMetadata);
+      if (saved) ok('当前聊天档案可读');
+      else if (getStorage() && getStorage().getItem(stateInfo.key)) { bad('当前聊天的本机档案损坏'); fatalCount++; }
+      else warn('当前聊天尚未建档');
+    }
 
     lines.push('<div class="mp-log-subhead">── 世界书条目检查 ──</div>');
     let entries = [];
@@ -1635,7 +1685,9 @@ const stateKey = getChatStateKey();
           fmPending.push(name);
         }
       });
+      const scope = captureMoonChat();
       writeMvuLatest(stat).then(async function(ok) {
+        if (!isMoonChatCurrent(scope)) return;
         if (!ok) { toast('写入失败', 'warning'); return; }
         let fmNote = '';
         for (let i = 0; i < fmPending.length; i++) {
@@ -1644,8 +1696,12 @@ const stateKey = getChatStateKey();
             const inv = await processFirstMeetForChar(n, stat.角色[n], getCurrentMode(), { allowScriptRoll: true, force: true, source: '面板补掷' });
             if (inv) fmNote += (fmNote ? '、' : '') + n + ' E' + (inv.delta >= 0 ? '+' : '') + inv.delta + '（' + inv.tier + '）';
           } catch (e) {}
+          if (!isMoonChatCurrent(scope)) return;
         }
-        if (fmNote) { await writeMvuLatest(stat); toast('初见已掷：' + fmNote, 'success'); }
+        if (fmNote) {
+          if (!await writeMvuLatest(stat) || !isMoonChatCurrent(scope)) return;
+          toast('初见已掷：' + fmNote, 'success');
+        }
         else toast('改好了，下一轮就生效', 'success');
         try { injectEventPrompt(); } catch (e) {}
         try { refreshPanel(); } catch (e) {}

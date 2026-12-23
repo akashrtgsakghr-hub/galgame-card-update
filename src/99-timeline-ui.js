@@ -137,12 +137,14 @@
      扫出来的条目不自动转写、不自动启用 —— 摆给玩家勾，勾不勾、转不转都由他。 */
   function timelineAutoScanKey() { return 'moon_timeline_autoscan_v1'; }
   async function maybeAutoScanTimeline(panel) {
+    const scope = captureMoonChat();
     try {
       if (getSettings().timelineAutoScan === false) return false;
       try { if (readChatFeatureValue(timelineAutoScanKey(), false)) return false; } catch (e) {}
       try { if (loadTimelineStore().length) return false; } catch (e) {}
       /* 自动扫描优先只看已被激活/启用的世界书，避免把无关禁用书弹出来打扰玩家 */
       const entries = await scanAllTimelineEntries({ activeOnly: true });
+      if (!isMoonChatCurrent(scope)) return false;
       try { writeChatFeatureValue(timelineAutoScanKey(), true); } catch (e) {}
       if (!entries.length) return false;
       /* 面板可能已经关了（建档流程跑完才延迟到这里），能取到就用真实面板，

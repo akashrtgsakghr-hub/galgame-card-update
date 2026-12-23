@@ -19,14 +19,18 @@
   /* 只有列表主动打开的子窗才借用它的队列位置。临时摘下列表而不调用
      已包装的 remove()，这样勾选、滚动和监听器都保留，后台公告继续排队。 */
   function presentMoonDialog(parentMask, render) {
-    if (!parentMask) return enqueueModal(render);
+    const epoch = moonChatEpoch;
+    if (!parentMask) return enqueueModal(function(done) {
+      if (epoch !== moonChatEpoch) { done(); return; }
+      render(done);
+    });
     if (mainDoc.getElementById('moon-modal-mask') !== parentMask) return;
     const focused = mainDoc.activeElement;
     const scrolls = [parentMask.firstElementChild, parentMask.querySelector('[data-moon-scroll]')]
       .filter(Boolean).map(function(el) { return { el: el, top: el.scrollTop }; });
     parentMask.parentNode.removeChild(parentMask);
     const finish = function(committed) {
-      if (committed) { parentMask.remove(); return; }
+      if (committed || epoch !== moonChatEpoch) { parentMask.remove(); return; }
       mountMoonOverlay(parentMask);
       scrolls.forEach(function(item) { item.el.scrollTop = item.top; });
       if (focused && parentMask.contains(focused)) {
@@ -111,8 +115,10 @@
 
   function showStepDialog(title, html, opts) {
     opts = opts || {};
+    const epoch = moonChatEpoch;
     return new Promise(function(resolve) {
       enqueueModal(function(done) {
+        if (epoch !== moonChatEpoch) { done(); resolve(); return; }
         let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
         mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
         mask.className = 'mp-pixel-modal';
@@ -249,11 +255,12 @@
       'function frame(t){if(stopped)return;if(document.hidden){last=t;raf=requestAnimationFrame(frame);return}if(!last)last=t;acc+=Math.min(100,t-last);last=t;var ms=1000/30;while(acc>=ms&&!dead){step();acc-=ms}if(dead)acc=0;draw();raf=requestAnimationFrame(frame)}c.addEventListener("pointerdown",jump);window.addEventListener("keydown",key);document.addEventListener("visibilitychange",function(){last=0;acc=0});window.addEventListener("pagehide",function(){stopped=true;cancelAnimationFrame(raf)});draw();raf=requestAnimationFrame(frame)})();<\/script></body></html>';
   }
   function mountArcadeRunner(root, options) {
+    const scope = captureMoonChat();
     options=options||{}; const frame=root.querySelector('#moon-arcade-frame'); if(!frame)return null;
     let stopped=false;
     const stats=root.querySelector('#moon-arcade-session-stats'), initial=getArcadeRecord();
     if(stats)stats.textContent='本聊天 '+(initial.plays||0)+' 局 · 最近成绩 '+String(initial.lastScore||0).padStart(5,'0')+' · 近况 '+(initial.history||[]).slice(0,5).map(function(r){return String(r.score||0)}).join(' / ');
-    const onMessage=function(event){if(stopped||event.source!==frame.contentWindow||!event.data||event.data.type!=='moon-arcade-run-end')return;
+    const onMessage=function(event){if(stopped||!isMoonChatCurrent(scope)||event.source!==frame.contentWindow||!event.data||event.data.type!=='moon-arcade-run-end')return;
       const score=Math.max(0,Math.floor(Number(event.data.score)||0)),record=saveArcadeRun(score);
       const high=root.querySelector('#moon-arcade-hi-score'),time=root.querySelector('#moon-arcade-record-time');
       if(high)high.textContent=String(record.score).padStart(5,'0');

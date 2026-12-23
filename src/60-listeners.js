@@ -1,12 +1,17 @@
   function setupListeners() {
     const trySubscribe = function(eventName, handler) {
       const lower = eventName.toLowerCase(); const upper = eventName.toUpperCase();
-      try { if (typeof eventOn === 'function') { eventOn(lower, handler); return true; } } catch (e) {}
+      // 酒馆助手的 eventOn 允许自定义事件，订阅拼错的名字也不会报错。
+      // CHAT_CHANGED 实际发出的是 chat_id_changed，助手和原生入口都先解析事件表。
+      const ctx = getSTCtx();
+      const et = mainWin.event_types || window.event_types || (ctx && ctx.eventTypes);
+      const helper = typeof tavern_events !== 'undefined' ? tavern_events : window.tavern_events;
+      const mappedKey = (helper && helper[upper]) || (et && (et[upper] || et[lower])) ||
+        (upper === 'CHAT_CHANGED' ? 'chat_id_changed' : lower);
+      try { if (typeof eventOn === 'function') { eventOn(mappedKey, handler); return true; } } catch (e) {}
       try {
-        const es = mainWin.eventSource || window.eventSource;
-        const et = mainWin.event_types || window.event_types;
+        const es = mainWin.eventSource || window.eventSource || (ctx && ctx.eventSource);
         if (es && typeof es.on === 'function') {
-          const mappedKey = (et && (et[upper] || et[lower])) || lower;
           es.on(mappedKey, handler); return true;
         }
       } catch (e) {}
@@ -79,6 +84,8 @@
     // 普通对话不弹街机：generation_started 是酒馆「每次 AI 生成回复」的事件。
     // 街机只由月相自己发起的长任务打开（见 callOpeningModel / 首次自检）。
     trySubscribe('message_received', function() {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return;
       isWaitingForExtraModel = false;
       _quietTurn = false;
       // 终幕 / 后日谈导演指令只作用于玩家发起结算后的那一轮生成。
@@ -89,6 +96,7 @@
         callSetPrompt(PROMPT_KEY + '_epilogue_director', '', 0, 0, false);
       } catch (e) {}
       onGenerationEnd().then(function() {
+        if (!isMoonChatCurrent(scope)) return;
         /* 回复处理完（变量已落盘）就立刻把下一轮要用的心声提醒写进去。
            为什么不在 chat_completion_prompt_ready 里只注一次：那个事件在部分酒馆 /
            酒馆助手版本里是「prompt 已经拼好」才触发，这时候改 extension_prompts
@@ -107,11 +115,12 @@
       try { if (typeof pocketAfterAiReply === 'function') pocketAfterAiReply('generation_ended'); } catch (e) {}
     });
     trySubscribe('character_message_rendered', function() {
-      setTimeout(function() {
+      const scope = captureMoonChat();
+      afterMoonChat(scope, function() {
         sanitizeSylveinaRegexTail();
         beautifySylveinaTagsInDom();
       }, 150);
-      setTimeout(function() { try { onGalDomRendered(); } catch (e) {} }, 260);
+      afterMoonChat(scope, function() { try { onGalDomRendered(); } catch (e) {} }, 260);
     });
     trySubscribe('mag_variable_update_ended', function() {
       isWaitingForExtraModel = false;
@@ -122,6 +131,7 @@
        现在主通道换成 generation_started（酒馆在拼 prompt **之前**发它），
        prompt_ready 只留作兜底 + 把最后一句贴到 chat 末尾。 */
     function runPromptInjectionSequence() {
+      if (!getChatStateKey()) { clearMoonPrompts(); _voiceTailNote = ''; return; }
       /* 先清空「本轮注入了什么」的记录，再按顺序注；核心规则和词条放到最后，
          这样它们能读到这一轮别人都往 prompt 里塞了些什么。 */
       try { resetRoundInjectedText(); } catch (e) {}
@@ -181,31 +191,54 @@
     });
     trySubscribe('message_deleted', onMessageDeletedOrSwiped);
     trySubscribe('message_swiped', onMessageDeletedOrSwiped);
-    trySubscribe('chat_changed', function() {
-      // 不把上一段聊天的关系、初见、破门或冷战提示带进新窗口。
-      ['_event', '_relationship_facts', '_gate'].forEach(function(suffix) {
-        callSetPrompt(PROMPT_KEY + suffix, '', 0, 0, false);
-      });
-      // 切换聊天时清掉任何残留的等待框（含街机 iframe），避免跨聊天挂在屏幕上。
+    trySubscribe('chat_changed', function(chatId) {
+      // 先让旧任务失效。即使 A → B → A，旧 A 的模型结果也不能写回。
+      const epoch = ++moonChatEpoch;
+      moonAwaitingId = moonId(chatId);
+      _quietTurn = false;
+      _lastInjectAt = 0;
+      _voiceTailNote = '';
+      _endingFlowArmedAt = 0;
+      clearMoonPrompts();
+      resetRoundInjectedText();
+      try { mainWin.__moonActivatedWorldEntries = []; } catch (e) {}
+      try { clearWbCandCache(); } catch (e) {}
       try { closeLoadingDialog(); } catch (e) {}
+      try { const old = mainDoc.getElementById('moon-modal-mask'); if (old) old.remove(); } catch (e) {}
+      try { resetMoonChatUI(); } catch (e) {}
       anchorData = null; pendingCollapseNotice = false; timeJumpCooldown = 0; isWaitingForExtraModel = false;
-      const store = getStorage();
-      if (store) { store.removeItem(LAST_TIME_KEY); store.removeItem(LAST_JUMP_FLOOR_KEY); store.removeItem(LAST_GAME_DAY_KEY); }
-      clearFateCollapse();
-      setTimeout(function() { tryInheritAnchor(); }, 800);
-      setTimeout(function() { checkAndPromptMigrate(); }, 2000);
-      setTimeout(function() { runAdaptiveOpeningFlow(); }, 2000);
-      setTimeout(function() { checkPendingMigration(); }, 2600);
-      setTimeout(function() { checkAndPromptBackfill(); }, 3800);
-      setTimeout(function() { checkAndPromptBioEnable(); }, 4600);
-      setTimeout(function() { beautifySylveinaTagsInDom(); }, 1000);
+      lastTriggerState = false; isAdaptiveFlowRunning = false; lastWriteError = '';
+      // 部分宿主先通知切换，再把新聊天装入上下文。等待期间显示空面板。
+      function activate(attempt) {
+        if (epoch !== moonChatEpoch) return;
+        const scope = captureMoonChat();
+        if (!scope.key) {
+          if (attempt < 40) setTimeout(function() { activate(attempt + 1); }, 125);
+          else if (mainDoc.getElementById('moon-phase-panel')) refreshPanel();
+          return;
+        }
+        moonAwaitingId = '';
+        refreshMoonChatUI();
+        scheduleChatOpen(scope);
+      }
+      activate(0);
+    });
+    function scheduleChatOpen(scope) {
+      const later = function(fn, ms) { afterMoonChat(scope, fn, ms); };
+      later(tryInheritAnchor, 800);
+      later(checkAndPromptMigrate, 2000);
+      later(runAdaptiveOpeningFlow, 2000);
+      later(checkPendingMigration, 2600);
+      later(checkAndPromptBackfill, 3800);
+      later(checkAndPromptBioEnable, 4600);
+      later(beautifySylveinaTagsInDom, 1000);
       /* 打开聊天先挂起开局建档：这样玩家发出的第一句就带着建档指令，
          第一条回复里就有档案 —— 不必等一个回合才补。 */
-      setTimeout(function() {
+      later(function() {
         try { if (typeof armBootstrapIfNeeded === 'function') armBootstrapIfNeeded('chat-open'); } catch (e) {}
       }, 900);
       /* chat-open 收尾：清理旧版「只有开场白时提前写下的预判档案」，不调用模型、不猜人名。 */
-      setTimeout(function() {
+      later(function() {
         try {
           if (typeof runAutoWorldbookBootstrap !== 'function') return;
           Promise.resolve(runAutoWorldbookBootstrap('chat-open')).catch(function(e) {
@@ -213,19 +246,18 @@
           });
         } catch (e) {}
       }, 1600);
-      setTimeout(function() {
+      later(function() {
         try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {}
       }, 950);
-      setTimeout(function() {
+      later(function() {
         /* 已有真实玩家→回复的聊天才会补建骨架；只有开场白时 countAiReplies<1，直接返回 */
         Promise.resolve(autoBootstrapCharacter('chat-open'))
-          .then(function() { return applyBackendVariablesFromLatest(); })
+          .then(function() { if (isMoonChatCurrent(scope)) return applyBackendVariablesFromLatest(); })
           .catch(function(e) { try { console.warn('[Doki] 打开聊天后的状态同步失败：', e); } catch (ignore) {} });
       }, 1100);
-      setTimeout(function() { refreshMessageSkins(); }, 1400);
-      setTimeout(function() { try { onGalChatChanged(); } catch (e) {} }, 700);
-      setTimeout(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
-    });
+      later(function() { refreshMessageSkins(); }, 1400);
+      later(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
+    }
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 600);
     setTimeout(function() { try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {} }, 1500);
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 2200);

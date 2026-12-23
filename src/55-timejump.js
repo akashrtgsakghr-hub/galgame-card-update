@@ -1,5 +1,6 @@
   async function checkTimeJump() {
     try {
+      const scope = captureMoonChat();
       const data = readMvuLatest();
       const statData = data && data.stat_data;
       const world = statData && statData.世界;
@@ -60,6 +61,7 @@
         }
       }
       const saved = await writeMvuLatest(statData);
+      if (!isMoonChatCurrent(scope)) return null;
       if (!saved) { try { console.warn('[Doki] 时间跳跃好感度结算写回失败：', lastWriteError); } catch (e) {} }
       if (saved && toastItems.length && typeof toastAffectionChanges === 'function') {
         toastAffectionChanges(toastItems, { title: '时间跳跃 · 好感度变化' });

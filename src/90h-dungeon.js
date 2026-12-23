@@ -795,11 +795,13 @@
   /* 结算完的收尾：后台补旁白 → 写回 history → 落档案柜。
      不 await —— 玩家点完结算就能继续聊，旁白晚几秒自己长出来。 */
   async function dungeonAfterSettle() {
+    const scope = captureMoonChat();
     const st = dungeonState();
     const h = st.history[0];
     if (!h) return;
     let text = '';
     try { text = await dungeonSettleNarration(h); } catch (e) { text = ''; }
+    if (!isMoonChatCurrent(scope)) return;
     if (text) {
       const st2 = dungeonState();
       if (st2.history[0] && st2.history[0].runId === h.runId) {

@@ -1,4 +1,6 @@
   function onMessageDeletedOrSwiped() {
+    const scope = captureMoonChat();
+    if (!isMoonChatCurrent(scope)) return;
     /* 楼层被删 / 被 swipe：把上一轮已发的分退回去，否则滑两下就能刷满。
        只在「被删的楼层 >= 上次结算楼层」时回滚 —— 删一条很早的楼不该动当前数值。 */
     try {
@@ -24,8 +26,8 @@
       if (dirty) writeMvuLatest(state.stat_data).then(function() { try { refreshPanel(); } catch (e) {} });
     } catch (e) {}
     // Galgame 层：清掉越界分页进度并刷新展示（不改聊天记录）
-    setTimeout(function() { try { onGalMessageMutated(); } catch (e) {} }, 120);
-    setTimeout(function() {
+    afterMoonChat(scope, function() { try { onGalMessageMutated(); } catch (e) {} }, 120);
+    afterMoonChat(scope, function() {
       // 只看锚点是否存在，不看当前好感度：锁一旦落下就不会因为「刷回正数」而失效
       const anchor = loadAnchor(); if (!anchor) return;
       injectFateCollapse(anchor);

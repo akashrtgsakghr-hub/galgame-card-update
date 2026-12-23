@@ -212,6 +212,8 @@
   }
   async function applyBackendVariablesFromLatest() {
     try {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return null;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return null;
       const rawMessage = String(found.msg.mes);
@@ -246,6 +248,7 @@
 
       if ((res.applied && res.applied.length) || heartbeatChanged) {
         const ok = await writeMvuLatest(res.statData);
+        if (!isMoonChatCurrent(scope)) return null;
         if (ok && res.applied && res.applied.length) {
           try { console.log('[Doki] 后台变量同步：', res.applied.join('｜')); } catch (e) {}
         }

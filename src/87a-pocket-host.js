@@ -12,6 +12,11 @@
     const slot = card.querySelector('#moon-pocket-slot');
     const hint = card.querySelector('#moon-pocket-hint');
     if (!slot) return null;
+    const scope = captureMoonChat();
+    if (!isMoonChatCurrent(scope)) {
+      if (hint) hint.textContent = '请等当前聊天加载完成再打开卡带机。';
+      return null;
+    }
     const html = pocketEmbedHtml();
     if (!html) { if (hint) hint.textContent = '掌机资源未打包：先运行 moon-pocket/tools/pack-pocket.mjs'; return null; }
 
@@ -32,6 +37,7 @@
         'box-shadow:0 0 0 1px rgba(13,9,16,.6);'   /* 带色相的近黑，不用纯黑（护眼 E02） */;
       frame = mainDoc.createElement('iframe');
       frame.id = 'moon-pocket-frame';
+      frame._moonChatScope = scope;
       frame.title = '月相掌机 / 卡带机';
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -194,6 +200,8 @@
 
     const onMessage = (event) => {
       if (stopped || !frame || event.source !== frame.contentWindow || !event.data) return;
+      /* 宿主可能已经切换聊天，chat_id_changed 却还没来得及拆旧 iframe。 */
+      if (!isMoonChatCurrent(frame._moonChatScope)) return;
       const d = event.data;
       if (d.type === 'moon-pocket:ready') {
         const saves = readSaves();

@@ -122,7 +122,7 @@
 
   function wbCharacterCandidates() {
     const cacheKey = moonBlockedNames().join('|') + '#' + wbBooksRaw().length;
-    if (wbCandCache.list && wbCandCache.key === cacheKey && Date.now() - wbCandCache.at < 30000) return wbCandCache.list;
+    if (wbCandCache.list && isMoonChatCurrent(wbCandCache.scope) && wbCandCache.key === cacheKey && Date.now() - wbCandCache.at < 30000) return wbCandCache.list;
     const seen = {};
     const out = [];
     const add = function (name, entry, book, keys, score) {
@@ -173,7 +173,7 @@
       });
     });
     out.sort(function (a, b) { return b.score - a.score; });
-    wbCandCache = { key: cacheKey, at: Date.now(), list: out };
+    wbCandCache = { scope: captureMoonChat(), key: cacheKey, at: Date.now(), list: out };
     return out;
   }
 
@@ -345,6 +345,7 @@
 
   /* ── 删除档案 ──────────────────────────────────────────────── */
   async function deleteCharProfile(name, permanent) {
+    const scope = captureMoonChat();
     const n = String(name || '').trim();
     if (!n) return false;
     const data = readMvuLatest();
@@ -352,6 +353,7 @@
     if (!sd || !sd.角色 || !sd.角色[n]) { toast('没找到这个人的档案', 'info'); return false; }
     delete sd.角色[n];
     const ok = await writeMvuLatest(sd);
+    if (!isMoonChatCurrent(scope)) return false;
     if (!ok) { toast('删除失败：' + (lastWriteError || '写入被拒'), 'warning'); return false; }
     if (permanent) setMoonCharBlocked(n, true);
     try { refreshPanel(); } catch (e) {}
@@ -360,6 +362,7 @@
   }
 
   function openCharDeleteDialog(name, after) {
+    const scope = captureMoonChat();
     const n = String(name || '').trim();
     if (!n) return;
     const html = '<div style="font-size:12px;line-height:1.8;color:#e2e8f0;">要删除 <b style="color:#fca5a5;">' + n + '</b> 的档案吗？<br>'
@@ -369,11 +372,12 @@
       + '<div style="margin-top:8px;font-size:10px;color:#64748b;">勾了这项会记进这个聊天的排除名单，可以在「世界书建档」里点「恢复」撤销。</div>';
     showModalDialogCancelable('🗑 删除角色档案', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const perm = !!(mask && mask.querySelector('#moon-del-perm') && mask.querySelector('#moon-del-perm').checked);
         try { if (mask) mask.remove(); } catch (e) {}
         const ok = await deleteCharProfile(n, perm);
-        if (ok && typeof after === 'function') { try { after(); } catch (e) {} }
+        if (ok && isMoonChatCurrent(scope) && typeof after === 'function') { try { after(); } catch (e) {} }
       },
       null,
       { confirmText: '删除', cancelText: '取消' });
@@ -381,6 +385,7 @@
 
   /* ── 主弹窗：世界书角色建档 ─────────────────────────────────── */
   function openWorldbookBootstrapDialog(panel) {
+    const scope = captureMoonChat();
     const cands = wbCharacterCandidates();
     const data = readMvuLatest();
     const chars = (data && data.stat_data && data.stat_data.角色) || {};
@@ -442,6 +447,7 @@
 
     showModalDialogCancelable('📖 世界书建档', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const picked = [];
         mask.querySelectorAll('.moon-wb-row').forEach(function (row) {
@@ -489,6 +495,7 @@
         if (aiList.length) {
           try { showLoadingDialog('先读一遍你的人设和旧情…'); } catch (e) {}
           try { brief = await moonSummarizeRelations(); } catch (e) { brief = ''; }
+          if (!isMoonChatCurrent(scope)) return;
           try { closeLoadingDialog(); } catch (e) {}
         }
         for (let i = 0; i < aiList.length; i += WB_BATCH_SIZE) {
@@ -496,6 +503,7 @@
           try { showLoadingDialog('正在建档 ' + (i + 1) + '–' + Math.min(i + batch.length, aiList.length) + ' / ' + aiList.length + '…'); } catch (e) {}
           let part = {};
           try { part = await moonJudgeCharsBatch(batch, brief); } catch (e) { part = {}; }
+          if (!isMoonChatCurrent(scope)) return;
           Object.keys(part).forEach(function (k) { map[k] = part[k]; });
           /* AI 漏掉的人：这一批里没返回的，退成 0 值 + 提示，不留空 */
           batch.forEach(function (b) { if (!map[b.name]) map[b.name] = { E: b.E, B: b.B, rel: '', why: 'AI 没返回，按手填值写入' }; });
@@ -515,7 +523,8 @@
             情绪: (ai && ai.emoji) ? ai.emoji : '😐', 心声: (ai && ai.voice) ? String(ai.voice).slice(0, 40) : (p._dice ? '开局掷骰 ' + p._dice.sum : '……')
           };
         });
-        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { toast('写入失败：' + (e && e.message || e), 'warning'); }
+        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
+        if (!isMoonChatCurrent(scope)) return;
         try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
       },
       function () { toast('已取消', 'info'); },
@@ -529,20 +538,22 @@
                  表现就是「点了删除没反应」。 */
               try { mask.remove(); } catch (e) {}
               setTimeout(function () {
+                if (!isMoonChatCurrent(scope)) return;
                 openCharDeleteDialog(n, function () {
-                  setTimeout(function () { try { openWorldbookBootstrapDialog(panel); } catch (e) {} }, 220);
+                  setTimeout(function () { if (isMoonChatCurrent(scope)) openWorldbookBootstrapDialog(panel); }, 220);
                 });
               }, 160);
             });
           });
           const ub = mask.querySelector('#moon-wb-unblock');
           if (ub) ub.addEventListener('click', function () {
+            if (!isMoonChatCurrent(scope)) return;
             const m = moonBlockedMap();
             m.names = {};
             writeChatFeatureValue(MOON_PERM_BLOCK_KEY, m);
             toast('已清空排除名单', 'success');
             try { mask.remove(); } catch (e) {}
-            setTimeout(function () { try { openWorldbookBootstrapDialog(panel); } catch (e) {} }, 200);
+            setTimeout(function () { if (isMoonChatCurrent(scope)) openWorldbookBootstrapDialog(panel); }, 200);
           });
         }
       });
@@ -550,6 +561,7 @@
 
   /* 只列现有档案、专门删除的入口（面板「人物档案」里挂一个） */
   function openCharListDeleteDialog(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     const chars = (data && data.stat_data && data.stat_data.角色) || {};
     const names = Object.keys(chars).filter(function (n) { return chars[n] && !isCharSkeleton(chars[n]); });
@@ -574,8 +586,9 @@
             const n = btn.getAttribute('data-name');
             try { mask.remove(); } catch (e) {}
             setTimeout(function () {
+              if (!isMoonChatCurrent(scope)) return;
               openCharDeleteDialog(n, function () {
-                setTimeout(function () { try { openCharListDeleteDialog(panel); } catch (e) {} }, 220);
+                setTimeout(function () { if (isMoonChatCurrent(scope)) openCharListDeleteDialog(panel); }, 220);
               });
             }, 160);
           });

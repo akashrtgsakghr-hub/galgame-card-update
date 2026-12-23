@@ -1,6 +1,7 @@
   function checkAndPromptMigrate() { return; }
 
   function startMigrationPack(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色) {
       showModalDialog('📦 打包迁移', '<div>当前对话没有可打包的数据。</div>', null, { confirmText: '关闭' });
@@ -26,6 +27,7 @@
       '</div>';
     showModalDialogCancelable('📦 打包迁移', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         runMigrationPack();
@@ -38,7 +40,7 @@
     const data = readMvuLatest();
     if (!data || !data.stat_data) { toast('没有可打包的数据', 'warning'); return; }
     const pending = {
-      fromChatId: (function() { try { return getSTCtx().chatId || ''; } catch(e) { return ''; } })(),
+      fromChatId: getCurrentChatInfo().chatId,
       fromCardName: getCurrentCardName(),
       packedAt: Date.now(),
       stat_data: JSON.parse(JSON.stringify(data.stat_data))
@@ -58,6 +60,7 @@
   }
 
   function checkPendingMigration() {
+    const scope = captureMoonChat();
     let pending = null;
     try {
       const raw = (getStorage() || localStorage).getItem(PENDING_MIGRATION_KEY);
@@ -90,6 +93,7 @@
       '<div style="margin-top:10px;font-size:11px;color:#fbbf24;line-height:1.7;">⚠️ 导入后会完整覆盖当前对话的变量数据（含所有 _quota / _eventState / _debuff / _timelineCompleted 等字段）。</div>';
     showModalDialogCancelable('📦 检测到迁移数据', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         applyPendingMigration(pending);
@@ -100,7 +104,9 @@
 
   async function applyPendingMigration(pending) {
     if (!pending || !pending.stat_data) return;
+    const scope = captureMoonChat();
     const ok = await writeMvuLatest(pending.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (!ok) { toast('迁移写入失败', 'warning'); return; }
     try {
       (getStorage() || localStorage).removeItem(PENDING_MIGRATION_KEY);
@@ -115,6 +121,7 @@
   }
 
   function manualMigrate(panel) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data) { toast('无法读取变量数据', 'warning'); return; }
     const pending = getPendingMigrateChars(data.stat_data);
@@ -127,6 +134,7 @@
       + '<div style="margin-top:10px;font-size:11px;color:#fbbf24;">旧字段会转换为新字段，四维数值保留，计时字段重置。</div>';
     showModalDialogCancelable('🔄 兼容迁移', html,
       async function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         try { if (mask) mask.remove(); } catch (e) {}
         const statData = data.stat_data;
@@ -153,6 +161,7 @@
         }
         statData[MIGRATED_FLAG] = true;
         const ok = await writeMvuLatest(statData);
+        if (!isMoonChatCurrent(scope)) return;
         if (ok) { toast('兼容迁移完成', 'success'); try { refreshPanel(); } catch (e) {} }
         else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
       },
@@ -167,6 +176,7 @@
   }
 
   function showAiMigrateEntryDialog(data, panel) {
+    const scope = captureMoonChat();
     const savedPref = getAiMigrateModelPref();
     if (savedPref) { runAiAssistedMigrate(savedPref, data, panel); return; }
     const html = '<div style="font-size:11px;color:#cbd5e1;line-height:1.7;margin-bottom:10px;">让 AI 通读聊天上下文，判断哪些条目该保留、改名、删除、合并。</div>'
@@ -176,6 +186,7 @@
       + '<label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px;border-radius:4px;border:1px solid rgba(148,163,184,0.25);cursor:pointer;"><input type="radio" name="moon-aimig-model" value="main" ' + (!hasValidCustomAIConfig() ? 'checked' : '') + '><span style="font-size:12px;">🎭 就用酒馆现在这个 AI</span></label></div>';
     showModalDialogCancelable('🤖 AI 辅助迁移 · 选择模型', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const sel = mask ? mask.querySelector('input[name="moon-aimig-model"]:checked') : null;
         const provider = sel ? sel.value : 'main';
@@ -191,6 +202,7 @@
   function saveAiMigrateModelPref(p) { try { mainWin.localStorage.setItem(AI_MIGRATE_MODEL_PREF_KEY, p); } catch (e) {} }
 
   async function runAiAssistedMigrate(provider, data, panel) {
+    const scope = captureMoonChat();
     if (!data || !data.stat_data || !data.stat_data.角色) { toast('没有可整理的角色数据', 'warning'); return; }
     const chars = data.stat_data.角色;
     const names = Object.keys(chars);
@@ -214,7 +226,8 @@
     showLoadingDialog('AI 正在整理变量...');
     let reply = '';
     try { reply = await callOpeningModel(provider, sysPrompt, userPrompt); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     const decision = extractJson(reply);
@@ -223,6 +236,7 @@
   }
 
   function renderAiMigratePreview(data, decision, panel) {
+    const scope = captureMoonChat();
     const chars = data.stat_data.角色 || {};
     const names = Object.keys(chars);
     const actions = [];
@@ -260,6 +274,7 @@
           boxes.forEach(function(b) { b.checked = !allChecked; });
         });
         mask.querySelector('#moon-aimig-apply').addEventListener('click', function() {
+          if (!isMoonChatCurrent(scope)) return;
           const selected = [];
           mask.querySelectorAll('.moon-aimig-check').forEach(function(b) {
             if (b.checked) selected.push(actions[Number(b.getAttribute('data-idx'))]);
@@ -273,6 +288,7 @@
   }
 
   async function applyAiMigration(data, selectedActions, panel) {
+    const scope = captureMoonChat();
     const chars = data.stat_data.角色 || {};
     const now = (data.stat_data.世界 && data.stat_data.世界.时间) || '2000年01月01日 · 星期六 · 00:00';
     const newChars = {};
@@ -308,6 +324,7 @@
     data.stat_data.角色 = newChars;
     data.stat_data[MIGRATED_FLAG] = true;
     const ok = await writeMvuLatest(data.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (ok) { toast('AI 辅助迁移完成', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }

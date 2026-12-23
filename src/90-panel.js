@@ -134,24 +134,44 @@
   function escapeFeatureHtml(value) {
     return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
   }
-  function featureFallbackKey(key) { return getChatStateKey() + '__' + key; }
   function readChatFeatureValue(key, fallback) {
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (!info.key) return fallback;
+    const meta = ctx && ctx.chatMetadata;
+    const suffix = '__' + key;
+    const scoped = info.key + suffix;
     try {
-      const raw = mainWin.localStorage.getItem(featureFallbackKey(key));
-      if (raw != null) return JSON.parse(raw);
+      if (meta && Object.prototype.hasOwnProperty.call(meta, scoped)) return JSON.parse(JSON.stringify(meta[scoped]));
     } catch (e) {}
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.chatMetadata && Object.prototype.hasOwnProperty.call(ctx.chatMetadata, key)) return ctx.chatMetadata[key];
-    } catch (e) {}
-    return fallback;
+    const saved = readMoonLocal(scoped);
+    if (saved != null && (info.key !== info.legacyKey || canUseMoonLegacy(info, suffix))) return saved;
+    // 旧版把进度直接写在聊天头里。复制自其他对话的元数据，不能用来恢复本局进度。
+    if (meta && Object.prototype.hasOwnProperty.call(meta, key)) {
+      const foreign = Object.keys(meta).some(function(k) {
+        return k.startsWith(LOCAL_STATE_KEY) && k !== info.key && k !== info.legacyKey &&
+          ((meta[k] && meta[k].stat_data) || k.endsWith(suffix));
+      });
+      if (!foreign) {
+        if (info.key !== info.legacyKey) canUseMoonLegacy(info, suffix);
+        try { return JSON.parse(JSON.stringify(meta[key])); } catch (e) {}
+      }
+    }
+    if (info.key === info.legacyKey) return fallback;
+    const old = readMoonLocal(info.legacyKey + suffix);
+    return old != null && canUseMoonLegacy(info, suffix) ? old : fallback;
   }
   function writeChatFeatureValue(key, value) {
+    const ctx = getSTCtx();
+    const info = getCurrentChatInfo(ctx);
+    if (!info.key) return false;
+    let raw;
+    try { raw = JSON.stringify(value); } catch (e) { return false; }
+    if (raw === undefined) return false;
     let saved = false;
     try {
-      const ctx = getSTCtx();
       if (ctx && ctx.chatMetadata) {
-        ctx.chatMetadata[key] = value;
+        ctx.chatMetadata[info.key + '__' + key] = JSON.parse(raw);
         saved = true;
         if (typeof ctx.saveMetadata === 'function') {
           /* 走合并队列：一回合里多次 feature 写入只落盘一次 */
@@ -160,7 +180,7 @@
         }
       }
     } catch (e) {}
-    try { mainWin.localStorage.setItem(featureFallbackKey(key), JSON.stringify(value)); saved = true; } catch (e) {}
+    try { getStorage().setItem(info.key + '__' + key, raw); saved = true; } catch (e) {}
     return saved;
   }
   function getGalleryList() {
@@ -219,12 +239,14 @@
     });
   }
   async function persistGalleryImage(id, imageUrl) {
+    const scope = captureMoonChat();
     const url = String(imageUrl || '');
     if (!/^https?:\/\//i.test(url) && !/^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(url) && !/^blob:/i.test(url)) throw new Error('图片地址格式无效');
     try {
       const response = await fetch(url);
       if (!response.ok) throw new Error('图片下载失败');
       const blob = await response.blob();
+      if (!isMoonChatCurrent(scope)) throw new Error('聊天已切换');
       if (!blob || !blob.size || blob.size > 15 * 1024 * 1024) throw new Error('图片为空或超过 15 MB');
       const key = getGalleryImageKey(id);
       await galleryImageTransaction('readwrite', function(store) { return store.put({ key: key, blob: blob, savedAt: Date.now() }); });
@@ -249,6 +271,7 @@
     try { await galleryImageTransaction('readwrite', function(store) { return store.delete(item.imageKey); }); } catch (e) {}
   }
   async function cleanExpiredGalleryImages() {
+    const scope = captureMoonChat();
     const days = Math.max(0, Number(getSettings().galleryRetentionDays) || 0);
     if (!days) return;
     const now = Date.now(), list = getGalleryList();
@@ -257,6 +280,7 @@
       const item = list[i];
       if (item.createdAt && now - Number(item.createdAt) > days * 86400000 && (item.imageKey || item.imageUrl)) {
         await deleteGalleryImage(item);
+        if (!isMoonChatCurrent(scope)) return;
         item.imageKey = ''; item.imageUrl = ''; item.isExpired = true; changed = true;
       }
     }
@@ -712,14 +736,17 @@
   }
 
   function triggerAchievementUnlock(charName, eventType, triggerReason, triggerKey) {
+    const scope = captureMoonChat();
     return (async function() {
-      const list = getGalleryList();
-      if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
+      if (getGalleryList().some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
       const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return;
+      const list = getGalleryList();
+      if (list.some(function(item) { return item.triggerKey === triggerKey; })) return;
       result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
       let rawPrompt = String(result.prompt || ('horizontal composition, 16:9 aspect ratio, widescreen, romantic anime visual novel CG, ' + charName + ', tender emotional scene, cinematic horizontal composition')).trim();
       if (!/horizontal composition|16:9/i.test(rawPrompt)) {
@@ -747,6 +774,7 @@
   }
 
   async function developCGItem(item) {
+    const scope = captureMoonChat();
     if (!item || !item.prompt) { toast('这条回忆没有图片提示词', 'warning'); return; }
     const gate = galImageGenerationAllowed();
     if (!gate.allowed) { toast(gate.reason, 'warning'); return; }
@@ -754,9 +782,11 @@
     showLoadingDialog('正在显影这段回忆 CG…');
     try {
       const generated = await callImageGenerationApi(item.prompt, item.uc);
+      if (!isMoonChatCurrent(scope)) return;
       // 生成期间玩家可能已经把模式切成第三方 / 关闭：这时结果必须丢弃，不能继续归档
       if (!galImageTaskStillValid(taskToken)) { closeLoadingDialog(); return; }
       const stored = await persistGalleryImage(item.id, generated);
+      if (!isMoonChatCurrent(scope)) return;
       const list = getGalleryList();
       const index = list.findIndex(function(row) { return row.id === item.id; });
       if (index < 0) throw new Error('回忆记录已不存在');
@@ -766,6 +796,7 @@
       const previewUrl = /^https?:\/\//i.test(stored.imageUrl) ? stored.imageUrl : generated;
       showModalDialog('回忆 CG 已显影', '<div id="moon-cg-preview" style="margin:8px 0"></div><div>已归档到当前聊天的回忆画廊。</div>', null, { confirmText: '知道了', onOpen: function(mask) { const image = mainDoc.createElement('img'); image.src = previewUrl; image.alt = item.title; image.style.cssText = 'width:100%;display:block;border:1px solid var(--k-frame, #693253)'; mask.querySelector('#moon-cg-preview').appendChild(image); } });
     } catch (err) {
+      if (!isMoonChatCurrent(scope)) return;
       closeLoadingDialog();
       toast('CG 显影失败：' + String(err && err.message || err).slice(0, 180), 'warning');
     }
@@ -786,7 +817,9 @@
     if (button) button.click();
   }
   async function openMemoryGalleryDialog() {
+    const scope = captureMoonChat();
     await cleanExpiredGalleryImages();
+    if (!isMoonChatCurrent(scope)) return;
     const list = getGalleryList();
     const enabledPreset = getEnabledCgStylePreset();
     const imgCfg = getImageGenConfig();
@@ -837,7 +870,7 @@
       });
       mask.querySelectorAll('[data-gallery-generate]').forEach(function(button) { button.addEventListener('click', function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-generate'); });
-        closeFeatureModal(mask); setTimeout(function() { developCGItem(item); }, 180);
+        closeFeatureModal(mask); afterMoonChat(scope, function() { developCGItem(item); }, 180);
       }); });
       mask.querySelectorAll('[data-gallery-download]').forEach(function(button) { button.addEventListener('click', async function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-download'); });
@@ -846,9 +879,10 @@
       mask.querySelectorAll('[data-gallery-delete]').forEach(function(button) { button.addEventListener('click', function() {
         const item = getGalleryList().find(function(row) { return row.id === button.getAttribute('data-gallery-delete'); });
         closeFeatureModal(mask);
-        setTimeout(function() { showModalDialogCancelable('移除回忆', '<div>确定移除《' + escapeFeatureHtml(item && item.title || '未命名回忆') + '》及其本地图片吗？</div>', async function() {
+        afterMoonChat(scope, function() { showModalDialogCancelable('移除回忆', '<div>确定移除《' + escapeFeatureHtml(item && item.title || '未命名回忆') + '》及其本地图片吗？</div>', async function() {
           if (!item) return;
           await deleteGalleryImage(item);
+          if (!isMoonChatCurrent(scope)) return;
           saveGalleryList(getGalleryList().filter(function(row) { return row.id !== item.id; }));
           openMemoryGalleryDialog();
         }, null, { confirmText: '移除', cancelText: '保留' }); }, 180);
@@ -1071,7 +1105,8 @@
         }
       } catch (e) {}
 
-      setTimeout(function() {
+      afterMoonChat(captureMoonChat(), function() {
+        if (textarea.value !== built.chatboxText) return;
         let sent = false;
         if (sendBtn && typeof sendBtn.click === 'function') {
           try {
@@ -1150,7 +1185,8 @@
       textarea.dispatchEvent(new Event('change', { bubbles: true }));
       try { textarea.focus(); } catch (e) {}
 
-      setTimeout(function() {
+      afterMoonChat(captureMoonChat(), function() {
+        if (textarea.value !== prompts.chatboxText) return;
         let sent = false;
         if (sendBtn && typeof sendBtn.click === 'function') {
           sendBtn.click();
@@ -1207,7 +1243,7 @@
           if (chatBtn) {
             chatBtn.addEventListener('click', function() {
               closeFeatureModal(mask);
-              setTimeout(function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
+              afterMoonChat(captureMoonChat(), function() { injectAndSendEndingPromptToChatbox(charName, ch, eType); }, 160);
             });
           }
         }
@@ -1248,6 +1284,7 @@
     );
   }
   async function runEndingSettlement(charName, ch, endingType) {
+    const scope = captureMoonChat();
     showLoadingDialog('正在整理本周目历程…');
     const history = collectChatHistoryContext(6000);
     const chatTail = String(history && history.chat || '').slice(-6000);
@@ -1264,6 +1301,7 @@
         : await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt);
       result = extractJson(raw);
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     result = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
     const title = String(result.title || charName + '之篇 · 终末之约').slice(0, 80);
     const summary = String(result.summary || '漫长的相遇与抉择，在此刻成为这一周目的最终注脚。').slice(0, 500);
@@ -1293,6 +1331,7 @@
       if (typeof finale !== 'string') finale = String((finale && (finale.content || finale.text)) || '');
       finale = String(finale || '').trim().slice(0, 6000);
     } catch (e) { finale = ''; }
+    if (!isMoonChatCurrent(scope)) return;
 
     const id = newFeatureId('ending');
     const record = { id: id, title: title, endingType: String(endingType || 'TE'), charName: charName, totalTime: String(readVar('世界.时间', '未记录')), E: Number(ch.好感度) || 0, P: Number(ch.肉体值) || 0, R: Number(ch.阶段值) || 0, I: Number(ch.嫉妒值) || 0, summary: summary, monologue: monologue, keyMoment: keyMoment, cgPrompt: prompt, finale: finale, createdAt: Date.now() };
@@ -1343,6 +1382,7 @@
     } catch (e) { toast('结算卡导出失败：' + String(e && e.message || e), 'warning'); }
   }
   async function startEpilogueGenerationEngine(charName, record) {
+    const scope = captureMoonChat();
     record = record || {};
     const settings = getSettings(), targetWords = Math.max(1500, Math.min(8000, Number(settings.epilogueTargetWords) || 8000));
     const chapters = [
@@ -1365,6 +1405,7 @@
             ? await callQuietModel(systemPrompt, userPrompt)
             : await callOpeningModel('main', systemPrompt, userPrompt);
         } catch (e) { body = ''; }
+        if (!isMoonChatCurrent(scope)) return;
         if (typeof body !== 'string') body = body && body.content ? body.content : String(body || '');
         if (!body.trim()) {
           /* 单独一章失败不该把整篇扔掉：跳过它，剩下的照写 */

@@ -110,11 +110,13 @@
   /* 打开聊天 / 启动时静默清掉旧存档里误建的「多人卡名假人物」（即使还没发过新消息） */
   async function cleanBogusCardTitleChars() {
     try {
+      const scope = captureMoonChat();
       const data = readMvuLatest();
       if (!data || !data.stat_data || !data.stat_data.角色) return 0;
       const changed = repairPlaceholderCharKeys(data.stat_data);
       if (!changed) return 0;
       await writeMvuLatest(data.stat_data);
+      if (!isMoonChatCurrent(scope)) return 0;
       try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
       try { console.log('[月相] 已自动清理旧存档中的非人物/卡名假角色：' + changed + ' 个'); } catch (e) {}
@@ -418,6 +420,7 @@
      数值在这一步落定，之后一律由判定标签推进，不再走初见骰。 */
   async function applyBootstrapTagsFromLatest() {
     try {
+      const scope = captureMoonChat();
       if (typeof extractAllBootstrapTags !== 'function') return 0;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
@@ -497,7 +500,7 @@
          下次读回来还是旧值，于是「已经建过档」的判断一直为假。 */
       statData[MIGRATED_FLAG] = true;
       const ok = await writeMvuLatest(statData);
-      if (!ok) return made.length;
+      if (!ok || !isMoonChatCurrent(scope)) return made.length;
       /* 只解掉「这一轮真的建好了」的人：多人卡一次要给四五个角色写档案，
          模型漏写一两个很常见。以前收到任意一条就整体解除挂起，
          剩下的角色就再也不会被提醒了 —— 名单要按剩余的重写，下一轮继续追。 */
@@ -523,9 +526,10 @@
 
   /* 每轮回复后调一次：收到档案就收尾；没收到就记一轮，够了就回落 */
   async function tickBootstrapAfterReply() {
+    const scope = captureMoonChat();
     let got = 0;
     try { got = await applyBootstrapTagsFromLatest(); } catch (e) { got = 0; }
-    if (got > 0) return got;
+    if (got > 0 || !isMoonChatCurrent(scope)) return got;
     const st = readBootstrapState();
     if (!st.pending) return 0;
     writeBootstrapState({ pending: true, names: st.names, rounds: st.rounds + 1, at: st.at || Date.now() });
@@ -535,6 +539,7 @@
 
   /* 挂起太久没等到档案：回落到「0 值骨架 + 初见骰（封顶 8）」，别让玩家一直空着 */
   async function bootstrapFallbackIfStuck() {
+    const scope = captureMoonChat();
     const st = readBootstrapState();
     if (!st.pending) return false;
     if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
@@ -557,6 +562,7 @@
         if (touched) await writeMvuLatest(sd);
       }
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return false;
     /* 单人卡：主 AI 连着几轮没写档案 → 回落到 0 值骨架（之后初见骰等首次涨好感）。
        多人卡且没有任何待建档名单：不按世界书标题猜人名，直接提示手动兜底。 */
     if (getCardMode() === 'multi' && !pendingNames.length) {
@@ -570,6 +576,7 @@
       return true;
     }
     try { await autoBootstrapCharacter('fallback'); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return false;
     try { clearBootstrapPending(); } catch (e) {}
     return true;
   }
@@ -619,6 +626,7 @@
   /* reason: 'first-reply'（对面第一次回复后触发）| 'chat-open'（打开已有聊天时补建） */
   async function autoBootstrapCharacter(reason) {
     try {
+      const scope = captureMoonChat();
       if (isAdaptiveFlowRunning) {
         // 弹窗还开着就别抢；已经被关掉却忘了复位的话，这里顺手复位
         if (mainDoc.getElementById('moon-modal-mask')) return null;
@@ -640,6 +648,7 @@
           try { console.log('[月相] 已把占位角色键改回真名：' + repaired + ' 个'); } catch (e) {}
         }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return null;
       const tableEmpty = isCharsTableEmpty(statData.角色);
 
       const mode = getCardMode();
@@ -788,7 +797,7 @@
          把结算放在写盘之前，会让出微任务，后台变量的写入先发生、再被这里的
          旧快照盖掉（心声会丢）。所以维持原来的写入时机，写完再补掷。 */
       const ok = await writeMvuLatest(statData);
-      if (!ok) return null;
+      if (!ok || !isMoonChatCurrent(scope)) return null;
 
       /* ── 初见骰子：建档那一刻就掷，不等下一轮 AI 的标签 ──────────────
          以前建档只写一份 0 值骨架，把初见完全押给「下一轮 AI 会不会写
@@ -817,10 +826,12 @@
               });
               if (inv) firstMeetNotes.push(n + ' E' + (inv.delta >= 0 ? '+' : '') + inv.delta + '（' + inv.tier + '）');
             } catch (e) {}
+            if (!isMoonChatCurrent(scope)) return null;
           }
           if (firstMeetNotes.length) await writeMvuLatest(sd);
         }
       } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return null;
 
       try { console.log('[月相] 自动建档：' + made.join('、') + (awaitingBootstrap ? ' / 等主 AI 写初始档案' : '') + (firstMeetNotes.length ? ' / 初见 ' + firstMeetNotes.join('、') : '')); } catch (e) {}
       if (reason !== 'silent') {
@@ -835,7 +846,7 @@
          时弹一次，扫出来的摆给玩家勾选，脚本不替他决定要不要用。 */
       try {
         if (reason !== 'silent' && typeof maybeAutoScanTimeline === 'function') {
-          setTimeout(function() { try { maybeAutoScanTimeline(null); } catch (e) {} }, 1600);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
         }
       } catch (e) {}
       return made;
@@ -843,6 +854,7 @@
   }
 
   function showAdaptiveStartDialog(charName) {
+    const scope = captureMoonChat();
     const savedPref = (function() { try { return mainWin.localStorage.getItem(ADAPT_MODEL_PREF_KEY) || ''; } catch (e) { return ''; } })();
     const cardMode = getCardMode(); const isMulti = cardMode === 'multi';
     /* 已有真档案时，这里走的是「重新建档 / 重新校准」：不拦玩家，但要说清楚会覆盖。 */
@@ -865,6 +877,7 @@
       '</div><label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11px;color:#94a3b8;cursor:pointer;"><input type="checkbox" id="moon-adapt-remember"> 记住我的选择</label>';
     showModalDialogCancelable(hasArchive ? '🔁 重新建档 · 重新校准' : '🌅 开始建角色档案', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const sel = mask ? mask.querySelector('input[name="moon-adapt-model"]:checked') : null;
         const provider = sel ? sel.value : 'main';
@@ -874,6 +887,7 @@
         runAdaptiveFirstPass(charName, provider); isAdaptiveFlowRunning = false;
       },
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         if (getCardMode() !== 'multi' && !hasArchive && charName && charName !== '(多人卡)') {
           const data = readMvuLatest();
           if (data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[charName]) {
@@ -888,6 +902,7 @@
 
   async function runAdaptiveFirstPass(charName, provider) {
     if (getCardMode() === 'multi') { await runMultiCardAdaptiveFirstPass(provider, ''); return; }
+    const scope = captureMoonChat();
     const ctxData = collectOpeningContext(charName);
     const tpl = getPromptTemplates().opening;
     const vars = { playerName: ctxData.playerName, playerPersona: ctxData.playerPersona, charName: ctxData.charName, charDesc: ctxData.charDesc, charPersonality: ctxData.charPersonality, charScenario: ctxData.charScenario, charFirstMes: ctxData.charFirstMes, charCreatorNotes: ctxData.charCreatorNotes, chatHistory: ctxData.hasHistory ? ctxData.chatHistory : '(无对话历史)' };
@@ -902,7 +917,8 @@
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
       summaryText = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
     } catch (e) { summaryText = ''; }
-      try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summaryText); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
+    try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summaryText); } catch (e) {}
     if (summaryText) {
       vars.charDesc = '【摘要·请据此判断关系，不要再问别的】\n' + summaryText;
       vars.charFirstMes = '(见摘要)';
@@ -911,7 +927,8 @@
     showLoadingDialog(summaryText ? '正在梳理人物关系中…' : (ctxData.hasHistory ? '正在通读对话历史...' : '正在根据开场白推断...'));
     let reply = '';
     try { reply = await callOpeningModel(provider, renderPromptTemplate(tpl.sys, vars), renderPromptTemplate(tpl.user, vars)); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     const parsed = extractJson(reply);
@@ -920,6 +937,7 @@
   }
 
   function openAdaptiveResultDialog(charName, provider, initial) {
+    const scope = captureMoonChat();
     const initE = roundCent(Number(initial.好感度) || 0); const initP = Number(initial.肉体值) || 0;
     const initI = Number(initial.嫉妒值) || 0; const initEmoji = String(initial.情绪 || '😐');
     const initVoice = String(initial.心声 || '……'); const initReason = String(initial.推断理由 || '');
@@ -938,6 +956,7 @@
     } catch (e) {}
     showModalDialogCancelable(existedArchive ? '🔁 重新建档 · 确认覆盖' : '🌅 自适应开局 · 确认', html,
       function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask');
         const finalE = roundCent(Number(mask.querySelector('#moon-open-e').value) || 0); const finalP = Number(mask.querySelector('#moon-open-p').value) || 0;
         const finalStage = getRStageFromE(finalE); try { mask.remove(); } catch (e) {}
@@ -963,6 +982,7 @@
   }
 
   async function applyAdaptiveOpening(charName, values) {
+    const scope = captureMoonChat();
     const data = readMvuLatest();
     if (!data || !data.stat_data || !data.stat_data.角色 || !data.stat_data.角色[charName]) {
       await forceBootstrapVariables(charName, values);
@@ -981,12 +1001,13 @@
     if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
     if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
+    if (!isMoonChatCurrent(scope)) return;
     if (ok) {
       toast('建档完成：' + charName + ' ' + formatEShow(ch.好感度), 'success');
       try { refreshPanel(); } catch (e) {}
       try {
         if (typeof maybeAutoScanTimeline === 'function') {
-          setTimeout(function() { try { maybeAutoScanTimeline(null); } catch (e) {} }, 1600);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
         }
       } catch (e) {}
     } else {
@@ -995,6 +1016,7 @@
   }
 
   async function forceBootstrapVariables(charName, values) {
+    const scope = captureMoonChat();
     const now = '2000年01月01日 · 星期六 · 00:00';
     let data = readMvuLatest();
     let statData = (data && data.stat_data) ? data.stat_data : null;
@@ -1049,12 +1071,14 @@
     }
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
+    if (!isMoonChatCurrent(scope)) return ok;
     if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
     return ok;
   }
   /* ───────────────────────────────────────────────────────── */
   async function runMultiCardAdaptiveFirstPass(provider, manualNames) {
+    const scope = captureMoonChat();
     const ctxData = collectChatHistoryContext(10000);
     const hasHistory = ctxData.chat && ctxData.chat.length >= 30;
     let charInfo = ''; let charFirstMes = ''; let charScenario = '';
@@ -1076,10 +1100,12 @@
       const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、用户人设、开场白（以及对话历史）拆成结构化摘要。只做抽取和归纳，不评价、不写数值、不编造没写的东西。';
       const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
+      if (!isMoonChatCurrent(scope)) return;
       const st2 = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
       if (st2) { charInfo = '【摘要·请据此判断每个角色的关系，不要再问别的】\n' + st2; charFirstMes = '(见摘要)'; charScenario = ''; }
       try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(st2); } catch (e) {}
     } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     showLoadingDialog('正在梳理人物关系中…');
     const sysPrompt = [
       '你是月相多维情感系统的「多人卡批量正式建档」助手。',
@@ -1104,7 +1130,8 @@
     showLoadingDialog(hasHistory ? 'AI 正在扫描对话历史...' : 'AI 正在分析开场白...');
     let reply = '';
     try { reply = await callOpeningModel(provider, sysPrompt, userPrompt); }
-    catch (e) { closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    catch (e) { if (!isMoonChatCurrent(scope)) return; closeLoadingDialog(); toast('调用模型失败：' + (e.message || e), 'warning'); return; }
+    if (!isMoonChatCurrent(scope)) return;
     closeLoadingDialog();
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     reply = String(reply).trim();
@@ -1119,6 +1146,7 @@
   }
 
   function openMultiCardAdaptiveResultDialog(chars) {
+    const scope = captureMoonChat();
     const rows = chars.map(function(c, idx) {
       const e = Number(c.好感度) || 0; const p = Number(c.肉体值) || 0;
       const name = String(c.名字 || '').trim(); const imp = String(c.重要度 || '主要');
@@ -1148,6 +1176,7 @@
     } catch (e) {}
     showModalDialogCancelable(hasExistedInList ? '🔁 多人卡 · 确认重新建档' : '🌅 多人卡 · 确认建档', html,
       async function() {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const finalList = [];
         mask.querySelectorAll('.moon-mc-row').forEach(function(row) {
@@ -1178,6 +1207,7 @@
   }
 
   async function applyMultiCardAdaptiveOpening(list) {
+    const scope = captureMoonChat();
     let data = readMvuLatest();
     let statData = (data && data.stat_data) ? data.stat_data : null;
     const now = '2000年01月01日 · 星期六 · 00:00';
@@ -1252,6 +1282,7 @@
       syncBootstrapFirstMeet(statData.角色[name], item.已有关系, item.初见延后);
     });
     const ok = await writeMvuLatest(statData);
+    if (!isMoonChatCurrent(scope)) return;
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
     if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }

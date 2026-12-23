@@ -550,6 +550,8 @@
   }
 
   async function onGenerationEnd() {
+    const scope = captureMoonChat();
+    if (!isMoonChatCurrent(scope)) return;
     /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
     if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
@@ -561,11 +563,14 @@
     //    真人物名单由主 AI 按注入指令判断并在回复标签里给出；
     //    这里只处理单人卡卡名骨架 / AI 标签里点到的角色。
     try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
        先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
     try { await tickBootstrapAfterReply(); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     // ① 等建档落盘后再摄入本轮后台变量，避免新角色的旧快照覆盖刚收到的心声。
     try { await applyBackendVariablesFromLatest(); } catch (e) {}
+    if (!isMoonChatCurrent(scope)) return;
     /* 攻略模式：四件事都放在标签清洗之前 —— 先处理正文，再动标签。
        ① 任务板「[板]标题|说明|奖励|回合|进度」：收进待接取池，然后把这一整行删掉
           （玩家不该看见它，否则像在读后台日志）；
@@ -591,16 +596,18 @@
     sanitizeSylveinaRegexTail();
     beautifySylveinaTagsInDom();
     /* 部分扩展会在消息落盘后晚半拍重绘聊天气泡，补两次延迟清洗避免块文本重新露出来 */
-    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
-    setTimeout(function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
+    afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 850);
+    afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
-    setTimeout(function() {
+    afterMoonChat(scope, function() {
       let _calcOut = null;
       Promise.resolve(runMoonCalculation()).then(async function(calcResult) {
+        if (!isMoonChatCurrent(scope)) return;
         _calcOut = calcResult;
         const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
         const jumpInfo = await checkTimeJump();
+        if (!isMoonChatCurrent(scope)) return;
         if (jumpInfo) { injectTimeJump(jumpInfo); }
         else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
         injectCountdownActions(countdownActions);
@@ -608,6 +615,7 @@
       }).catch(function(e) {
         try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
       }).finally(function() {
+        if (!isMoonChatCurrent(scope)) return;
         sanitizeSylveinaRegexTail();
         /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
            状态栏里有最终好感度，正文不需要再挂第二遍。
@@ -627,18 +635,18 @@
         const locked = saveAnchor(cap);
         if (locked) {
           injectFateCollapse(locked);
-          setTimeout(function() { toast('系统视线已降临 · 锚定时间线已固化', 'warning'); }, 500);
+          afterMoonChat(scope, function() { toast('系统视线已降临 · 锚定时间线已固化', 'warning'); }, 500);
         }
       }
     } else if (existingAnchor) {
       // 已有锚点：无条件维持注入，好感回正也不解除，只认「开新对话」
       injectFateCollapse(existingAnchor);
     }
-    if (nowTriggered && !lastTriggerState) { setTimeout(function() { toast('系统视线已降临 · 锚定时间线生效', 'warning'); }, 500); }
+    if (nowTriggered && !lastTriggerState) { afterMoonChat(scope, function() { toast('系统视线已降临 · 锚定时间线生效', 'warning'); }, 500); }
     lastTriggerState = nowTriggered;
     if (pendingCollapseNotice && existingAnchor) {
       pendingCollapseNotice = false;
-      setTimeout(function() { toast('世界线已被收束，还请直面既定命运。', 'warning'); }, 500);
+      afterMoonChat(scope, function() { toast('世界线已被收束，还请直面既定命运。', 'warning'); }, 500);
     } else if (!existingAnchor) {
       pendingCollapseNotice = false;
     }

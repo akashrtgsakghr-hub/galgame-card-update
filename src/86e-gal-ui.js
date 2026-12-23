@@ -395,7 +395,7 @@
     try { galApplyCssVars(root); } catch (e) {}
     root.style.display = 'block';
     root.classList.add('open');
-    galPatchState({ on: true });
+    if (!galIsOn()) galPatchState({ on: true });
     GAL_RUNTIME.reviewMode = false;
     GAL_RUNTIME.waiting = false;
     GAL_RUNTIME.sheet = '';
@@ -936,24 +936,31 @@
     GAL_RUNTIME.cacheKey = '';
     GAL_RUNTIME.typedKey = '';
     GAL_RUNTIME.cgShownFor = '';
-    if (galIsOn()) setTimeout(function() { try { galRender(true); } catch (e) {} }, 220);
+    if (galIsOn()) {
+      const scope = captureMoonChat();
+      setTimeout(function() { if (isMoonChatCurrent(scope)) { try { galRender(true); } catch (e) {} } }, 220);
+    }
   }
 
-  function onGalChatChanged() {    GAL_RUNTIME.floor = -1;
+  function resetGalChatUI() {
+    /* galClose 会改写当前聊天的开关，切换时只拆旧画面和计时器。 */
+    galRelease();
+    GAL_RUNTIME.floor = -1;
     GAL_RUNTIME.page = 0;
     GAL_RUNTIME.pages = null;
     GAL_RUNTIME.parsed = null;
     GAL_RUNTIME.cacheKey = '';
+    GAL_RUNTIME.typedKey = '';
+    GAL_RUNTIME.cgShownFor = '';
+    GAL_RUNTIME.choices = [];
+    GAL_RUNTIME.sheet = '';
+    GAL_RUNTIME.hideUI = false;
     GAL_RUNTIME.reviewMode = false;
     GAL_RUNTIME.waiting = false;
-    galStopTimers();
-    const root = galRootEl();
-    if (!root) {
-      if (galIsOn()) setTimeout(function() { galOpen(); }, 400);
-      return;
-    }
-    if (galIsOn()) { root.classList.add('open'); galRender(true); }
-    else root.classList.remove('open');
+  }
+
+  function onGalChatChanged() {
+    if (galIsOn() && !galIsOpenInDom()) galOpen();
   }
 
   /* ── 遮罩式面板（设置 / 存档 / 标签 / 历史共用） ────────── */
@@ -1210,13 +1217,15 @@
       if (rbBtn) rbBtn.addEventListener('click', async function() {
         this.disabled = true;
         this.textContent = '正在回退…';
+        const scope = captureMoonChat();
         const r = await galApplyRestore(id, { rollback: true });
+        if (!isMoonChatCurrent(scope)) return;
         galCloseSheet();
         if (r.ok) {
           GAL_RUNTIME.floor = r.floor;
           GAL_RUNTIME.page = r.page;
           GAL_RUNTIME.cacheKey = '';
-          setTimeout(function() { galRender(true); }, 300);
+          setTimeout(function() { if (isMoonChatCurrent(scope)) galRender(true); }, 300);
         }
         toast(r.reason || (r.ok ? '读档完成' : '读档失败'), r.rollbackFailed ? 'warning' : (r.ok ? 'success' : 'warning'));
       });

@@ -46,6 +46,7 @@
   }
 
   async function aiJudgeManualSelected(names) {
+    const scope = captureMoonChat();
     const dossier = (typeof moonPlayerDossier === 'function') ? moonPlayerDossier() : null;
     const ctx = getSTCtx() || {};
     let card = '', opening = '', persona = '', playerName = '';
@@ -67,6 +68,7 @@
     const SUM_USER = '输出 JSON（不要别的文字）：\n{\n "时间": "开场白里的当前时间",\n "地点": "开场白里的具体地点",\n "人物": [{"名":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":"各人的口吻和相处习惯，无依据留空"}],\n "关系要点": ["只写事实"]\n}\n—— 原始资料 ——\n【玩家人设（最高优先级）】' + (playerName || '玩家') + '\n' + (persona || '(无)') + '\n【角色卡】\n' + card + '\n【开场白】\n' + opening;
     let summary = '';
     try { const sr = await callOpeningModel('main', SUM_SYS, SUM_USER); summary = (typeof sr === 'string') ? sr : String((sr && (sr.content || sr.text)) || ''); } catch (e) { summary = ''; }
+    if (!isMoonChatCurrent(scope)) return {};
     try { if (typeof applyBootstrapSummary === "function") applyBootstrapSummary(summary); } catch (e) {}
     const JUDGE_SYS = '你是月相系统的正式建档核验裁判。严格遵守因果顺序：先查已发生事实（玩家人设 > 世界书 > 角色卡与开场白）→ 剥离性格热情与单次帮忙干扰 → 先定档 → 出数前终检 → 给数。只输出 JSON 数组。';
     const JUDGE_USER = '下面是这段关系的资料摘要：\n' + (summary || '(无摘要)') + '\n\n请为这些角色分别判断「他对玩家」的初始好感度（-100至100）和肉体值（0至100），按各人的性格、口吻和当时处境写第一人称心声：' + list + '\n【证据尺度与终检】此前互不相识或初见（哪怕刚救场/帮忙/外貌吸引）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。热情或寡言都不能单独说明感情深浅；拿掉单次帮忙和性格后若实为初见，必须拉回 0~5。肉体值仅按已明确发生的身体亲密事实给，未发生一律 0。\n只输出 JSON 数组：[{"名字":"","好感度":0,"肉体值":0,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤40字，引原文事实或写仅初见无相处史"}]';
@@ -142,6 +144,7 @@
   }
 
   function openManualBootstrapDialog(panel) {
+    const scope = captureMoonChat();
     const cands = collectManualBootstrapCandidates();
     const head = '<div style="font-size:11.5px;color:#94a3b8;line-height:1.7;margin-bottom:10px;">勾选要建档的角色，然后选「让 AI 判」或「自己填」。<br>候选来自：世界书条目、当前角色卡、聊天里出现过的人名、已有存档。</div>';
     let rows = '';
@@ -161,6 +164,7 @@
       + '<div style="margin-top:8px;font-size:10px;color:#64748b;">· 未勾选的不写入　· 已存在的角色会被覆盖　· 「让 AI 判」会先梳理一遍人物设定再判</div>';
     showModalDialogCancelable('🖊 手动建档', html,
       async function () {
+        if (!isMoonChatCurrent(scope)) return;
         const mask = mainDoc.getElementById('moon-modal-mask'); if (!mask) return;
         const picked = [];
         mask.querySelectorAll('.moon-mb-row').forEach(function (row) {
@@ -179,6 +183,7 @@
         let aiMap = {};
         if (picked.some(function (p) { return p.mode === 'ai'; })) {
           try { showLoadingDialog('正在梳理人物设定…'); aiMap = await aiJudgeManualSelected(picked.filter(function (p) { return p.mode === 'ai'; }).map(function (p) { return p.name; })); } catch (e) { aiMap = {}; }
+          if (!isMoonChatCurrent(scope)) return;
           try { closeLoadingDialog(); } catch (e) {}
         }
         const list = picked.map(function (p) {
@@ -187,7 +192,8 @@
           const st = getRStageFromE(E);
           return { 名字: p.name, 重要度: '主要', 好感度: E, 肉体值: B, 阶段值: st.r, 嫉妒值: 0, 情绪: (ai && ai.emoji) ? ai.emoji : '😐', 心声: (ai && ai.voice) ? ai.voice : '……' };
         });
-        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { toast('写入失败：' + (e && e.message || e), 'warning'); }
+        try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
+        if (!isMoonChatCurrent(scope)) return;
         try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
         toast('手动建档完成：' + list.map(function (x) { return x.名字 + ' ' + x.好感度 + '/' + x.肉体值; }).join('、'), 'success');
       },

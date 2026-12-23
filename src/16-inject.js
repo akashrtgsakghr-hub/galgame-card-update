@@ -44,6 +44,7 @@
   }
 
   function getInjectReport() {
+    if (!getChatStateKey()) return { at: 0, items: [], total: 0 };
     if (_injectReport.items.length) return _injectReport;
     /* 刷新页面后内存里是空的，但玩家想看「上一轮到底注没注」——
        所以每轮结束时落一份到本地，重开面板还能读到。 */
@@ -59,7 +60,7 @@
   function saveInjectReport() {
     try {
       const st = getStorage();
-      if (!st || !_injectReport.items.length) return false;
+      if (!st || !getChatStateKey() || !_injectReport.items.length) return false;
       st.setItem('moon_inject_report_v1_' + getChatStateKey(), JSON.stringify(_injectReport));
       return true;
     } catch (e) { return false; }

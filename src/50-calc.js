@@ -44,6 +44,8 @@
 
   async function runMoonCalculation() {
     try {
+      const scope = captureMoonChat();
+      if (!isMoonChatCurrent(scope)) return;
       /* 冷冻到点 + 排着一个强制副本 → 直接拽进去，不再问玩家（用户定的）。
          这一轮先返回：手上这份回复是主线写的，不能拿来当副本第一回合。 */
       if (typeof dungeonIsOn === 'function' && !dungeonIsOn()
@@ -187,6 +189,7 @@
 
       let wbEntries = [];
       try { wbEntries = await getAllWorldbookEntries(); } catch (e) {}
+      if (!isMoonChatCurrent(scope)) return;
 
       for (const name of activeCharNames) {
         const ch = chars[name];
@@ -212,11 +215,13 @@
               noTag: firstMeetPending.length > 0 && name !== firstMeetTagOwner,
               source: latestAiText.indexOf(name) >= 0 ? '入场补掷（点名）' : '入场补掷（在场）'
             } : { noTag: firstMeetPending.length > 0 });
+            if (!isMoonChatCurrent(scope)) return;
             if (fmResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
           } catch (e) {}
         }
         try {
           const dbResult = await processDebuffIfTagged(name, ch, mode);
+          if (!isMoonChatCurrent(scope)) return;
           if (dbResult) gateLogs.push({ type: 'event_update', char: name, event: { type: 'debuff', result: dbResult } });
         } catch (e) {}
 
@@ -271,6 +276,7 @@
               force: true,
               source: '首次涨好感'
             });
+            if (!isMoonChatCurrent(scope)) return;
             if (fmResult) {
               gateLogs.push({ type: 'event_update', char: name, event: { type: 'first_meet', result: fmResult } });
               for (let ci = changedChars.length - 1; ci >= 0; ci--) {
@@ -425,6 +431,7 @@
           /* 副本里不跑事件导演：主线的随机事件会跟副本的怪物撞在一起，
              而且成就也一并跟着不走（副本的成就在结算时给分）。 */
           const evt = inDungeon ? null : await processEventSystem(name, ch, currentTime, world, wbEntries);
+          if (!isMoonChatCurrent(scope)) return;
           if (evt) {
             eventLogs.push({ char: name, event: evt });
             /* 成就只在「够格」的时候弹：彩蛋和主线节点必给（这两类本来就稀有），
@@ -454,6 +461,7 @@
       }
 
       const ok = await writeMvuLatest(statData, { showLoading: stageChangedChars.length > 0 });
+      if (!isMoonChatCurrent(scope)) return;
       if (!ok) { try { console.warn('[Doki] 变量写回失败：', lastWriteError); } catch (e) {} return; }
       if (stageChangedChars.length > 0) {
         try { triggerBioRewriteFor(stageChangedChars); } catch (e) {}
