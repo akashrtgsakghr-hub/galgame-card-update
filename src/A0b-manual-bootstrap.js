@@ -194,7 +194,8 @@
         });
         try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
         if (!isMoonChatCurrent(scope)) return;
-        try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
         toast('手动建档完成：' + list.map(function (x) { return x.名字 + ' ' + x.好感度 + '/' + x.肉体值; }).join('、'), 'success');
       },
       function () { toast('已取消', 'info'); },

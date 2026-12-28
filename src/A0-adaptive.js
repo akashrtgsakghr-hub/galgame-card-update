@@ -519,6 +519,8 @@
         }
       } catch (e) { clearBootstrapPending(); }
       try { toast('开局档案已建立：' + made.map(function (n) { return n + ' ' + formatEShow(statData.角色[n].好感度); }).join('、'), 'success'); } catch (e) {}
+      try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+      try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try { console.log('[月相] 主 AI 建档：' + made.join('、')); } catch (e) {}
       return made.length;
     } catch (e) { return 0; }
@@ -1005,6 +1007,7 @@
     if (ok) {
       toast('建档完成：' + charName + ' ' + formatEShow(ch.好感度), 'success');
       try { refreshPanel(); } catch (e) {}
+      try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try {
         if (typeof maybeAutoScanTimeline === 'function') {
           setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
@@ -1072,7 +1075,7 @@
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
     if (!isMoonChatCurrent(scope)) return ok;
-    if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
     return ok;
   }
@@ -1285,7 +1288,7 @@
     if (!isMoonChatCurrent(scope)) return;
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
-    if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }
 

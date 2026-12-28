@@ -1479,61 +1479,307 @@
     return n;
   }
 
-  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml) {
+  /* ── 单屏四色阶像素月夜湖景循环壁纸（纯离线 Canvas，无人物小人，百搭所有角色卡） ── */
+  function startMoonPixelWallpaper(canvas, panel) {
+    if (!canvas) return null;
+    try {
+      const ua = (mainWin && mainWin.navigator && mainWin.navigator.userAgent) || '';
+      if (/jsdom/i.test(ua)) return null;
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return null;
+      const W = canvas.width || 232;
+      const H = canvas.height || 72;
+      try { ctx.imageSmoothingEnabled = false; } catch (e) {}
+
+      const stars = [];
+      for (let i = 0; i < 30; i++) {
+        stars.push({ x: (i * 37 + 9) % (W - 6) + 3, y: (i * 17 + 5) % Math.max(12, Math.floor(H * 0.54)) + 3, phase: i % 6, big: i % 7 === 0 });
+      }
+      const clouds = [
+        { x: 18, y: Math.max(10, Math.floor(H * 0.24)), w: 34, speed: 0.09 },
+        { x: 108, y: Math.max(14, Math.floor(H * 0.36)), w: 42, speed: 0.06 },
+        { x: 188, y: Math.max(8, Math.floor(H * 0.18)), w: 28, speed: 0.11 }
+      ];
+      const petals = [];
+      for (let i = 0; i < 12; i++) {
+        petals.push({ x: (i * 29 + 5) % W, y: (i * 13 + 3) % H, vx: -0.18 - (i % 3) * 0.05, vy: 0.13 + (i % 4) * 0.04 });
+      }
+      const PHASE_MAP = { easy: 0, normal: 1, hard: 2, hell: 3, challenge: 4 };
+      const PAL_GREEN = { sky0: '#7f8f6f', sky1: '#738364', mid: '#4e6047', dark: '#18241a', hi: '#a6b795' };
+      const PAL_PINK  = { sky0: '#1a1222', sky1: '#23172d', mid: '#553754', dark: '#110b16', hi: '#ebd0df', acc: '#d483b2' };
+      const reduceMotion = !!(mainWin && mainWin.matchMedia && mainWin.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      let tick = 0;
+      let rafId = 0;
+      let stopped = false;
+
+      function drawCloud(cx, cy, w, p) {
+        const x = Math.round(cx);
+        ctx.fillStyle = p.mid;
+        ctx.fillRect(x, cy, w, 4);
+        ctx.fillRect(x + 4, cy - 3, Math.floor(w * 0.62), 3);
+        ctx.fillRect(x + Math.floor(w * 0.42), cy - 2, Math.floor(w * 0.38), 2);
+        ctx.fillStyle = p.hi;
+        ctx.fillRect(x + 5, cy - 3, Math.floor(w * 0.52), 1);
+      }
+
+      function drawMoon(cx, cy, r, phaseIdx, p) {
+        for (let dy = -r - 3; dy <= r + 3; dy++) {
+          for (let dx = -r - 3; dx <= r + 3; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= (r + 3) * (r + 3) && d2 > r * r && ((dx + dy) & 1) === 0 && (d2 <= (r + 2) * (r + 2) || ((dx & 1) === 0))) {
+              ctx.fillStyle = p.hi;
+              ctx.fillRect(cx + dx, cy + dy, 1, 1);
+            }
+          }
+        }
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 > r * r) continue;
+            const border = d2 > (r - 1.15) * (r - 1.15);
+            let cut = false;
+            if (phaseIdx === 1) cut = dx > 1;
+            else if (phaseIdx === 2) cut = (dx - 3.2) * (dx - 3.2) + (dy + 1) * (dy + 1) < (r - 1) * (r - 1);
+            else if (phaseIdx === 3) cut = d2 < (r - 1.8) * (r - 1.8);
+            if (cut) ctx.fillStyle = p.sky0;
+            else if (border) ctx.fillStyle = p.dark;
+            else if (phaseIdx === 4 && ((dx + dy) & 1) === 0) ctx.fillStyle = p.acc || p.mid;
+            else {
+              const crater = (dx === -2 && dy === -2) || (dx === -1 && dy === -2) || (dx === 2 && dy === 3) || (dx === -3 && dy === 2);
+              ctx.fillStyle = crater ? p.mid : p.hi;
+            }
+            ctx.fillRect(cx + dx, cy + dy, 1, 1);
+          }
+        }
+      }
+
+      function drawFrame() {
+        if (stopped || !canvas.isConnected) { stopped = true; return; }
+        tick++;
+        const isPink = !!(panel && panel.classList && panel.classList.contains('mp-lcd-pink'));
+        const p = isPink ? PAL_PINK : PAL_GREEN;
+        const curMode = (typeof getCurrentMode === 'function') ? getCurrentMode() : 'hard';
+        const phaseIdx = PHASE_MAP[curMode] !== undefined ? PHASE_MAP[curMode] : 2;
+        const waterY = Math.floor(H * 0.72);
+        const moonX = W - 32;
+        const moonY = Math.max(15, Math.floor(H * 0.28));
+
+        ctx.fillStyle = p.sky0;
+        ctx.fillRect(0, 0, W, waterY);
+        const midSkyY = Math.floor(waterY * 0.56);
+        ctx.fillStyle = p.sky1;
+        ctx.fillRect(0, midSkyY, W, waterY - midSkyY);
+        for (let x = 0; x < W; x += 2) {
+          ctx.fillRect(x, midSkyY - 1, 1, 1);
+          ctx.fillRect(x + 1, midSkyY - 2, 1, 1);
+        }
+
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          if (s.y >= waterY - 8) continue;
+          const ph = Math.floor((tick + s.phase * 11) / 16) % 4;
+          if (ph === 0) continue;
+          ctx.fillStyle = s.big ? p.hi : p.mid;
+          ctx.fillRect(s.x, s.y, 1, 1);
+          if (s.big && ph === 2) { ctx.fillRect(s.x - 1, s.y, 3, 1); ctx.fillRect(s.x, s.y - 1, 1, 3); }
+        }
+
+        const shootPhase = tick % 210;
+        if (shootPhase < 22) {
+          const sx = Math.floor(W * 0.62) - shootPhase * 3;
+          const sy = 8 + shootPhase;
+          ctx.fillStyle = p.hi;
+          ctx.fillRect(sx, sy, 2, 1);
+          ctx.fillRect(sx + 2, sy - 1, 3, 1);
+          ctx.fillStyle = p.mid;
+          ctx.fillRect(sx + 5, sy - 2, 4, 1);
+        }
+
+        drawMoon(moonX, moonY, H > 90 ? 11 : 9, phaseIdx, p);
+
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          c.x += c.speed;
+          if (c.x > W + 8) c.x = -c.w - 6;
+          drawCloud(c.x, c.y, c.w, p);
+        }
+
+        ctx.fillStyle = p.mid;
+        for (let x = 0; x < W; x += 2) {
+          const h1 = Math.floor(6 + Math.sin(x * 0.045) * 4 + Math.cos(x * 0.09) * 2);
+          ctx.fillRect(x, waterY - h1, 2, h1);
+        }
+        ctx.fillStyle = p.dark;
+        for (let x = 0; x < W; x += 2) {
+          const h2 = Math.floor(3 + Math.sin(x * 0.07 + 1.4) * 2.5);
+          ctx.fillRect(x, waterY - h2, 2, h2);
+        }
+        const tx = 44;
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(tx - 6, waterY - 12, 13, 2);
+        ctx.fillRect(tx - 4, waterY - 9, 9, 1);
+        ctx.fillRect(tx - 3, waterY - 10, 2, 8);
+        ctx.fillRect(tx + 2, waterY - 10, 2, 8);
+
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(0, waterY, W, 1);
+        ctx.fillStyle = p.mid;
+        ctx.fillRect(0, waterY + 1, W, H - waterY - 1);
+        ctx.fillStyle = p.dark;
+        for (let wy = waterY + 3; wy < H; wy += 4) {
+          for (let wx = ((tick >> 3) + wy * 3) % 14; wx < W; wx += 14) {
+            ctx.fillRect(wx, wy, 5, 1);
+          }
+        }
+        for (let wy = waterY + 2; wy < H - 1; wy += 2) {
+          const depth = (wy - waterY) / Math.max(1, H - waterY);
+          const halfW = Math.max(2, Math.floor((1 - depth * 0.55) * 12));
+          const sw = Math.round(Math.sin(tick * 0.09 + wy * 0.7) * 2);
+          ctx.fillStyle = p.hi;
+          ctx.fillRect(moonX - halfW + sw, wy, halfW * 2, 1);
+        }
+
+        const sway = Math.floor(Math.sin(tick * 0.04) * 1.2);
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(0, 9, 24, 2);
+        ctx.fillRect(15, 11, 13, 2);
+        const blossoms = [[5, 6], [13, 5], [21, 8], [28, 11], [10, 12], [2, 13]];
+        for (let i = 0; i < blossoms.length; i++) {
+          const dy = i > 1 ? sway : 0;
+          ctx.fillStyle = i % 2 === 0 ? (p.acc || p.hi) : p.mid;
+          ctx.fillRect(blossoms[i][0], blossoms[i][1] + dy, 6, 4);
+          ctx.fillRect(blossoms[i][0] + 1, blossoms[i][1] - 1 + dy, 4, 6);
+        }
+
+        for (let i = 0; i < petals.length; i++) {
+          const pt = petals[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          if (pt.x < -2) pt.x = W + 2;
+          if (pt.y > H + 1) { pt.y = -2; pt.x = (pt.x + 43) % W; }
+          ctx.fillStyle = p.acc || p.hi;
+          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 1);
+        }
+
+        if (!reduceMotion && typeof mainWin.requestAnimationFrame === 'function') {
+          rafId = mainWin.requestAnimationFrame(drawFrame);
+        }
+      }
+
+      drawFrame();
+      return function() {
+        stopped = true;
+        try { if (rafId && typeof mainWin.cancelAnimationFrame === 'function') mainWin.cancelAnimationFrame(rafId); } catch (e) {}
+      };
+    } catch (e) { return null; }
+  }
+
+  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml, extras) {
+    extras = extras || {};
     const data = readMvuLatest();
     const stat = data && data.stat_data || {};
     const world = stat.世界 || {};
     const chars = stat.角色 || {};
-    const names = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    const rawNames = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    /* 在场角色排在前面，不在场角色紧随其后，方便滑动查看所有已建档人物 */
+    const names = rawNames.slice().sort(function(a, b) {
+      const pa = (chars[a] && chars[a].在场 !== false) ? 0 : 1;
+      const pb = (chars[b] && chars[b].在场 !== false) ? 0 : 1;
+      return pa - pb;
+    });
     const selected = names.indexOf(panel.dataset.lcdCharacter || '') >= 0 ? panel.dataset.lcdCharacter : (names[0] || '');
     if (selected) panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
     const hasApi = hasValidCustomAIConfig();
-    const apiModel = hasApi ? getCustomAIConfig().model : '未设';
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const pageNames = ['主页 · 指令菜单', '角色档案', '接下来', '聊天字数'];
-    const shortLabels = ['主页', '角色', '事件', '字数'];
+    const activeMenuKey = panel.dataset.activeMenuKey || '';
+    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '接下来', '聊天字数'];
+    const shortLabels = [names.length ? '档案' : '主页', '详情', '事件', '字数'];
     function calcBar(val, maxVal) {
       const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
       return '<div class="mp-rpg-stat-bar"><div class="mp-rpg-stat-fill" style="width:' + pct + '%;"></div></div>';
     }
-    const eVal = Number(ch && ch.好感度) || 0;
-    const pVal = Number(ch && ch.肉体值) || 0;
-    const rVal = Number(ch && ch.阶段值) || 0;
-    const iVal = Number(ch && ch.嫉妒值) || 0;
-    const stageInfo = ch ? getRStageFromE(eVal) : { name: '初识' };
+    function calcHearts(eNum) {
+      const filled = Math.max(0, Math.min(5, Math.floor((Math.max(0, Number(eNum) || 0) + 12) / 20)));
+      return '♥'.repeat(filled) + '♡'.repeat(5 - filled);
+    }
 
     const lcdPalette = (getSettings().lcdPalette === 'pink') ? 'pink' : 'green';
-    const quickCharSummary = ch
-      ? '<div class="mp-lcd-summary-box">' +
-          '<div class="mp-lcd-summary-head">' +
-            '<span>' + lcdEscape(lcdDisplayName(selected)) + '</span>' +
-            '<span>' + lcdEscape(stageInfo.name) + '</span>' +
-          '</div>' +
-          '<div class="mp-lcd-stat-grid">' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eVal + 100, 200) + '<span class="mp-rpg-stat-val">' + eVal.toFixed(1) + '</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(1) + '</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rVal, 5) + '<span class="mp-rpg-stat-val">' + rVal + ' 级</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
-          '</div>' +
-        '</div>'
-      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>先发出第一句话，开始互动后才会按实际剧情建立人物档案；在那之前不会预设好感。</div>';
+    const hasRoster = names.length > 0;
+    const wallHeight = hasRoster ? 68 : 102;
+    const wallpaperHtml = '<div class="mp-pixel-wall-wrap' + (hasRoster ? '' : ' is-tall') + '">' +
+      '<canvas class="mp-pixel-wall-canvas" width="232" height="' + wallHeight + '" aria-label="循环像素月夜动态壁纸"></canvas>' +
+      '<div class="mp-pixel-wall-badges">' +
+        '<span class="mp-pixel-wall-tag">' + lcdEscape(hasRoster ? (lcdDisplayName(selected) + ' · ' + getRStageFromE(Number(ch && ch.好感度) || 0).name) : '待建档') + '</span>' +
+        '<span class="mp-pixel-wall-tag">' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span>' +
+      '</div></div>';
 
-    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>PWR</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>AI · ' + (hasApi ? '已连' : '主模') + '</span></div>' +
-      '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · 掌机屏</span><b>' + (lcdPalette === 'pink' ? 'DARK SAKURA' : 'MONO LCD') + '</b></div>' +
+    /* 有档案：直接弹出所有角色档案卡片，支持向下滑动查看全部人物；无档案：清晰提示未建立档案 */
+    const dossierFeedHtml = hasRoster
+      ? '<div class="mp-lcd-dossier-feed">' +
+          '<div class="mp-lcd-dossier-cue"><span>▼ 角色档案（' + names.length + ' 人）</span><span>向下滑或按 ▼ 查看更多</span></div>' +
+          names.map(function(name) {
+            const c = chars[name] || {};
+            const eV = Number(c.好感度) || 0;
+            const pV = Number(c.肉体值) || 0;
+            const rV = Number(c.阶段值) || 0;
+            const iV = Number(c.嫉妒值) || 0;
+            const stg = getRStageFromE(eV);
+            const present = c.在场 !== false;
+            const voice = String(c.心声 || '').trim();
+            const isFocus = name === selected;
+            return '<div class="mp-lcd-dossier-card' + (isFocus ? ' is-focus' : '') + '" data-dossier-name="' + lcdEscape(name) + '">' +
+              '<div class="mp-lcd-dossier-hd">' +
+                '<span class="mp-lcd-dossier-name">' + lcdEscape(lcdDisplayName(name)) +
+                  '<em class="mp-lcd-pres' + (present ? '' : ' off') + '">' + (present ? '在场' : '不在场') + '</em></span>' +
+                '<span class="mp-lcd-hearts">' + calcHearts(eV) + '</span>' +
+              '</div>' +
+              '<div class="mp-lcd-stat-grid">' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eV + 100, 200) + '<span class="mp-rpg-stat-val">' + eV.toFixed(1) + '</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pV, 100) + '<span class="mp-rpg-stat-val">' + pV.toFixed(1) + '</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rV, 5) + '<span class="mp-rpg-stat-val">' + rV + ' 级</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iV, 100) + '<span class="mp-rpg-stat-val">' + iV.toFixed(1) + '</span></div>' +
+              '</div>' +
+              (voice ? '<div class="mp-lcd-dossier-voice">「' + lcdEscape(voice) + '」</div>' : '') +
+              '<div class="mp-lcd-dossier-ft"><span>阶段：' + lcdEscape(stg.name) + ' · 心情：' + moodLabel(c.情绪) + '</span><span>' + (isFocus ? '★ 当前焦点' : '点选焦点') + '</span></div>' +
+            '</div>';
+          }).join('') +
+        '</div>'
+      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>发出第一句话后，角色档案会自动出现在这里；在那之前不会预设好感。</div>';
+
+    const topRightBtn = activeMenuKey
+      ? '<button type="button" class="mp-lcd-head-btn on" id="moon-lcd-back-home" title="返回掌机主屏">◀ 返回</button>'
+      : '<button type="button" class="mp-lcd-head-btn" data-os-view="settings" title="打开屏内设置（难度/皮肤/屏色/系统）">⚙ 设置</button>';
+
+    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span></div>' +
+      '<div class="mp-lcd-screen' + (activeMenuKey ? ' is-subpage' : '') + '">' +
+      '<div class="mp-lcd-screen-head">' +
+        '<span>' + (activeMenuKey ? ('⚙ ' + lcdEscape(extras.subTitle || '功能')) : ('MOON POCKET · ' + (lcdPalette === 'pink' ? '暗樱' : '绿屏'))) + '</span>' +
+        '<div class="mp-lcd-head-acts">' +
+          '<button type="button" class="mp-lcd-head-btn" data-quick-gal="1" title="全屏看剧情">全屏</button>' +
+          '<button type="button" class="mp-lcd-head-btn" id="moon-phase-tutorial" title="打开新手说明书">说明</button>' +
+          topRightBtn +
+        '</div>' +
+      '</div>' +
+      (extras.modeSwitchHtml || '') +
+      '<div class="mp-lcd-viewport" id="moon-lcd-viewport">' +
+      '<div class="mp-lcd-home-wrap"' + (activeMenuKey ? ' style="display:none;"' : '') + '>' +
       '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="液晶屏直达页签">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
       '</div>' +
       '<div class="mp-lcd-pages" data-lcd-pages>' +
-      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="主页 · 指令菜单">' +
+      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="' + pageNames[0] + '">' +
+      wallpaperHtml +
       '<div class="mp-lcd-top-strip"><span><span class="mp-lcd-world-time" style="border:0!important;padding:0!important;">世界时间　' + lcdEscape(world.时间 || '还没开始') + '</span></span>' +
       '<span class="mp-lcd-diff-inline">' + renderPixelMoonIcon(mode) + '<strong>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</strong></span></div>' +
-      quickCharSummary + (menuHomeHtml || '') + '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="其他角色">' +
+      dossierFeedHtml +
+      (extras.guideHtml || '') +
+      (menuHomeHtml || '') + '</section>' +
+      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="单人详情">' +
       '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
       (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
       '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch) + '</div></section>' +
@@ -1546,7 +1792,10 @@
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
       '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-      '<div class="mp-lcd-screen-foot">▲▼ 选菜单 · ◀▶ 切屏幕 · A 键确认进入 · B 键返回 · 也可直接点选</div></div>';
+      '<div class="mp-lcd-screen-foot">▲▼ 滑档案/选单 · ◀▶ 切屏幕 · A 进入 · B 返回 · 右上 ⚙ 设置</div>' +
+      '</div>' +
+      (extras.subpageHtml || '') +
+      '</div></div>';
   }
 
   function setLcdPage(panel, page) {

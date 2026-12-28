@@ -80,6 +80,28 @@
       },
       alpha: {},
       images: {}
+    },
+    mayoi: {
+      label: '迷犬剧场', root: '.mp-skin-mayoi',
+      vars: {
+        l0: '--my-bg-0', l1: '--my-paper', l2: '--my-paper-2', l3: '--my-bg-1',
+        ink: '--my-ink', ink2: '--my-ink-2', ink3: '--my-ink-3',
+        hair: '--my-hair', hair2: '--my-border',
+        accent: '--my-crimson', accent2: '--my-crimson-2', shadow: '--my-shadow'
+      },
+      alpha: {},
+      images: {}
+    },
+    bungo: {
+      label: '文豪雅笺', root: '.mp-skin-bungo',
+      vars: {
+        l0: '--bg-l0', l1: '--bg-l1', l2: '--bg-tab-a', l3: '--bg-tab-b',
+        ink: '--bg-ink', ink2: '--bg-ink-2', ink3: '--bg-ink-3',
+        hair: '--bg-hair', hair2: '--bg-hair-soft',
+        accent: '--bg-gold', accent2: '--bg-gold-soft', shadow: '--bg-shadow'
+      },
+      alpha: { accent2: 0.22 },
+      images: {}
     }
   };
 

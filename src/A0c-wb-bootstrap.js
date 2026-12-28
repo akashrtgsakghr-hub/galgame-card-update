@@ -525,7 +525,8 @@
         });
         try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
         if (!isMoonChatCurrent(scope)) return;
-        try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       },
       function () { toast('已取消', 'info'); },
       {

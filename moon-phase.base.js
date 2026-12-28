@@ -35,15 +35,15 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.16';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.16 同一张卡，开几条线就有几份档案】\n" +
-    "在 A 聊天里已经是 75 好感的「知己」，想去 B 从初见再玩一遍？现在可以放心开新局啦。切回 A，原来的进度还在喵～\n" +
-    "- **状态卡跟着聊天走**。同一张角色卡、同一个玩家人设，不同聊天各自记录好感、肉体、阶段、嫉妒、心声、情绪和世界时间。五套状态卡都适用。\n" +
-    "- **切换聊天时清掉旧画面**。上一局的弹窗和关系提示会一起撤掉。建档或结算途中切走，迟到的结果也不会写进新聊天。\n" +
-    "- **同样是 75 好感，每个人的在乎都可以不一样**。「知己」等阶段名留给玩家看。AI 收到的是你在对方心里有多重要。至于是亲情、友情还是爱情，怎么表达，都由角色设定和你们共同经历的剧情决定。\n" +
-    "- **建档和小抄弹窗修复**。点「一键建档」可以直接进入下一步，不用先关掉上一层。查看或编辑小抄后返回，还能接着刚才的位置操作。\n" +
-    "旧档能确认归属的会继续读取。只按头像保存的旧缓存会保留，不会自动套进新聊天。想主动继承进度，仍然可以用「打包迁移」。\n" +
-    "想继续用不含掌机的原版，请从 GitHub 发布页下载 DokiDoki-Base-Import.json。默认一键更新会下载完整版。";
+  const MOON_FORMULA_VERSION = '5.21.17';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.21.17 全新黑粉复古像素掌机界面 + 底部直达菜单/API 键 + 新增两套状态卡皮肤】\n" +
+    "这一版把月相面板重做成一台干净耐看的黑粉复古像素掌机，并新增两套多人状态卡皮肤，同时修好了建档后要退出来才显示和弹窗被挡住的问题。老存档、分聊天档案、世界书和卡带存档全部兼容，不用重开。\n" +
+    "- **全新两段式黑粉像素掌机**：整台面板收束成「上面一块复古模拟单屏 + 下面实体十字键、菜单/API 功能键与粉白 B/A 圆键」，去掉外圈多余侧边栏和杂乱按钮，护眼耐看；屏内自带柔和循环的像素月夜动态壁纸（月相随难度变化）。\n" +
+    "- **底部直达「菜单」与「API」，设置全收进屏幕**：十字键旁左键「菜单」一键定位指令菜单，右键「API」直接打开接口配置窗口；点屏幕右上角「⚙ 设置」即可在屏内调难度、切状态卡皮肤、切换复古绿屏/暗樱夜屏、切单/多人卡和开世界书工坊；屏幕顶部随时在「系统面板 / 街机小游戏 / 卡带机」之间切换，卡带机和小游戏完整保留。\n" +
+    "- **有档案直接弹出，往下滑看全部人物**：没聊天建档时清清爽爽显示待建档主页；一旦有了角色档案，下次打开掌机直接弹出角色档案卡（像素爱心、好感/亲密/关系/醋意条和实时心声），往下滑或按十字键下键就能一口气看完全部人物。\n" +
+    "- **新增两套多人状态卡皮肤（现共 7 套）**：新增日系剧场风「迷犬剧场」与清雅纸笺风「文豪雅笺」，单人和多人同场都能完整展示每位角色的数值与心声。\n" +
+    "- **建档当场刷新，弹窗不再被挡住**：自动或手动建档完成后，面板和聊天气泡会立刻刷新出新档案；开着掌机点世界书工坊、查看档案、API 或说明书，弹窗都会稳稳浮在最上层。\n" +
+    "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板点版本徽章直接一键更新。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -8589,6 +8589,7 @@ function openUpdateConfigDialog(panel) {
     let mask = mainDoc.getElementById('moon-modal-mask');
     if (mask) { try { mask.remove(); } catch (e) {} }
     mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
+    mask.className = 'mp-pixel-modal';
     mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;font-family:sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">🎬 试镜中</div>' +
@@ -9603,24 +9604,18 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   try { injectPocketUI(); } catch (e) { try { console.warn('[月相] UI 样式注入失败：', e); } catch (e2) {} }
   /* ───────────────────────────────────────────────────────── */
   /* ══════════════════════════════════════════════════════════════════════════
-   * 85b-ui.js —— 掌机 UI v2「墨樱 Ink Sakura」
+   * 85b-ui.js —— 掌机 UI v4「纯粹两段式黑粉像素掌机 OS」
    *
-   * 为什么单独一层：85-style.js 里叠了三套历史样式（深蓝原版 → 黑粉像素 →
-   * 补丁式 !important），改一处要翻三处。这一层是最终权威层，只做「覆盖」，
-   * 不删除老规则，避免拆坏别处还在用的类名。
-   *
-   * 设计定调（写死在这里，后续改动请先读这段）：
-   *   · 风格：像素掌上游戏机 OS。点阵字只用于标题/数字/标签，正文用系统中文字体，
-   *     保证 10~12px 仍然读得清 —— 点阵中文在手机上小于 12px 会糊。
-   *   · 配色：墨紫黑四层（明度 5/8/11/14%，相邻差 3%）+ 单一强调色樱粉。
-   *     不用纯黑、不用纯白、不用黑色描边。
-   *   · 层级：靠 1px 发丝线 + 微明度差，不靠粗边框；实体感靠 2px 位移硬阴影。
-   *   · 字重：暗底一律 600 封顶（静态字体没有 660 档，写 660 会被舍回 700）。
-   *   · 折叠：Grid 0fr → 1fr，不跳变；尊重 prefers-reduced-motion。
-   *   · 点击目标：主要操作 ≥ 44px，次要 ≥ 36px 且带足够内边距。
+   * 设计定调：
+   *   · 纯两段式实体掌机：机身外面只有上下两部分——上=唯一模拟屏，下=实体十字键 +
+   *     SELECT/START + 哑光蔷薇粉 B/A 圆键 + 斜排扬声器孔。彻底拿掉外置侧边栏与杂乱外置条。
+   *   · 单屏统一体验：默认护眼四色阶复古绿屏（屏内设置可切暗樱夜屏），内置纯循环像素月夜
+   *     湖景壁纸；有档案直接展示可上下滑动的多人角色档案流；右上角「⚙ 设置」把难度、8 套
+   *     状态卡皮肤、屏色、卡组、世界书工坊与全套系统工具收进屏幕内部；顶部三页签完整保留
+   *     「系统面板 / 街机小游戏 / 卡带机」。
+   *   · 护眼铁律：无纯黑、无纯白、无纯黑阴影、无 700 字重、无刺眼霓虹光晕。
    * ══════════════════════════════════════════════════════════════════════════ */
 
-  /* 折叠块：全站统一用它。老代码里的 <details> 保留兼容，新结构不再新增。 */
   function pocketFold(key, title, desc, body, open) {
     return '<section class="mp-fold" data-fold="' + key + '" data-open="' + (open ? '1' : '0') + '">' +
       '<button type="button" class="mp-fold-head" aria-expanded="' + (open ? 'true' : 'false') + '">' +
@@ -9644,7 +9639,6 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     });
   }
 
-  /* 一行设置项：左边说明，右边控件。控件由调用方传 HTML，方便复用老按钮 id。 */
   function pocketRow(title, desc, control) {
     return '<div class="mp-set-row"><div class="mp-set-info">' +
       '<div class="mp-set-title">' + title + '</div>' +
@@ -9659,78 +9653,72 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       el = mainDoc.createElement('style');
       el.id = 'moon-pocket-ui';
     }
-    /* 始终位于 #moon-phase-retro-style / #moon-theme-unify 之后，自定义主题包之前 */
     const themePackEl = mainDoc.getElementById('moon-theme-pack-style');
     if (themePackEl && themePackEl.parentNode === head) {
       if (el.nextSibling !== themePackEl) head.insertBefore(el, themePackEl);
     } else if (head.lastChild !== el) {
       head.appendChild(el);
     }
-    if (el.getAttribute('data-ready') === '4') return;
-    el.setAttribute('data-ready', '4');
+    if (el.getAttribute('data-ready') === '6') return;
+    el.setAttribute('data-ready', '6');
     el.textContent = `
 /* ══════════════════════════════════════════════════════════════════════════
- * 85b-ui.js —— 「雾樱炭黑 · 护眼像素掌机 OS」
- *
- * 设计定调：
- *   · 护眼优先：低饱和雾面烟熏樱粉 + 暖炭紫黑机身，零刺眼荧光大光晕，久看不累眼。
- *   · 真掌机结构：上方复古护眼绿屏（内置状态速览 + RPG 光标主菜单），下方紧贴实体十字键、
- *     斜向胶键与哑光蔷薇粉 A/B 圆键，像手持 Game Boy 一样直觉操作。
- *   · 双模屏色集成于「设置诊断 → 外观与阅读」（默认经典复古绿屏，可选护眼暗樱屏）。
+ * 85b-ui.js —— 「纯粹两段式 · 黑粉像素掌机 OS」
  * ══════════════════════════════════════════════════════════════════════════ */
 #moon-phase-panel, #moon-modal-mask, .mp-tour-layer, #moon-firstboot-mask {
-  /* 护眼暖炭紫黑四层底色（明度温和递增，无纯黑死黑） */
-  --k-ink-0: var(--k-sur-0, #120e14);
-  --k-ink-1: var(--k-sur-1, #19141d);
-  --k-ink-2: #221b27;
-  --k-ink-3: #2c2332;
-  /* 雾面低饱和烟熏樱粉（柔和耐看，不刺眼） */
+  --k-ink-0: var(--k-sur-0, #110d14);
+  --k-ink-1: var(--k-sur-1, #19141f);
+  --k-ink-2: #221b2a;
+  --k-ink-3: #2b2134;
   --k-accent: #d483b2;
   --k-accent-2: #ebd0df;
-  --k-accent-deep: #984e79;
+  --k-accent-deep: #914a74;
   --k-accent-rgb: 212, 131, 178;
-  --k-border: #69495e;
-  --k-border-soft: #43303f;
-  --k-line: rgba(212, 131, 178, .22);
-  --k-line-2: rgba(212, 131, 178, .52);
-  --k-fg: #efe6ec;
-  --k-fg-2: #cbb7c4;
-  --k-fg-3: #998292;
-  --k-shadow-rgb: 10, 7, 12;
-  --k-shadow: #0a070c;
-  /* 默认：经典护眼复古绿屏（温润豆绿底 + 深墨绿点阵字） */
-  --k-lcd: #879678;
-  --k-lcd-2: #7a896c;
-  --k-lcd-ink: #1b251c;
-  --k-lcd-hi: #141c15;
-  --k-lcd-muted: rgba(27, 37, 28, .72);
-  --k-lcd-line: rgba(27, 37, 28, .36);
-  --k-lcd-inv-bg: #1c261d;
-  --k-lcd-inv-fg: #99a888;
+  --k-border: #6b4c68;
+  --k-border-soft: #4c364f;
+  --k-line: rgba(212, 131, 178, .20);
+  --k-line-2: rgba(212, 131, 178, .48);
+  --k-fg: #f3eaf0;
+  --k-fg-2: #c7b4c0;
+  --k-fg-3: #9a8595;
+  --k-shadow-rgb: 9, 6, 12;
+  --k-shadow: #0a070d;
+  /* 默认：经典护眼复古四色阶绿屏 */
+  --k-lcd: #889878;
+  --k-lcd-2: #7a8a6b;
+  --k-lcd-ink: #18241a;
+  --k-lcd-hi: #141e16;
+  --k-lcd-muted: rgba(24, 36, 26, .74);
+  --k-lcd-line: rgba(24, 36, 26, .36);
+  --k-lcd-inv-bg: #1a261c;
+  --k-lcd-inv-fg: #9dad8c;
   --k-font-pixel: "MP Fusion Pixel", "Zpix", "Fusion Pixel 10px Monospaced SC", "BoutiqueBitmap9x9", "Consolas", "Courier New", monospace;
   --k-font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   --k-ease: cubic-bezier(.16, 1, .3, 1);
   --k-step: steps(2, end);
 }
 
-/* 可选：护眼暗樱屏（在 设置 → 外观与阅读 中切换） */
 #moon-phase-panel.mp-lcd-pink {
-  --k-lcd: #17101b;
-  --k-lcd-2: #211727;
+  --k-lcd: #1b1323;
+  --k-lcd-2: #24192e;
   --k-lcd-ink: #d98db9;
-  --k-lcd-hi: #f2dfe9;
-  --k-lcd-muted: rgba(224, 188, 209, .72);
+  --k-lcd-hi: #f1e3ec;
+  --k-lcd-muted: rgba(235, 208, 223, .72);
   --k-lcd-line: rgba(212, 131, 178, .30);
   --k-lcd-inv-bg: #c97aa8;
-  --k-lcd-inv-fg: #190e18;
+  --k-lcd-inv-fg: #18101c;
 }
 
 @keyframes mp-cursor-blink {
   0%, 55% { opacity: 1; }
   56%, 100% { opacity: .35; }
 }
+@keyframes mp-led-breathe {
+  0%, 100% { opacity: .96; transform: scale(1); }
+  50% { opacity: .58; transform: scale(.88); }
+}
 
-/* ── 遮罩层（柔和暗夜，无高对比眩光） ────────────────────────────────────── */
+/* ── 遮罩层 ─────────────────────────────────────────────────────────────── */
 #moon-phase-mask {
   position: fixed !important;
   inset: 0 !important;
@@ -9746,10 +9734,12 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
   z-index: 2147483644 !important;
-  background: radial-gradient(circle at 50% 30%, rgba(28, 20, 32, .80) 0%, rgba(10, 7, 12, .92) 78%) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  background: radial-gradient(circle at 50% 24%, rgba(36, 24, 44, .78) 0%, rgba(10, 7, 13, .92) 80%) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
 }
+
+/* ── 新手聚光灯引导层 ───────────────────────────────────────────────────── */
 .mp-tour-layer {
   position: fixed !important;
   inset: 0 !important;
@@ -9759,9 +9749,9 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 .mp-tour-spot {
   position: fixed !important;
   border: 2px solid var(--k-accent, #d483b2) !important;
-  border-radius: 4px !important;
-  box-shadow: 0 0 0 9999px rgba(10, 7, 12, .74) !important;
-  transition: left 220ms ease, top 220ms ease, width 220ms ease, height 220ms ease;
+  border-radius: 6px !important;
+  box-shadow: 0 0 0 9999px rgba(10, 7, 13, .76) !important;
+  transition: left 220ms var(--k-ease), top 220ms var(--k-ease), width 220ms var(--k-ease), height 220ms var(--k-ease);
   pointer-events: none !important;
 }
 .mp-tour-spot.no-anim { transition: none !important; }
@@ -9774,135 +9764,144 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 }
 .mp-tour-card {
   position: fixed !important;
-  left: 12px;
+  left: 14px;
   top: auto;
-  bottom: 12px;
-  width: min(340px, calc(100vw - 24px));
+  bottom: 14px;
+  width: min(348px, calc(100vw - 28px));
   box-sizing: border-box !important;
   max-height: min(58dvh, 440px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 13px 14px 12px;
+  padding: 15px 16px 14px;
   font-family: var(--k-font-body, "PingFang SC", "Microsoft YaHei", sans-serif);
-  border: 2px solid #7d536f !important;
-  border-radius: 4px !important;
-  background: linear-gradient(180deg, #251c2b, #151019) !important;
-  color: #efe6ec !important;
-  box-shadow: 4px 4px 0 #09060b !important;
+  border: 2px solid #6b4c68 !important;
+  border-radius: 10px !important;
+  background: linear-gradient(180deg, #241b2d 0%, #16111d 100%) !important;
+  color: #f3eaf0 !important;
+  box-shadow: 5px 5px 0 #0a070d !important;
   pointer-events: auto !important;
 }
 .mp-tour-step {
   display: flex; align-items: center; gap: 6px;
   font: 600 9.5px/1 var(--k-font-pixel, monospace);
-  letter-spacing: 1px; color: #ebd0df; margin-bottom: 6px;
+  letter-spacing: 1px; color: #ebd0df; margin-bottom: 7px;
 }
 .mp-tour-dots { display: flex; gap: 4px; margin-left: auto; }
-.mp-tour-dots i { width: 6px; height: 6px; border-radius: 0; background: #43303f; }
+.mp-tour-dots i { width: 6px; height: 6px; border-radius: 0; background: #4c364f; }
 .mp-tour-dots i.on { background: #d483b2; }
-.mp-tour-title { font: 600 13px/1.4 var(--k-font-body, sans-serif); color: #fdf4f9; margin-bottom: 5px; }
-.mp-tour-text { font: 11.5px/1.65 var(--k-font-body, sans-serif); color: #cbb7c4; }
+.mp-tour-title { font: 600 13px/1.4 var(--k-font-body, sans-serif); color: #f7eef3; margin-bottom: 5px; }
+.mp-tour-text { font: 11.5px/1.65 var(--k-font-body, sans-serif); color: #c7b4c0; text-wrap: pretty; }
 .mp-tour-text b { color: #ebd0df; font-weight: 600; }
-.mp-tour-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.mp-tour-foot { display: flex; align-items: center; gap: 7px; margin-top: 12px; }
 .mp-tour-skip {
-  border: 0 !important; background: transparent !important; color: #998292 !important;
+  border: 0 !important; background: transparent !important; color: #9a8595 !important;
   font: 10.5px/1.4 var(--k-font-body, sans-serif); text-decoration: underline;
   text-underline-offset: 2px; cursor: pointer; padding: 4px 2px; margin-right: auto;
 }
 .mp-tour-skip:hover { color: #ebd0df !important; }
 .mp-tour-nav {
-  min-height: 32px; padding: 5px 11px;
-  border: 2px solid #593e52 !important; border-radius: 2px !important;
-  background: #241c29 !important; color: #efe6ec !important;
+  min-height: 34px; padding: 5px 12px;
+  border: 2px solid #593e58 !important; border-radius: 4px !important;
+  background: #231b2b !important; color: #f3eaf0 !important;
   font: 600 10.5px/1.2 var(--k-font-pixel, monospace);
-  box-shadow: 2px 2px 0 #09060b; cursor: pointer;
+  box-shadow: 2px 2px 0 #0a070d; cursor: pointer;
 }
 .mp-tour-nav.primary {
   border-color: #d483b2 !important;
-  background: #984e79 !important;
-  color: #fdf2f8 !important;
+  background: #914a74 !important;
+  color: #f8edf4 !important;
 }
 
-/* 防止 SillyTavern 全局表单 CSS 拉伸月相弹窗与面板内的复选框/单选框 */
+/* 防止酒馆全局 CSS 拉伸复选框/单选框 */
 #moon-modal-mask input[type="checkbox"],
 #moon-modal-mask input[type="radio"],
 #moon-phase-panel input[type="checkbox"],
 #moon-phase-panel input[type="radio"] {
-  width: 16px !important;
-  height: 16px !important;
-  min-width: 16px !important;
-  min-height: 16px !important;
-  max-width: 16px !important;
-  max-height: 16px !important;
-  flex: 0 0 16px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  accent-color: #d483b2 !important;
-  vertical-align: middle !important;
+  width: 16px !important; height: 16px !important;
+  min-width: 16px !important; min-height: 16px !important;
+  max-width: 16px !important; max-height: 16px !important;
+  flex: 0 0 16px !important; margin: 0 !important; padding: 0 !important;
+  accent-color: #d483b2 !important; vertical-align: middle !important;
 }
 
-/* ── 掌机雾面黑粉实体机身壳 ─────────────────────────────────────────────── */
+/* ══ 机身外壳：纯粹两段式黑粉 Game Boy 实机轮廓 ══ */
 #moon-phase-mask #moon-phase-panel {
   position: relative !important;
   display: flex !important;
   flex-direction: column !important;
   padding: 0 !important;
   overflow: hidden !important;
-  background-color: var(--k-ink-1) !important;
-  background-image:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, .016) 0 1px, transparent 1px 4px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 4px),
-    linear-gradient(180deg, var(--k-ink-2) 0%, var(--k-ink-1) 48%, var(--k-ink-0) 100%) !important;
-  border: 3px solid var(--k-border) !important;
-  outline: 3px solid #0b080d !important;
-  border-radius: 8px 8px 32px 8px !important;
-  max-width: 492px !important;
+  width: min(504px, 95vw) !important;
+  max-width: 504px !important;
+  max-height: 94dvh !important;
+  background-color: #1e1726 !important;
+  background-image: linear-gradient(180deg, #2b2134 0%, #1e1726 56%, #16111d 100%) !important;
+  border: 3px solid #6b4c68 !important;
+  outline: 3px solid #0b080f !important;
+  border-radius: 20px 20px 62px 20px !important;
   color: var(--k-fg) !important;
   font-family: var(--k-font-body) !important;
   font-size: 12px !important;
-  line-height: 1.6 !important;
-  /* 干净的实体塑料倒角 + 利落硬阴影，去掉刺眼的霓虹光晕 */
+  line-height: 1.55 !important;
+  text-wrap: pretty;
   box-shadow:
-    inset 2px 2px 0 rgba(235, 208, 223, .12),
-    inset -3px -3px 0 rgba(8, 5, 10, .82),
-    7px 7px 0 rgba(8, 5, 10, .78) !important;
+    inset 3px 3px 0 rgba(235, 208, 223, .16),
+    inset -5px -5px 0 #0d0911,
+    0 26px 60px rgba(9, 6, 12, .88) !important;
   overscroll-behavior: contain !important;
   -webkit-overflow-scrolling: touch;
 }
 #moon-phase-panel :is(button, input, select, textarea) { font-family: inherit; }
-#moon-phase-panel :is(button, .mp-menu-card, .mp-fold-head, .mp-lcd-quick-tab, .mp-os-nav-btn, .mp-os-btab):focus-visible {
+#moon-phase-panel :is(button, .mp-menu-card, .mp-fold-head, .mp-lcd-quick-tab):focus-visible {
   outline: 2px solid var(--k-accent-2) !important;
   outline-offset: 1px !important;
 }
 
-/* ── 顶部掌机上盖铭牌 ───────────────────────────────────────────────────── */
+/* 隐藏旧版外置侧栏与外置底栏，保持 100% 纯两段式掌机 */
+#moon-phase-mask .mp-os-nav,
+#moon-phase-mask .mp-os-bottom-nav { display: none !important; }
+#moon-phase-mask .mp-os-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  overflow: hidden;
+}
+#moon-phase-mask .mp-os-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 16px 18px !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #5b4059 transparent;
+}
+
+/* ── 极简机身顶部铭牌 ───────────────────────────────────────────────────── */
 #moon-phase-mask .mp-os-hud.mp-head {
   position: relative !important;
   flex: 0 0 auto;
   display: flex !important;
   align-items: center !important;
-  gap: 9px !important;
+  gap: 8px !important;
   margin: 0 !important;
-  padding: 9px 14px 10px !important;
-  background: linear-gradient(180deg, #271e2c 0%, #1a141f 100%) !important;
-  border-bottom: 3px solid var(--k-border-soft) !important;
-  box-shadow: inset 0 1px 0 rgba(235, 208, 223, .10) !important;
+  padding: 10px 16px 6px !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
 }
-#moon-phase-panel .mp-head::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: -3px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent 0%, rgba(var(--k-accent-rgb), .52) 50%, transparent 100%);
-  pointer-events: none;
-}
+#moon-phase-panel .mp-head::after { display: none !important; }
 #moon-phase-panel .mp-update-hitbox {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
-  gap: 9px !important;
+  gap: 7px !important;
   min-width: 0 !important;
   overflow: hidden !important;
-  min-height: 36px;
+  height: auto !important;
+  min-height: 0 !important;
+  margin: 0 !important;
   flex: 1 1 0% !important;
   max-width: none !important;
   padding: 0 !important;
@@ -9911,464 +9910,290 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   cursor: pointer;
 }
 #moon-phase-panel .mp-head .mp-title-orb {
-  flex: 0 0 32px !important;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  background: #2b2030;
-  border: 2px solid var(--k-border);
-  border-radius: 2px;
-  box-shadow: 2px 2px 0 var(--k-shadow);
-  font-size: 17px !important;
-  line-height: 1 !important;
-  filter: none !important;
+  flex: 0 0 24px !important;
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  background: transparent; border: 0; box-shadow: none;
+  font-size: 16px !important; line-height: 1 !important; filter: none !important;
 }
-#moon-phase-panel .mp-brand { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+#moon-phase-panel .mp-brand {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  text-align: left !important;
+}
+#moon-phase-panel .mp-update-hitbox .mp-title,
 #moon-phase-panel .mp-head .mp-title {
   display: block !important;
   flex: 0 0 auto !important;
-  width: auto !important;
-  font: 600 13px/1.25 var(--k-font-pixel) !important;
-  letter-spacing: .6px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  font: 600 12px/1.2 var(--k-font-pixel) !important;
+  letter-spacing: .4px !important;
   color: var(--k-accent-2) !important;
-  text-shadow: 2px 2px 0 #110c14 !important;
-  text-transform: none !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  max-width: 100%;
+  text-shadow: 1px 1px 0 #110c14 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
 }
 #moon-phase-panel .mp-head .mp-brand-sub {
+  display: block !important;
   flex: 0 0 auto !important;
-  font: 9.5px/1.35 var(--k-font-body);
-  color: var(--k-fg-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
+  height: auto !important;
+  max-width: 100% !important;
+  font: 9px/1.25 var(--k-font-body) !important;
+  color: var(--k-fg-3) !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
 }
 #moon-phase-panel .mp-head .mp-badge {
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 7px !important;
   border-radius: 2px !important;
-  border: 2px solid var(--k-border) !important;
-  background: #251c29 !important;
+  border: 1px solid #6b4c68 !important;
+  background: #15101c !important;
   color: var(--k-accent-2) !important;
-  font: 600 9.5px/1.25 var(--k-font-pixel) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  white-space: nowrap;
-  cursor: pointer;
+  font: 600 9.5px/1.15 var(--k-font-pixel) !important;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none !important;
+  white-space: nowrap; cursor: pointer;
 }
-#moon-phase-panel .mp-head .mp-badge:hover {
-  border-color: var(--k-accent) !important;
-  background: #312336 !important;
-}
-#moon-phase-panel .mp-head .mp-badge.has-update {
-  border-color: var(--k-accent) !important;
-  background: #382334 !important;
-  color: #f8e8f1 !important;
-}
+#moon-phase-panel .mp-head .mp-badge:hover { border-color: var(--k-accent) !important; }
 #moon-phase-panel .mp-head .mp-badge-new {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: #d483b2;
-  color: #1c131d;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 1px 4px; border-radius: 1px;
+  background: #d483b2; color: #19101a;
   font: 600 8.5px/1.1 var(--k-font-pixel);
-  letter-spacing: 0;
 }
 #moon-phase-panel .mp-head .mp-close {
-  width: 36px !important;
-  height: 36px !important;
-  flex: 0 0 36px;
-  display: grid;
-  place-items: center;
-  padding: 0 !important;
-  border: 2px solid var(--k-border) !important;
-  border-radius: 2px !important;
-  background: #271e2b !important;
-  color: var(--k-fg-2) !important;
-  font: 600 13px/1 var(--k-font-pixel) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  cursor: pointer;
+  width: 28px !important; height: 28px !important; flex: 0 0 28px;
+  display: grid; place-items: center; padding: 0 !important;
+  border: 2px solid #593e58 !important; border-radius: 4px !important;
+  background: #231a2b !important; color: var(--k-fg-2) !important;
+  font: 600 12px/1 var(--k-font-pixel) !important;
+  box-shadow: none !important; cursor: pointer;
 }
 #moon-phase-panel .mp-head .mp-close:hover {
   background: var(--k-accent-deep) !important;
-  color: #fff6fa !important;
+  color: #f8eef4 !important;
   border-color: var(--k-accent) !important;
 }
-#moon-phase-panel .mp-head .mp-close:active { transform: translate(2px, 2px); box-shadow: none !important; }
 
-/* ── 两栏掌机 OS 骨架（桌面左侧模块槽 + 右侧掌机主体） ────────────────────── */
-#moon-phase-mask .mp-os-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 178px minmax(0, 1fr);
-  overflow: hidden;
-}
-#moon-phase-mask .mp-os-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 11px 9px 18px;
-  border-right: 3px solid var(--k-border-soft);
-  background: linear-gradient(180deg, #141017 0%, #100c12 100%);
-  overflow-y: auto;
-}
-#moon-phase-mask .mp-os-nav-section {
-  font: 600 9.5px/1.3 var(--k-font-pixel);
-  letter-spacing: 1px;
-  color: var(--k-fg-3);
-  padding: 2px 6px 6px;
-  border-bottom: 1px dashed var(--k-line);
-  margin-bottom: 2px;
-}
-#moon-phase-mask .mp-os-nav-btn {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 40px;
-  padding: 7px 9px;
-  border: 2px solid #302435;
-  border-radius: 2px;
-  background: #1b1520;
-  color: var(--k-fg-2);
-  font: 600 11.5px/1.2 var(--k-font-pixel);
-  text-align: left;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--k-shadow);
-  transition: transform 80ms var(--k-step), border-color 80ms var(--k-step), background 80ms var(--k-step);
-}
-#moon-phase-mask .mp-os-nav-btn:hover {
-  border-color: var(--k-border);
-  background: #261d2b;
-  color: var(--k-fg);
-}
-#moon-phase-mask .mp-os-nav-btn:active { transform: translate(2px, 2px); box-shadow: none; }
-#moon-phase-mask .mp-os-nav-btn.active {
-  background: linear-gradient(90deg, #3a2436 0%, #261a27 100%);
-  border-color: var(--k-accent);
-  color: #faf0f5;
-  box-shadow: inset 4px 0 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
-}
-#moon-phase-mask .mp-os-nav-btn.active::before {
-  content: "▶";
-  font: 600 8.5px/1 var(--k-font-pixel);
-  color: var(--k-accent);
-  margin-right: -3px;
-}
-#moon-phase-mask .mp-os-nav-ico { flex: 0 0 17px; display: inline-flex; align-items: center; justify-content: center; color: var(--k-accent); opacity: .9; }
-#moon-phase-mask .mp-os-nav-lbl { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#moon-phase-mask .mp-os-nav-num {
-  padding: 1px 4px;
-  border: 1px solid #443140;
-  background: #140f17;
-  font: 600 8.5px/1.2 var(--k-font-pixel);
-  color: var(--k-fg-3);
-}
-#moon-phase-mask .mp-os-nav-btn.active .mp-os-nav-num {
-  border-color: var(--k-accent);
-  background: var(--k-accent);
-  color: #1a1119;
-}
-#moon-phase-mask .mp-os-nav-foot {
-  margin-top: auto;
-  padding-top: 10px;
-  border-top: 2px dashed #372836;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-#moon-phase-mask .mp-os-nav-util {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 34px;
-  padding: 6px 9px;
-  border: 2px solid #392938;
-  border-radius: 2px;
-  background: #1b1520;
-  color: var(--k-fg-2);
-  font: 600 10.5px/1.2 var(--k-font-pixel);
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--k-shadow);
-}
-#moon-phase-mask .mp-os-nav-util:hover { border-color: var(--k-accent); color: var(--k-accent-2); }
-#moon-phase-mask .mp-os-nav-util small { font: 9px/1 var(--k-font-pixel); color: var(--k-fg-3); }
-#moon-phase-mask .mp-os-nav-util.is-ok small { color: #8ad6ad; }
-
-#moon-phase-mask .mp-os-main {
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 10px 14px 14px;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--k-border) #141017;
-}
-#moon-phase-mask .mp-os-main::-webkit-scrollbar { width: 7px; }
-#moon-phase-mask .mp-os-main::-webkit-scrollbar-track { background: #141017; border-left: 1px solid #2e2230; }
-#moon-phase-mask .mp-os-main::-webkit-scrollbar-thumb { background: #5a3e52; border: 1px solid var(--k-border); border-radius: 0; }
-#moon-phase-mask .mp-os-bottom-nav { display: none; }
-
-/* ── 顶部 3 模式卡带切换条（护眼哑光樱粉，不晃眼） ───────────────────────── */
-#moon-phase-panel .mp-display-mode-switch {
-  display: flex !important;
-  gap: 5px !important;
-  margin: 0 0 8px !important;
-  padding: 4px !important;
-  border: 2px solid var(--k-border-soft) !important;
-  border-radius: 2px !important;
-  background: var(--k-ink-0) !important;
-  box-shadow: inset 2px 2px 0 #09060b !important;
-}
-#moon-phase-panel .mp-display-mode-switch button {
-  flex: 1;
-  min-height: 36px !important;
-  padding: 5px 8px !important;
-  border: 2px solid #302435 !important;
-  border-radius: 2px !important;
-  background: #1b1520 !important;
-  color: var(--k-fg-2) !important;
-  font: 600 11px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .4px;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-display-mode-switch button:hover {
-  border-color: var(--k-border) !important;
-  color: var(--k-fg) !important;
-}
-#moon-phase-panel .mp-display-mode-switch button.active {
-  border-color: var(--k-accent) !important;
-  background: var(--k-accent-deep) !important;
-  color: #fdf2f8 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 232, 245, .22), 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-display-mode-switch button small {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 1px 4px;
-  border: 1px solid currentColor;
-  font: 600 8.5px/1.1 var(--k-font-pixel);
-  opacity: .8;
-  vertical-align: 1px;
-}
-#moon-phase-panel.mp-display-arcade .mp-guide,
-#moon-phase-panel.mp-display-pocket .mp-guide { display: none !important; }
-
-/* ── 紧凑单行指引条（把更多视觉空间留给掌机绿屏与实体键） ─────────────────── */
-#moon-phase-panel .mp-guide {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 9px;
-  padding: 7px 10px;
-  border: 2px solid var(--k-border-soft);
-  border-left: 4px solid var(--k-accent);
-  border-radius: 2px;
-  background: #1b1520;
-  box-shadow: 2px 2px 0 var(--k-shadow);
-}
-#moon-phase-panel .mp-guide.is-ok { border-left-color: #7eb894; }
-#moon-phase-panel .mp-guide-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; flex: 1; }
-#moon-phase-panel .mp-guide-eyebrow {
-  padding: 1px 5px;
-  border: 1px solid var(--k-border);
-  background: #271d2c;
-  font: 600 8.5px/1.3 var(--k-font-pixel);
-  color: var(--k-accent-2);
-  white-space: nowrap;
-}
-#moon-phase-panel .mp-guide.is-ok .mp-guide-eyebrow { border-color: #5b8c70; background: #17241e; color: #a7d9bc; }
-#moon-phase-panel .mp-guide-title { font: 600 11.5px/1.35 var(--k-font-body); color: var(--k-fg); }
-#moon-phase-panel .mp-guide-desc { font: 10px/1.45 var(--k-font-body); color: var(--k-fg-3); flex-basis: 100%; }
-#moon-phase-panel .mp-guide-link {
-  border: 0; background: transparent; color: var(--k-accent);
-  font: 10px/1.3 var(--k-font-pixel); text-decoration: underline; text-underline-offset: 2px;
-  cursor: pointer; padding: 0;
-}
-#moon-phase-panel .mp-guide-actions { display: flex; flex: 0 0 auto; }
-#moon-phase-panel .mp-guide-cta {
-  min-height: 34px;
-  padding: 6px 11px;
-  border: 2px solid var(--k-accent) !important;
-  border-radius: 2px !important;
-  background: var(--k-accent-deep) !important;
-  color: #fdf4f9 !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  white-space: nowrap;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-guide-cta:hover { background: #ad598a !important; }
-#moon-phase-panel .mp-guide-cta:active { transform: translate(2px, 2px); box-shadow: none !important; }
-
-/* ── 通用像素卡片 ────────────────────────────────────────────────────────── */
-#moon-phase-panel .mp-card {
-  background: #1b1520 !important;
-  border: 2px solid var(--k-border-soft) !important;
-  border-radius: 2px !important;
-  padding: 10px 12px !important;
-  margin-bottom: 9px !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-card-title {
-  display: flex; align-items: center; gap: 6px;
-  font: 600 11.5px/1.4 var(--k-font-pixel); color: var(--k-accent-2); margin-bottom: 6px;
-}
-#moon-phase-panel .mp-card-title small {
-  padding: 1px 5px; border: 1px solid var(--k-border-soft); background: #241c29;
-  font: 600 8.5px/1.2 var(--k-font-pixel); color: var(--k-fg-3); margin-left: auto;
-}
-
-/* ── 掌机上屏幕镜面外框 + 经典护眼复古绿屏（两级 ID 锁死权威） ──────────────── */
+/* ══ PART 1：唯一模拟屏镜面外框 + 四色阶点阵模拟屏 ══ */
 #moon-phase-mask #moon-phase-panel .mp-lcd-card {
   position: relative !important;
-  background: linear-gradient(180deg, #251d2a 0%, #17121b 100%) !important;
-  border: 3px solid var(--k-border) !important;
-  border-radius: 6px 6px 24px 6px !important;
-  padding: 9px 12px 12px !important;
-  margin-bottom: 10px !important;
-  box-shadow:
-    inset 2px 2px 0 rgba(235, 208, 223, .10),
-    inset -2px -2px 0 rgba(8, 5, 10, .82),
-    3px 3px 0 var(--k-shadow) !important;
+  background: #130f18 !important;
+  border: 3px solid #4c364f !important;
+  border-radius: 12px 12px 34px 12px !important;
+  padding: 9px 11px 12px !important;
+  margin: 0 0 14px !important;
+  box-shadow: inset 3px 3px 0 #0a070d !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-console-bezel {
   display: flex !important;
   justify-content: space-between !important;
   align-items: center !important;
   gap: 8px !important;
-  padding: 0 4px 7px !important;
-  margin-bottom: 7px !important;
-  border-bottom: 2px solid #362838 !important;
-  color: var(--k-fg-3) !important;
-  font: 600 9.5px/1.2 var(--k-font-pixel) !important;
+  padding: 0 2px 7px !important;
+  margin-bottom: 0 !important;
+  border-bottom: 0 !important;
+  color: #9c8697 !important;
+  font: 600 9px/1 var(--k-font-pixel) !important;
   letter-spacing: .8px !important;
 }
-#moon-phase-panel .mp-bezel-brand {
-  color: var(--k-fg-2);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+#moon-phase-panel .mp-bezel-brand { color: #b59ead; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #moon-phase-panel .mp-power-led {
   display: inline-flex !important; align-items: center !important; gap: 5px !important;
   color: var(--k-accent-2) !important; font: 600 9px/1 var(--k-font-pixel) !important;
 }
 #moon-phase-panel .mp-power-led i {
   display: inline-block !important; width: 7px !important; height: 7px !important;
-  border-radius: 50% !important;
-  background: var(--k-accent) !important;
+  border-radius: 50% !important; background: var(--k-accent) !important;
   box-shadow: 0 0 5px rgba(var(--k-accent-rgb), .55) !important;
+  animation: mp-led-breathe 3s ease-in-out infinite;
 }
 
-/* 复古护眼绿屏本体（默认 green；在 设置→外观与阅读 切换暗樱屏时切 .mp-lcd-pink） */
+/* 唯一模拟屏本体（严守 scroll.test.mjs：contain:paint + isolation + 仅 ::before 点阵） */
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen {
   position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
   overflow: hidden !important;
   contain: paint !important;
   isolation: isolate !important;
-  padding: 10px 11px !important;
+  padding: 0 !important;
   background: var(--k-lcd) !important;
-  border: 3px solid #19221a !important;
-  border-radius: 3px !important;
+  border: 3px solid #18241a !important;
+  border-radius: 4px !important;
   color: var(--k-lcd-hi) !important;
-  font: 12.5px/1.55 var(--k-font-pixel) !important;
-  box-shadow:
-    inset 3px 3px 0 rgba(20, 28, 21, .26),
-    inset -2px -2px 0 rgba(196, 212, 174, .28) !important;
+  font: 12px/1.5 var(--k-font-pixel) !important;
+  box-shadow: inset 3px 3px 0 rgba(20, 30, 22, .25) !important;
   -webkit-font-smoothing: none !important;
   image-rendering: pixelated !important;
 }
 #moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-screen {
-  border-color: var(--k-border) !important;
-  box-shadow: inset 3px 3px 0 rgba(8, 5, 10, .60), inset -1px -1px 0 rgba(212, 131, 178, .15) !important;
+  border-color: #6b4c68 !important;
+  box-shadow: inset 3px 3px 0 rgba(9, 6, 12, .62) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen::before {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: 6;
   pointer-events: none;
-  background-image: radial-gradient(rgba(27, 37, 28, .085) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(24, 36, 26, .085) 1px, transparent 1px);
   background-size: 3px 3px;
 }
 #moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-screen::before {
-  background-image:
-    repeating-linear-gradient(0deg, rgba(212, 131, 178, .045) 0 1px, transparent 1px 3px),
-    radial-gradient(rgba(212, 131, 178, .06) 1px, transparent 1px);
-  background-size: 100% 3px, 4px 4px;
+  background-image: radial-gradient(rgba(212, 131, 178, .055) 1px, transparent 1px);
+  background-size: 3px 3px;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen > * {
   position: relative;
   z-index: 1;
-  color: var(--k-lcd-hi) !important;
-  text-shadow: none !important;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen :is(div, span, b, nav, section, header, small, strong) {
+
+/* 屏内固定顶栏（左上标题，右上「全屏」+「⚙ 设置 / ◀ 返回」） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head {
+  flex: 0 0 auto;
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 5px 8px !important;
+  background: var(--k-lcd-inv-bg) !important;
+  color: var(--k-lcd-inv-fg) !important;
+  border: 0 !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head > span {
+  color: var(--k-lcd-inv-fg) !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-head-acts {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-head-btn {
+  padding: 2px 7px !important;
+  min-height: 22px;
+  border: 1px solid var(--k-lcd-inv-fg) !important;
+  border-radius: 1px !important;
+  background: transparent !important;
+  color: var(--k-lcd-inv-fg) !important;
+  font: 600 10px/1.2 var(--k-font-pixel) !important;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-head-btn:hover,
+#moon-phase-mask #moon-phase-panel .mp-lcd-head-btn.on {
+  background: var(--k-lcd-inv-fg) !important;
+  color: var(--k-lcd-inv-bg) !important;
+}
+
+/* 屏内顶部 3 模式切换条（系统面板 / 街机小游戏 / 卡带机 — 完整保留卡带机！） */
+#moon-phase-mask #moon-phase-panel .mp-display-mode-switch {
+  flex: 0 0 auto;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+  margin: 0 !important;
+  padding: 4px 6px !important;
+  border: 0 !important;
+  border-bottom: 1.5px solid var(--k-lcd-ink) !important;
+  border-radius: 0 !important;
+  background: var(--k-lcd-2) !important;
+  box-shadow: none !important;
+}
+#moon-phase-mask #moon-phase-panel.mp-display-arcade .mp-display-mode-switch,
+#moon-phase-mask #moon-phase-panel.mp-display-pocket .mp-display-mode-switch {
+  background: #1b1423 !important;
+  border: 2px solid #4c364f !important;
+  border-radius: 4px !important;
+  margin-bottom: 8px !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-display-mode-switch button {
+  min-height: 26px !important;
+  padding: 3px 4px !important;
+  border: 1px solid var(--k-lcd-line) !important;
+  border-radius: 1px !important;
+  background: rgba(24, 36, 26, .07) !important;
+  color: var(--k-lcd-hi) !important;
+  font: 600 10px/1.2 var(--k-font-pixel) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#moon-phase-mask #moon-phase-panel .mp-display-mode-switch button.active {
+  background: var(--k-lcd-inv-bg) !important;
+  border-color: var(--k-lcd-inv-bg) !important;
+  color: var(--k-lcd-inv-fg) !important;
+}
+#moon-phase-mask #moon-phase-panel.mp-display-arcade .mp-display-mode-switch button,
+#moon-phase-mask #moon-phase-panel.mp-display-pocket .mp-display-mode-switch button {
+  background: #231b2c !important;
+  border-color: #4d374e !important;
+  color: #c7b4c0 !important;
+}
+#moon-phase-mask #moon-phase-panel.mp-display-arcade .mp-display-mode-switch button.active,
+#moon-phase-mask #moon-phase-panel.mp-display-pocket .mp-display-mode-switch button.active {
+  background: var(--k-accent-deep) !important;
+  border-color: var(--k-accent-2) !important;
+  color: #f8edf4 !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-display-mode-switch button small { display: none !important; }
+
+/* 屏内可顺滑滚动主视口（放动态壁纸 + 角色档案流 + 菜单 / 屏内设置） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-viewport {
+  flex: 1 1 auto;
+  height: min(392px, 47dvh);
+  max-height: min(416px, 51dvh);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--k-lcd-ink) var(--k-lcd-2);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-viewport::-webkit-scrollbar { width: 6px; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-viewport::-webkit-scrollbar-track { background: var(--k-lcd-2); }
+#moon-phase-mask #moon-phase-panel .mp-lcd-viewport::-webkit-scrollbar-thumb { background: var(--k-lcd-ink); }
+
+#moon-phase-mask #moon-phase-panel .mp-lcd-home-wrap {
+  padding: 6px 8px 8px;
+  color: var(--k-lcd-hi) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-home-wrap :is(div, span, b, nav, section, header, small, strong) {
   border-color: var(--k-lcd-line) !important;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen :is(button, select) {
+#moon-phase-mask #moon-phase-panel .mp-lcd-home-wrap :is(button, select) {
   border: 1px solid var(--k-lcd-line) !important;
   background: var(--k-lcd-2) !important;
   color: var(--k-lcd-hi) !important;
-  border-radius: 0 !important;
+  border-radius: 1px !important;
   font-family: var(--k-font-pixel) !important;
   box-shadow: none !important;
 }
 
-/* 绿屏顶部反色标题条 */
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head {
-  display: flex !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  gap: 8px !important;
-  margin: -2px -2px 7px !important;
-  padding: 4px 8px !important;
-  background: var(--k-lcd-inv-bg) !important;
-  color: var(--k-lcd-inv-fg) !important;
-  border: 0 !important;
-  font: 600 11px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .5px !important;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head span,
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head b {
-  color: var(--k-lcd-inv-fg) !important;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen-head b {
-  padding: 1px 5px !important;
-  border: 1px solid var(--k-lcd-inv-fg) !important;
-  font-size: 9px !important;
-}
-
-/* 绿屏 4 页快捷页签（主页 / 角色 / 事件 / 字数） */
+/* 屏内 4 页直达页签（档案 / 详情 / 事件 / 字数） */
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs {
   display: grid !important;
   grid-template-columns: repeat(4, 1fr) !important;
-  gap: 4px !important;
-  margin: 0 0 7px !important;
-  padding-bottom: 7px !important;
+  gap: 3px !important;
+  margin: 0 0 6px !important;
+  padding-bottom: 5px !important;
   border-bottom: 1px dashed var(--k-lcd-line) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab {
-  min-height: 28px;
-  padding: 3px 2px !important;
+  min-height: 25px;
+  padding: 2px !important;
   border: 1px solid var(--k-lcd-line) !important;
-  background: rgba(27, 37, 28, .06) !important;
+  background: rgba(24, 36, 26, .06) !important;
   color: var(--k-lcd-hi) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
+  font: 600 10px/1.2 var(--k-font-pixel) !important;
   cursor: pointer;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab.active {
@@ -10377,649 +10202,606 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   border-color: var(--k-lcd-inv-bg) !important;
 }
 
-/* 屏内状态速览条（更紧凑，把黄金区域留给屏内 RPG 主菜单） */
-#moon-phase-mask #moon-phase-panel .mp-lcd-top-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 2px 0 6px;
-  border-bottom: 1px dashed var(--k-lcd-line) !important;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-diff-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-summary-box {
-  padding: 6px 8px;
-  margin-top: 6px;
-  border: 1px solid var(--k-lcd-line) !important;
-  background: rgba(27, 37, 28, .06);
-  font-size: 11px;
-  line-height: 1.4;
-}
-#moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-lcd-summary-box {
+/* ── 循环像素月夜湖景动态壁纸（无人物小人，百搭全角色卡） ── */
+#moon-phase-mask #moon-phase-panel .mp-pixel-wall-wrap {
+  position: relative;
+  margin: 0 0 6px;
+  border: 2px solid var(--k-lcd-ink) !important;
   background: var(--k-lcd-2);
+  overflow: hidden;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-summary-head {
-  font-weight: 600;
-  margin-bottom: 4px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px dashed var(--k-lcd-line) !important;
-  padding-bottom: 3px;
-  color: var(--k-lcd-hi) !important;
+#moon-phase-mask #moon-phase-panel .mp-pixel-wall-canvas {
+  display: block;
+  width: 100%;
+  height: 112px;
+  image-rendering: pixelated;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-summary-head span:last-child {
-  padding: 0 5px;
+#moon-phase-mask #moon-phase-panel .mp-pixel-wall-wrap.is-tall .mp-pixel-wall-canvas {
+  height: 176px;
+}
+#moon-phase-mask #moon-phase-panel .mp-pixel-wall-badges {
+  position: absolute;
+  top: 5px; left: 6px; right: 6px;
+  display: flex; justify-content: space-between; gap: 6px;
+  pointer-events: none;
+}
+#moon-phase-mask #moon-phase-panel .mp-pixel-wall-tag {
+  padding: 1px 6px;
   background: var(--k-lcd-inv-bg);
   color: var(--k-lcd-inv-fg) !important;
-  font-size: 10px;
+  font: 600 9.5px/1.25 var(--k-font-pixel);
+  max-width: 55%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 屏内时间栏 */
+#moon-phase-mask #moon-phase-panel .mp-lcd-top-strip {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 4px 8px; padding: 2px 0 5px;
+  border-bottom: 1px dashed var(--k-lcd-line) !important;
+  font-size: 10.5px; font-weight: 600;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-diff-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; }
+
+/* ── 有档案直接弹出：可向下滑动的多人角色档案流 ── */
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-feed {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 6px 0;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-cue {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 9.5px; color: var(--k-lcd-muted) !important;
+  padding-bottom: 3px; border-bottom: 1px dashed var(--k-lcd-line) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-card {
+  border: 1.5px solid var(--k-lcd-ink) !important;
+  background: rgba(24, 36, 26, .06);
+  padding: 7px 8px;
+  display: flex; flex-direction: column; gap: 5px;
+  cursor: pointer;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-card.is-focus {
+  border-width: 2px !important;
+  box-shadow: 2px 2px 0 rgba(24, 36, 26, .26);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-hd {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  padding-bottom: 3px; border-bottom: 1px dashed var(--k-lcd-line) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-name {
+  font-size: 12px; font-weight: 600; color: var(--k-lcd-hi) !important;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-pres {
+  font-style: normal; font-size: 9px; padding: 1px 4px;
+  background: var(--k-lcd-inv-bg); color: var(--k-lcd-inv-fg) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-pres.off {
+  background: transparent; color: var(--k-lcd-muted) !important;
+  border: 1px solid var(--k-lcd-line);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-hearts {
+  font-size: 11px; letter-spacing: 1px; color: var(--k-lcd-hi) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-voice {
+  padding: 4px 6px; border-left: 3px solid var(--k-lcd-ink) !important;
+  background: rgba(24, 36, 26, .06);
+  font: 10.5px/1.45 var(--k-font-body); color: var(--k-lcd-hi) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-dossier-ft {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 9.5px; color: var(--k-lcd-muted) !important;
+}
+
+#moon-phase-mask #moon-phase-panel .mp-lcd-summary-box {
+  padding: 7px 8px; margin: 6px 0;
+  border: 1px solid var(--k-lcd-line) !important;
+  background: rgba(24, 36, 26, .06);
+  font-size: 11px; line-height: 1.45;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 10px;
 }
 #moon-phase-mask #moon-phase-panel .mp-rpg-stat-row {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  margin: 2px 0 !important;
-  font-size: 11px !important;
-  line-height: 1.3 !important;
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  margin: 1px 0 !important; font-size: 10.5px !important; line-height: 1.25 !important;
 }
-#moon-phase-mask #moon-phase-panel .mp-rpg-stat-label {
-  flex: 0 0 34px !important;
-  font-weight: 600 !important;
-  color: var(--k-lcd-ink) !important;
-}
+#moon-phase-mask #moon-phase-panel .mp-rpg-stat-label { flex: 0 0 30px !important; font-weight: 600 !important; color: var(--k-lcd-ink) !important; }
 #moon-phase-mask #moon-phase-panel .mp-rpg-stat-bar {
-  flex: 1 !important;
-  height: 8px !important;
-  padding: 1px !important;
-  border: 1px solid var(--k-lcd-ink) !important;
-  background: rgba(27, 37, 28, .10) !important;
-  margin: 0 6px !important;
-  box-sizing: border-box !important;
+  flex: 1 !important; height: 7px !important; padding: 1px !important;
+  border: 1px solid var(--k-lcd-ink) !important; background: rgba(24, 36, 26, .10) !important;
+  margin: 0 5px !important; box-sizing: border-box !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-rpg-stat-fill {
   height: 100% !important;
-  background: repeating-linear-gradient(90deg, var(--k-lcd-ink) 0 6px, transparent 6px 8px) !important;
+  background: repeating-linear-gradient(90deg, var(--k-lcd-ink) 0 5px, transparent 5px 7px) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-rpg-stat-val {
-  font-variant-numeric: tabular-nums;
-  min-width: 32px;
-  text-align: right;
-  color: var(--k-lcd-hi) !important;
-  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums; min-width: 30px; text-align: right;
+  color: var(--k-lcd-hi) !important; font-weight: 600 !important;
 }
 
-/* ── 绿屏内置 RPG 游戏主菜单（光标 ▶ + 反色选中条 + 底部实时说明） ─────────── */
+/* 屏内紧凑指引条（兼容 U01） */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-guide {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 6px 0; padding: 6px 7px;
+  border: 1px dashed var(--k-lcd-line) !important;
+  background: rgba(24, 36, 26, .06) !important;
+  box-shadow: none !important;
+}
+#moon-phase-panel .mp-guide-main { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; flex: 1; }
+#moon-phase-panel .mp-guide-eyebrow {
+  padding: 1px 4px; background: var(--k-lcd-inv-bg); color: var(--k-lcd-inv-fg) !important;
+  font: 600 8.5px/1.2 var(--k-font-pixel); white-space: nowrap;
+}
+#moon-phase-panel .mp-guide-title { font: 600 10.5px/1.3 var(--k-font-body); color: var(--k-lcd-hi) !important; }
+#moon-phase-panel .mp-guide-desc { display: none; }
+#moon-phase-panel .mp-guide-link {
+  border: 0 !important; background: transparent !important; color: var(--k-lcd-ink) !important;
+  font: 9.5px/1.2 var(--k-font-pixel); text-decoration: underline; cursor: pointer; padding: 0;
+}
+#moon-phase-panel .mp-guide-cta {
+  min-height: 28px; padding: 4px 8px !important;
+  border: 1.5px solid var(--k-lcd-ink) !important;
+  background: var(--k-lcd-inv-bg) !important; color: var(--k-lcd-inv-fg) !important;
+  font: 600 10px/1.2 var(--k-font-pixel) !important;
+  white-space: nowrap; cursor: pointer;
+}
+
+/* 屏内 RPG 指令主菜单 */
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-home {
-  margin-top: 8px !important;
-  padding-top: 7px !important;
-  border-top: 2px solid var(--k-lcd-ink) !important;
+  margin-top: 7px !important; padding-top: 6px !important;
+  border-top: 1.5px solid var(--k-lcd-ink) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 6px !important;
-  margin: 0 0 6px !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  letter-spacing: .6px !important;
-  color: var(--k-lcd-hi) !important;
-  text-shadow: none !important;
+  display: flex !important; align-items: center !important; justify-content: space-between !important;
+  margin: 0 0 5px !important; font: 600 10px/1.2 var(--k-font-pixel) !important; color: var(--k-lcd-hi) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label::before,
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label::after { display: none !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label small {
-  font-size: 9.5px;
-  font-weight: 400;
-  color: var(--k-lcd-muted) !important;
-}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-label small { font-size: 9px; color: var(--k-lcd-muted) !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-grid {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 5px !important;
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card {
-  position: relative !important;
-  min-height: 44px !important;
-  width: 100% !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 7px !important;
-  padding: 6px 8px !important;
-  border: 1px solid var(--k-lcd-line) !important;
-  border-radius: 0 !important;
-  background: rgba(27, 37, 28, .05) !important;
-  color: var(--k-lcd-hi) !important;
-  box-shadow: none !important;
-  text-align: left !important;
-  cursor: pointer;
-  transition: none !important;
+  min-height: 40px !important; width: 100% !important;
+  display: flex !important; align-items: center !important; gap: 5px !important;
+  padding: 5px 6px !important;
+  border: 1px solid var(--k-lcd-line) !important; border-radius: 1px !important;
+  background: rgba(24, 36, 26, .05) !important; color: var(--k-lcd-hi) !important;
+  text-align: left !important; cursor: pointer;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card::before { display: none !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card::before,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-icon,
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card > i { display: none !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card .mp-rpg-cursor {
-  flex: 0 0 11px;
-  font: 600 11px/1 var(--k-font-pixel);
-  color: transparent;
+  flex: 0 0 10px; font: 600 10px/1 var(--k-font-pixel); color: transparent;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor,
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover {
-  background: var(--k-lcd-inv-bg) !important;
-  border-color: var(--k-lcd-inv-bg) !important;
+  background: var(--k-lcd-inv-bg) !important; border-color: var(--k-lcd-inv-bg) !important;
   color: var(--k-lcd-inv-fg) !important;
-  transform: none !important;
-  box-shadow: 2px 2px 0 rgba(27, 37, 28, .28) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor .mp-rpg-cursor,
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover .mp-rpg-cursor {
-  color: var(--k-lcd-inv-fg) !important;
-  animation: mp-cursor-blink 1.1s steps(1, end) infinite;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-icon {
-  display: none !important;
+  color: var(--k-lcd-inv-fg) !important; animation: mp-cursor-blink 1.1s steps(1, end) infinite;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card > span:nth-child(3) {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  flex: 1;
+  display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card b {
-  font: 600 11.5px/1.3 var(--k-font-pixel) !important;
-  color: inherit !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: 600 10.5px/1.25 var(--k-font-pixel) !important; color: inherit !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card small {
-  font: 9.5px/1.3 var(--k-font-body) !important;
-  color: var(--k-lcd-muted) !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
+  font: 9px/1.25 var(--k-font-body) !important; color: var(--k-lcd-muted) !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card.is-cursor small,
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover small {
-  color: var(--k-lcd-inv-fg) !important;
-  opacity: .88;
-}
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card > i {
-  display: none !important;
-}
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card:hover small { color: var(--k-lcd-inv-fg) !important; opacity: .88; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-ready-dot {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 0 4px;
-  border: 1px solid currentColor;
-  background: transparent !important;
-  color: inherit !important;
-  font: 600 8.5px/1.3 var(--k-font-pixel) !important;
-  font-style: normal;
-  box-shadow: none !important;
-  animation: none !important;
+  display: inline-block; margin-left: 3px; padding: 0 3px;
+  border: 1px solid currentColor; font: 600 8px/1.2 var(--k-font-pixel) !important; font-style: normal;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc {
-  margin-top: 6px;
-  padding: 5px 7px;
-  border: 1px dashed var(--k-lcd-line) !important;
-  background: rgba(27, 37, 28, .07);
-  font: 10.5px/1.45 var(--k-font-body);
-  color: var(--k-lcd-hi) !important;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+  margin-top: 5px; padding: 4px 6px;
+  border: 1px dashed var(--k-lcd-line) !important; background: rgba(24, 36, 26, .06);
+  font: 10px/1.4 var(--k-font-body); display: flex; justify-content: space-between; align-items: center; gap: 6px;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc em {
-  font-style: normal;
-  font-family: var(--k-font-pixel);
-  font-size: 9.5px;
-  white-space: nowrap;
-  padding: 1px 5px;
-  background: var(--k-lcd-inv-bg);
-  color: var(--k-lcd-inv-fg) !important;
+  font-style: normal; font-family: var(--k-font-pixel); font-size: 9px;
+  white-space: nowrap; padding: 1px 4px; background: var(--k-lcd-inv-bg); color: var(--k-lcd-inv-fg) !important;
 }
 
-/* 像素月相图标 & 像素心情脸 & 角色详情页 */
+/* 像素图标与屏内子页 */
 #moon-phase-mask #moon-phase-panel .mp-moon-pixel i.lit { background: #eef3e3 !important; }
-#moon-phase-mask #moon-phase-panel .mp-moon-pixel i.shadow { background: #1b251c !important; }
+#moon-phase-mask #moon-phase-panel .mp-moon-pixel i.shadow { background: #18241a !important; }
 #moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-moon-pixel i.lit { background: var(--k-lcd-ink) !important; }
 #moon-phase-mask #moon-phase-panel.mp-lcd-pink .mp-moon-pixel i.shadow { background: rgba(212, 131, 178, .22) !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-pixel-face { background: var(--k-lcd-2) !important; border: 1px solid var(--k-lcd-line) !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-pixel-face i.on { background: var(--k-lcd-ink) !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-character-head { margin-top: 2px !important; padding-bottom: 5px !important; border-bottom: 1px dashed var(--k-lcd-line) !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-stats { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 5px !important; padding: 6px 0 4px !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-stats span { padding: 4px 3px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .06) !important; text-align: center !important; font-size: 11px !important; color: var(--k-lcd-muted) !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-stats b { display: block !important; font-size: 13px !important; color: var(--k-lcd-hi) !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-voice { padding: 6px 8px !important; margin-top: 5px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .05) !important; line-height: 1.6 !important; font-size: 11.5px !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-voice small { display: inline-block; color: var(--k-lcd-ink) !important; font-size: 10px !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 4px; padding: 4px 7px; border: 1px solid var(--k-lcd-line) !important; border-left: 3px solid var(--k-lcd-ink) !important; background: rgba(27, 37, 28, .05) !important; color: var(--k-lcd-muted) !important; font-size: 10.5px; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip b { color: var(--k-lcd-hi) !important; font-weight: 600; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-event-entry { padding: 6px 8px !important; margin: 5px 0 !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(27, 37, 28, .05) !important; font-size: 11.5px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats { display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 4px !important; padding: 5px 0 4px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats span { padding: 4px 2px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(24, 36, 26, .06) !important; text-align: center !important; font-size: 10.5px !important; color: var(--k-lcd-muted) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats b { display: block !important; font-size: 12.5px !important; color: var(--k-lcd-hi) !important; font-variant-numeric: tabular-nums; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-voice { padding: 5px 7px !important; margin-top: 5px !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(24, 36, 26, .05) !important; line-height: 1.55 !important; font-size: 11px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 4px; padding: 4px 6px; border: 1px solid var(--k-lcd-line) !important; border-left: 3px solid var(--k-lcd-ink) !important; background: rgba(24, 36, 26, .05) !important; font-size: 10px; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-event-entry { padding: 5px 7px !important; margin: 4px 0 !important; border: 1px solid var(--k-lcd-line) !important; background: rgba(24, 36, 26, .05) !important; font-size: 11px !important; }
 #moon-phase-mask #moon-phase-panel #moon-token-box,
 #moon-phase-mask #moon-phase-panel #moon-token-box * { color: var(--k-lcd-hi) !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-settle,
-#moon-phase-mask #moon-phase-panel .mp-lcd-inject { color: var(--k-lcd-muted) !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-pages,
-#moon-phase-mask #moon-phase-panel .mp-lcd-page { min-height: 220px !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-page { min-height: 180px !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-page-nav {
-  display: grid !important; grid-template-columns: 40px 1fr 40px !important;
-  align-items: center !important; gap: 8px !important;
-  margin-top: 6px !important; padding-top: 6px !important;
+  display: grid !important; grid-template-columns: 36px 1fr 36px !important;
+  align-items: center !important; gap: 6px !important;
+  margin-top: 6px !important; padding-top: 5px !important;
   border-top: 1px dashed var(--k-lcd-line) !important;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-page-nav button { min-height: 30px !important; min-width: 40px !important; display: grid !important; place-items: center !important; }
-#moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot { font-size: 9.5px !important; padding-top: 5px !important; border-top: 1px dashed var(--k-lcd-line) !important; color: var(--k-lcd-muted) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-page-nav button { min-height: 28px !important; min-width: 36px !important; display: grid !important; place-items: center !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot { font-size: 9px !important; padding-top: 4px !important; border-top: 1px dashed var(--k-lcd-line) !important; color: var(--k-lcd-muted) !important; text-align: center !important; }
 
-/* ── 紧贴绿屏下方的实体掌机操控 deck（十字键 + SELECT/START + 哑光粉 A/B 键）── */
-#moon-phase-mask #moon-phase-panel .mp-console-cluster {
-  display: grid !important;
-  grid-template-columns: auto 1fr auto !important;
-  align-items: center !important;
-  gap: 14px !important;
-  max-width: 680px !important;
-  margin: 0 auto 10px !important;
-  padding: 13px 20px 14px !important;
-  border: 2px solid var(--k-border-soft) !important;
-  border-radius: 6px 6px 24px 6px !important;
-  background: linear-gradient(180deg, #1d1622 0%, #140f17 100%) !important;
-  box-shadow:
-    inset 2px 2px 0 rgba(235, 208, 223, .08),
-    inset -2px -2px 0 rgba(8, 5, 10, .75),
-    3px 3px 0 var(--k-shadow) !important;
+/* ── 屏内「⚙ 设置 / 全部二级页」（直接渲染在屏幕视口里，保持清晰的黑粉可读卡片） ── */
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen.is-subpage {
+  background: #17121f !important;
+  color: var(--k-fg) !important;
+  font-family: var(--k-font-body) !important;
 }
-#moon-phase-panel .mp-dpad-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen.is-subpage::before { opacity: .28; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen.is-subpage .mp-display-mode-switch {
+  background: #130e19 !important;
+  border-bottom-color: #49344b !important;
 }
-#moon-phase-panel .mp-dpad { position: relative !important; width: 84px !important; height: 84px !important; flex: 0 0 84px; }
-#moon-phase-panel .mp-dpad-btn {
-  background: linear-gradient(180deg, #33273a 0%, #241b2a 100%) !important;
-  border: 2px solid #0d0910 !important;
-  color: var(--k-accent-2) !important;
-  font: 600 10px/1 var(--k-font-pixel) !important;
-  box-shadow: inset 2px 2px 0 rgba(235, 208, 223, .14), 0 3px 0 #0d0910 !important;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen.is-subpage .mp-display-mode-switch button {
+  background: #221a2b !important; border-color: #483349 !important; color: #c7b4c0 !important;
 }
-#moon-phase-panel .mp-dpad-btn:hover { background: #3f2f47 !important; color: #f8eef4 !important; }
-#moon-phase-panel .mp-dpad-btn:active,
-#moon-phase-panel .mp-dpad-btn.is-pressed {
-  background: var(--k-accent-deep) !important;
-  color: #fff6fa !important;
-  transform: translateY(2px) !important;
-  box-shadow: inset 2px 2px 0 rgba(8, 5, 10, .45) !important;
+#moon-phase-mask #moon-phase-panel .mp-lcd-screen.is-subpage .mp-display-mode-switch button.active {
+  background: var(--k-accent-deep) !important; border-color: var(--k-accent-2) !important; color: #f8edf4 !important;
 }
-#moon-phase-panel .mp-dpad-center {
-  top: 28px !important; left: 28px !important; width: 28px !important; height: 28px !important;
-  border-radius: 0 !important; border: 0 !important; background: #291f30 !important; z-index: 3;
+#moon-phase-mask #moon-phase-panel .mp-menu-page {
+  padding: 8px 9px 12px !important;
+  color: var(--k-fg) !important;
+  font-family: var(--k-font-body) !important;
 }
-#moon-phase-panel .mp-dpad-center::after {
-  top: 7px !important; left: 7px !important; width: 14px !important; height: 14px !important;
-  border-radius: 50%; background: #19131e !important;
-  box-shadow: inset 1px 1px 0 #0a070c, 1px 1px 0 rgba(235, 208, 223, .10);
+#moon-phase-panel .mp-menu-page-head {
+  display: flex; align-items: center; gap: 9px !important;
+  padding: 7px 9px !important; margin-bottom: 8px !important;
+  border: 1px solid #4c364f !important; border-radius: 6px !important;
+  background: #21192a !important; box-shadow: none !important;
 }
-#moon-phase-panel .mp-dpad-up { top: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; border-radius: 3px 3px 0 0 !important; }
-#moon-phase-panel .mp-dpad-down { bottom: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; border-radius: 0 0 3px 3px !important; }
-#moon-phase-panel .mp-dpad-left { left: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; border-radius: 3px 0 0 3px !important; }
-#moon-phase-panel .mp-dpad-right { right: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; border-radius: 0 3px 3px 0 !important; }
-#moon-phase-panel .mp-ctrl-hint {
-  font: 600 9px/1.2 var(--k-font-pixel);
-  color: var(--k-fg-3);
-  letter-spacing: .3px;
+#moon-phase-panel .mp-menu-back {
+  min-height: 30px; padding: 4px 10px !important;
+  border: 1px solid #6b4c68 !important; border-radius: 4px !important;
+  background: #2b2034 !important; color: var(--k-accent-2) !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important; cursor: pointer;
 }
+#moon-phase-panel .mp-menu-back:hover { background: var(--k-accent-deep) !important; color: #f8edf4 !important; }
+#moon-phase-panel .mp-menu-page-head small { display: block; font: 9px/1.2 var(--k-font-pixel) !important; color: var(--k-accent) !important; }
+#moon-phase-panel .mp-menu-page-head b { font: 600 12.5px/1.25 var(--k-font-body) !important; color: var(--k-fg) !important; }
+#moon-phase-panel .mp-page-led { margin-left: auto; width: 7px; height: 7px; border-radius: 50% !important; background: var(--k-accent); }
 
-/* 中间倾斜胶键 SELECT / START */
-#moon-phase-panel .mp-pill-keys { display: flex !important; flex-direction: column; align-items: center; gap: 6px; }
-#moon-phase-panel .mp-pill-row { display: flex; gap: 14px; }
-#moon-phase-panel .mp-select-key,
-#moon-phase-panel .mp-start-key {
-  min-width: 64px; min-height: 28px; padding: 5px 12px;
-  border: 2px solid var(--k-border) !important;
-  border-radius: 999px !important;
-  background: linear-gradient(180deg, #322435 0%, #201724 100%) !important;
-  color: var(--k-accent-2) !important;
-  font: 600 9.5px/1.1 var(--k-font-pixel) !important;
-  white-space: nowrap;
-  transform: rotate(-14deg) !important;
-  box-shadow: inset 0 1px 0 rgba(235, 208, 223, .16), 1px 3px 0 var(--k-shadow) !important;
-  cursor: pointer;
+#moon-phase-panel .mp-subpage-switch { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 5px !important; margin-bottom: 8px !important; }
+#moon-phase-panel .mp-subpage-tab {
+  min-height: 32px; padding: 4px 6px !important;
+  border: 1px solid #4c364f !important; border-radius: 4px !important;
+  background: #21192a !important; color: var(--k-fg-2) !important;
+  font: 600 10.5px/1.2 var(--k-font-body) !important; cursor: pointer;
 }
-#moon-phase-panel .mp-select-key:hover,
-#moon-phase-panel .mp-start-key:hover { border-color: var(--k-accent) !important; background: #412d42 !important; color: #f8eef4 !important; }
-#moon-phase-panel .mp-select-key:active,
-#moon-phase-panel .mp-start-key:active { transform: rotate(-14deg) translate(1px, 2px) !important; box-shadow: none !important; }
-#moon-phase-panel .mp-start-key.unconfigured { border-style: dashed !important; border-color: rgba(var(--k-accent-rgb), .42) !important; }
-#moon-phase-panel .mp-pill-labels { display: flex; gap: 14px !important; color: var(--k-fg-3); font: 600 9px/1.2 var(--k-font-pixel); }
-#moon-phase-panel .mp-pill-labels span { min-width: 60px; text-align: center; }
-
-/* 右侧哑光蔷薇粉立体 A / B 圆键（护眼柔和不刺眼，但立体手感十足） */
-#moon-phase-panel .mp-action-block { display: flex !important; flex-direction: column; align-items: flex-end; gap: 8px; }
-#moon-phase-panel .mp-action-cluster { display: flex; gap: 12px; transform: rotate(-14deg); padding-right: 4px; }
-#moon-phase-panel .mp-ab-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-#moon-phase-panel .mp-ab-sub { font: 600 8.5px/1 var(--k-font-pixel); color: var(--k-fg-3); }
-#moon-phase-panel .mp-round-btn {
-  width: 38px !important; height: 38px !important; min-width: 38px;
-  border-radius: 50% !important;
-  border: 2px solid #0d0910 !important;
-  background: radial-gradient(circle at 32% 28%, #d698be 0%, #a55686 58%, #77375f 100%) !important;
-  color: #fdf2f8 !important;
-  font: 600 13px/1 var(--k-font-pixel) !important;
-  text-shadow: 1px 1px 0 #451c35;
-  box-shadow: inset 0 2px 0 rgba(255, 232, 245, .24), 0 4px 0 #472038, 0 5px 0 #0a070c !important;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: transform 70ms var(--k-step), box-shadow 70ms var(--k-step);
+#moon-phase-panel .mp-subpage-tab.active {
+  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #f8edf4 !important;
 }
-#moon-phase-panel .mp-btn-a {
-  background: radial-gradient(circle at 32% 28%, #e8b4d3 0%, #c973a7 56%, #944876 100%) !important;
-  color: #1e0f1a !important;
-  text-shadow: 0 1px 0 rgba(255, 236, 246, .42);
-}
-#moon-phase-panel .mp-round-btn:hover { filter: brightness(1.08); }
-#moon-phase-panel .mp-round-btn:active,
-#moon-phase-panel .mp-round-btn.is-pressed {
-  transform: translateY(3px) !important;
-  box-shadow: inset 0 2px 0 rgba(10, 7, 12, .35), 0 1px 0 #472038 !important;
-}
-#moon-phase-panel .mp-speaker-grill {
-  display: flex !important; flex-direction: row !important; gap: 5px !important;
-  transform: rotate(-28deg); margin-right: 6px; opacity: .85;
-}
-#moon-phase-panel .mp-speaker-grill i {
-  display: block; width: 4px !important; height: 15px !important; border-radius: 0 !important;
-  background: #0d0910 !important; box-shadow: 1px 0 0 rgba(212, 131, 178, .18);
-}
-
-/* ── 二级页、折叠块、设置行、像素拨片开关、主神空间、脚本档案、弹窗 ────────── */
 #moon-phase-panel .mp-sub-label {
-  display: flex; align-items: center; gap: 7px; margin: 2px 0 9px !important;
-  font: 600 11px/1.2 var(--k-font-pixel) !important; letter-spacing: 1.2px !important;
-  color: var(--k-accent-2) !important; text-shadow: none !important;
+  display: flex; align-items: center; gap: 6px; margin: 2px 0 8px !important;
+  font: 600 10.5px/1.2 var(--k-font-pixel) !important; color: var(--k-accent-2) !important;
 }
 #moon-phase-panel .mp-sub-label::before { content: "▪"; color: var(--k-accent); }
-#moon-phase-panel .mp-sub-label::after {
-  content: ""; flex: 1; height: 2px;
-  background: repeating-linear-gradient(90deg, rgba(var(--k-accent-rgb), .36) 0 6px, transparent 6px 10px);
+#moon-phase-panel .mp-sub-label::after { content: ""; flex: 1; height: 1px; background: rgba(212, 131, 178, .28); }
+
+/* 屏内快捷设置条（难度 / 8套状态卡皮肤 / 绿樱屏色 / 卡组） */
+#moon-phase-panel .mp-quick-bar {
+  display: flex; flex-direction: column; gap: 7px;
+  margin-bottom: 9px; padding: 9px 10px;
+  background: #201829; border: 1px solid #533b53; border-radius: 6px;
+}
+#moon-phase-panel .mp-quick-row { display: flex; flex-direction: column; gap: 5px; }
+#moon-phase-panel .mp-quick-row + .mp-quick-row { padding-top: 6px; border-top: 1px dashed rgba(212, 131, 178, .22); }
+#moon-phase-panel .mp-quick-lbl { font: 600 10px/1.2 var(--k-font-pixel); color: var(--k-accent-2); }
+#moon-phase-panel .mp-quick-pills { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#moon-phase-panel .mp-qpill {
+  padding: 4px 8px; min-height: 26px;
+  border: 1px solid #4f3952; border-radius: 3px;
+  background: #291f34; color: var(--k-fg-2);
+  font: 600 10.5px/1.15 var(--k-font-body); cursor: pointer; white-space: nowrap;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+#moon-phase-panel .mp-qpill:hover { border-color: var(--k-accent); color: var(--k-fg); }
+#moon-phase-panel .mp-qpill.active {
+  border-color: var(--k-accent-2); background: var(--k-accent-deep); color: #f8edf4;
+}
+#moon-phase-panel .mp-qpill-auto {
+  margin-left: 4px; padding: 1px 4px; border-radius: 2px;
+  background: rgba(235, 208, 223, .22); color: #f8edf4; font-size: 8.5px;
+}
+
+/* 屏内折叠块与按钮 */
+#moon-phase-panel .mp-card {
+  background: #1f1728 !important; border: 1px solid #4c364f !important;
+  border-radius: 6px !important; padding: 9px 10px !important; margin-bottom: 8px !important;
+  box-shadow: none !important;
 }
 #moon-phase-panel .mp-fold {
-  border: 2px solid var(--k-border-soft); border-radius: 2px; background: #19141d;
-  margin-bottom: 9px; overflow: hidden; box-shadow: 2px 2px 0 var(--k-shadow);
+  border: 1px solid #4c364f; border-radius: 6px; background: #1e1627;
+  margin-bottom: 8px; overflow: hidden;
 }
-#moon-phase-panel .mp-fold[data-open="1"] { border-color: var(--k-border); }
+#moon-phase-panel .mp-fold[data-open="1"] { border-color: #6b4c68; }
 #moon-phase-panel .mp-fold-head {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 11px;
-  border: 0; border-bottom: 1px solid transparent;
-  background: linear-gradient(180deg, #241c29 0%, #1b1520 100%);
-  color: inherit; text-align: left; cursor: pointer;
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 7px 10px;
+  border: 0; border-bottom: 1px solid transparent; background: #261d31; color: inherit; text-align: left; cursor: pointer;
 }
-#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-head {
-  border-bottom: 2px dashed #4a3444; background: linear-gradient(180deg, #302233 0%, #221926 100%);
-}
-#moon-phase-panel .mp-fold-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-#moon-phase-panel .mp-fold-title { font: 600 12px/1.35 var(--k-font-pixel); color: var(--k-accent-2); }
-#moon-phase-panel .mp-fold-desc { font: 10px/1.5 var(--k-font-body); color: var(--k-fg-3); }
-#moon-phase-panel .mp-fold-chev { color: var(--k-accent); font-size: 11px; transition: transform 160ms var(--k-ease); }
+#moon-phase-panel .mp-fold[data-open="1"] .mp-fold-head { border-bottom: 1px dashed #4f3952; background: #2f2238; }
+#moon-phase-panel .mp-fold-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+#moon-phase-panel .mp-fold-title { font: 600 11.5px/1.3 var(--k-font-body); color: var(--k-accent-2); }
+#moon-phase-panel .mp-fold-desc { font: 10px/1.4 var(--k-font-body); color: var(--k-fg-3); }
+#moon-phase-panel .mp-fold-chev { color: var(--k-accent); font-size: 11px; transition: transform 180ms var(--k-ease); }
 #moon-phase-panel .mp-fold[data-open="1"] .mp-fold-chev { transform: rotate(180deg); }
 #moon-phase-panel .mp-fold-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 220ms var(--k-ease); }
 #moon-phase-panel .mp-fold[data-open="1"] .mp-fold-body { grid-template-rows: 1fr; }
 #moon-phase-panel .mp-fold-clip { min-height: 0; overflow: hidden; }
-#moon-phase-panel .mp-fold-inner { padding: 10px 12px 12px; }
+#moon-phase-panel .mp-fold-inner { padding: 8px 10px 10px; }
 
 #moon-phase-panel .mp-set-row {
   display: flex !important; align-items: center !important; justify-content: space-between !important;
-  gap: 10px !important; padding: 9px 0 !important; margin: 0 !important;
-  border-top: 1px dashed #3e2d3c !important;
+  gap: 8px !important; padding: 8px 0 !important; margin: 0 !important;
+  border-top: 1px dashed rgba(212, 131, 178, .20) !important;
 }
 #moon-phase-panel .mp-set-row:first-child { border-top: 0 !important; padding-top: 2px !important; }
 #moon-phase-panel .mp-set-info { flex: 1 1 auto; min-width: 0; }
-#moon-phase-panel .mp-set-title { font: 600 11.5px/1.4 var(--k-font-pixel); color: var(--k-fg); display: flex; align-items: center; gap: 5px; }
-#moon-phase-panel .mp-set-desc { font: 10.5px/1.55 var(--k-font-body); color: var(--k-fg-3); margin-top: 2px; }
+#moon-phase-panel .mp-set-title { font: 600 11px/1.35 var(--k-font-body); color: var(--k-fg); }
+#moon-phase-panel .mp-set-desc { font: 10px/1.45 var(--k-font-body); color: var(--k-fg-3); margin-top: 2px; }
 #moon-phase-panel .mp-set-ctl { flex: 0 0 auto; }
-#moon-phase-panel .mp-set-ctl button,
-#moon-phase-panel .mp-set-block button { min-height: 36px !important; min-width: 52px; padding: 6px 11px !important; }
 
-/* 护眼像素拨片开关（保留 ≥40px 手机触控目标） */
+/* 开关按钮（严守 U14：min-height: 40px） */
 #moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn) {
-  min-height: 40px !important; min-width: 54px; padding: 6px 12px !important;
-  border: 2px solid #4d3749 !important; border-radius: 2px !important;
-  background: #201825 !important; color: var(--k-fg-2) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer; white-space: nowrap;
-}
-#moon-phase-panel :is(.mp-antisl, .mp-extra-btn, .mp-cardmode-btn, .mp-fanfic-btn, .mp-safelock-btn, .mp-pacing-btn):active {
-  transform: translate(2px, 2px); box-shadow: none !important;
+  min-height: 40px !important; min-width: 54px; padding: 6px 11px !important;
+  border: 1px solid #593e58 !important; border-radius: 5px !important;
+  background: #241b2d !important; color: var(--k-fg-2) !important;
+  font: 600 10.5px/1.2 var(--k-font-body) !important;
+  box-shadow: none !important; cursor: pointer; white-space: nowrap;
 }
 #moon-phase-panel :is(.mp-antisl.on, .mp-extra-btn.on, .mp-cardmode-btn.on, .mp-fanfic-btn.on, .mp-pacing-btn.Adi, .mp-pacing-btn.And, .mp-pacing-btn.All, .mp-safelock-btn.on) {
-  border-color: var(--k-accent) !important; background: #3b2436 !important; color: var(--k-accent-2) !important;
+  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #f8edf4 !important;
 }
-#moon-phase-panel .mp-safelock-btn.on::before { content: "■ "; color: var(--k-accent); }
-#moon-phase-panel .mp-safelock-btn.off::before { content: "□ "; color: var(--k-fg-3); }
 
-#moon-phase-panel .mp-grid { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; margin: 0 !important; }
+#moon-phase-panel .mp-grid { display: grid !important; grid-template-columns: 1fr !important; gap: 6px !important; margin: 0 !important; }
 #moon-phase-panel .mp-btn {
   display: flex !important; flex-direction: column !important; align-items: flex-start !important;
-  justify-content: center !important; gap: 3px !important; min-height: 52px !important; padding: 8px 11px !important;
-  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
-  background: linear-gradient(180deg, #251d2a 0%, #1b1520 100%) !important; color: var(--k-fg) !important;
-  font: 600 11.5px/1.35 var(--k-font-pixel) !important; text-align: left !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+  justify-content: center !important; gap: 2px !important; min-height: 44px !important; padding: 7px 10px !important;
+  border: 1px solid #4f3952 !important; border-radius: 5px !important;
+  background: #261d30 !important; color: var(--k-fg) !important;
+  font: 600 11.5px/1.3 var(--k-font-body) !important; text-align: left !important;
+  box-shadow: none !important; cursor: pointer;
 }
-#moon-phase-panel .mp-btn:hover { border-color: var(--k-accent) !important; }
-#moon-phase-panel .mp-btn:active { transform: translate(2px, 2px); box-shadow: none !important; }
-#moon-phase-panel .mp-btn small { display: block !important; font: 10px/1.45 var(--k-font-body) !important; color: var(--k-fg-3) !important; font-weight: 400 !important; white-space: normal; }
-#moon-phase-panel .mp-btn-highlight { border-color: var(--k-border) !important; background: linear-gradient(180deg, #352233 0%, #231825 100%) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-btn-user { border-color: #7d5b76 !important; background: linear-gradient(180deg, #2d2030 0%, #1e1622 100%) !important; color: #e8cde0 !important; }
+#moon-phase-panel .mp-btn:hover { border-color: var(--k-accent) !important; background: #31243c !important; }
+#moon-phase-panel .mp-btn small { display: block !important; font: 10px/1.4 var(--k-font-body) !important; color: var(--k-fg-3) !important; font-weight: 400 !important; }
+#moon-phase-panel .mp-btn-highlight { border-color: #7d5376 !important; background: #322136 !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-btn-user { border-color: #705070 !important; background: #2c2033 !important; color: #ebd0df !important; }
 
-#moon-phase-panel .mp-subpage-switch { gap: 4px !important; margin-bottom: 9px !important; }
-#moon-phase-panel .mp-subpage-tab {
-  min-height: 36px; padding: 5px 3px !important;
-  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
-  background: #1a141e !important; color: var(--k-fg-2) !important;
-  font: 600 10px/1.2 var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
-}
-#moon-phase-panel .mp-subpage-tab.active { border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #fdf2f8 !important; }
-#moon-phase-panel .mp-menu-page-head {
-  gap: 10px !important; padding: 8px 10px !important; margin-bottom: 9px !important;
-  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important; background: #1d1622 !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-menu-back {
-  min-height: 34px; padding: 5px 10px !important;
-  border: 2px solid var(--k-border) !important; border-radius: 2px !important;
-  background: #2b2030 !important; color: var(--k-accent-2) !important;
-  font: 600 10.5px/1.2 var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
-}
-#moon-phase-panel .mp-menu-back:hover { background: var(--k-accent-deep) !important; color: #f8eef4 !important; border-color: var(--k-accent) !important; }
-#moon-phase-panel .mp-menu-page-head small { font: 9px/1.3 var(--k-font-pixel) !important; color: var(--k-accent) !important; }
-#moon-phase-panel .mp-menu-page-head b { font: 600 12.5px/1.3 var(--k-font-pixel) !important; color: var(--k-fg) !important; }
-#moon-phase-panel .mp-page-led { width: 7px; height: 7px; border-radius: 0 !important; background: var(--k-accent); }
-
-/* 难度选择器 */
-#moon-phase-panel .mp-mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 8px 0 8px; }
+#moon-phase-panel .mp-mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin: 6px 0; }
 #moon-phase-panel .mp-mode-btn {
-  display: block; width: 100%; min-height: 54px !important; padding: 7px 4px !important;
-  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
-  background: #1d1622 !important; color: var(--k-fg-2) !important;
-  font-family: var(--k-font-pixel) !important; box-shadow: 2px 2px 0 var(--k-shadow) !important;
-  white-space: normal !important; cursor: pointer;
+  display: block; width: 100%; min-height: 48px !important; padding: 6px 4px !important;
+  border: 1px solid #4c364f !important; border-radius: 5px !important;
+  background: #231b2b !important; color: var(--k-fg-2) !important; cursor: pointer;
 }
-#moon-phase-panel .mp-mode-btn.active { border-color: var(--k-accent) !important; background: #382235 !important; color: var(--k-accent-2) !important; }
+#moon-phase-panel .mp-mode-btn.active { border-color: var(--k-accent) !important; background: #3b2338 !important; color: #f8edf4 !important; }
 #moon-phase-panel .mp-mode-btn[data-mode="challenge"] { grid-column: 1 / -1; }
-#moon-phase-panel .mp-mode-description { font-size: 10.5px !important; line-height: 1.6 !important; color: var(--k-fg-2) !important; }
+#moon-phase-panel .mp-mode-description { font-size: 10px !important; line-height: 1.55 !important; color: var(--k-fg-2) !important; }
 
-/* 街机小游戏框（跟随护眼复古绿屏 / 暗樱屏） */
+/* 设置页内 [data-skin-pick] 皮肤按钮 */
+#moon-phase-panel [data-skin-pick] {
+  border: 1px solid #4f3952 !important; border-radius: 4px !important;
+  background: #261d30 !important; color: #c7b4c0 !important;
+  font-family: var(--k-font-body) !important; font-weight: 500 !important; box-shadow: none !important;
+}
+#moon-phase-panel [data-skin-pick]:hover { border-color: var(--k-accent) !important; color: var(--k-fg) !important; }
+#moon-phase-panel [data-skin-pick].active,
+#moon-phase-panel [data-skin-pick][aria-pressed="true"],
+#moon-phase-panel [data-skin-pick][style*="244,114,208"],
+#moon-phase-panel [data-skin-pick][style*="244, 114, 208"],
+#moon-phase-panel [data-skin-pick][style*="#a855f7"] {
+  border-color: var(--k-accent-2) !important; background: var(--k-accent-deep) !important;
+  color: #f8edf4 !important; font-weight: 600 !important;
+}
+#moon-phase-panel .mp-set-block > div[style*="justify-content:flex-end"] { justify-content: flex-start !important; margin-top: 6px; }
+
+/* 街机小游戏 & 卡带机（完整保留并收在唯一屏幕内） */
 #moon-phase-mask #moon-phase-panel .mp-arcade-box {
-  background: var(--k-lcd) !important;
-  border: 3px solid #19221a !important;
-  outline: 2px solid #0b080d !important;
-  color: var(--k-lcd-hi) !important;
-  box-shadow: inset 2px 2px 0 rgba(20, 28, 21, .24), 3px 3px 0 var(--k-shadow) !important;
+  background: var(--k-lcd) !important; border: 3px solid #18241a !important;
+  border-radius: 4px !important; color: var(--k-lcd-hi) !important; box-shadow: none !important;
 }
-#moon-phase-mask #moon-phase-panel .mp-arcade-brand,
-#moon-phase-mask #moon-phase-panel .mp-arcade-title,
-#moon-phase-mask #moon-phase-panel .mp-arcade-hud,
-#moon-phase-mask #moon-phase-panel .mp-arcade-hud b,
-#moon-phase-mask #moon-phase-panel .mp-arcade-record-time,
-#moon-phase-mask #moon-phase-panel .mp-arcade-session-stats,
-#moon-phase-mask #moon-phase-panel .mp-arcade-state,
-#moon-phase-mask #moon-phase-panel .mp-arcade-foot { color: var(--k-lcd-hi) !important; }
 #moon-phase-mask #moon-phase-panel .mp-arcade-frame { border: 2px solid var(--k-lcd-ink) !important; background: var(--k-lcd-2) !important; }
+#moon-phase-mask #moon-phase-panel .mp-pocket-slot { height: min(56dvh, 430px) !important; border: 2px solid #4c364f !important; border-radius: 4px; }
 
-/* 主神空间 & 脚本档案（护眼雾面黑粉统一） */
-#moon-phase-panel .mp-dg-run {
-  background: #221927 !important; border: 2px solid var(--k-border) !important; border-radius: 2px !important;
-  padding: 11px 12px !important; margin-bottom: 10px !important; box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-dg-run b { font: 600 13px/1.35 var(--k-font-pixel) !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-dg-run small { color: var(--k-fg-2) !important; }
-#moon-phase-panel .mp-dg-time { height: 10px !important; border-radius: 0 !important; background: #130e16 !important; border: 1px solid var(--k-border) !important; padding: 1px !important; }
-#moon-phase-panel .mp-dg-time i { border-radius: 0 !important; background: repeating-linear-gradient(90deg, var(--k-accent) 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-time i.is-near { background: repeating-linear-gradient(90deg, #d6a95c 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-time i.is-full { background: repeating-linear-gradient(90deg, #7eb894 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-time-lab { color: var(--k-accent-2) !important; font-family: var(--k-font-pixel) !important; }
-#moon-phase-panel .mp-dg-hp-lab { color: var(--k-fg-2) !important; font-family: var(--k-font-pixel) !important; flex: 0 0 64px !important; }
-#moon-phase-panel .mp-dg-hp-bar { height: 10px !important; border-radius: 0 !important; background: #130e16 !important; border: 1px solid #593e52 !important; padding: 1px !important; }
-#moon-phase-panel .mp-dg-hp-bar i { border-radius: 0 !important; background: repeating-linear-gradient(90deg, #cf83b0 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-hp-bar i.is-low { background: repeating-linear-gradient(90deg, #d6a95c 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-hp-bar i.is-crit { background: repeating-linear-gradient(90deg, #c95b73 0 8px, transparent 8px 10px) !important; }
-#moon-phase-panel .mp-dg-hp-row b { font-family: var(--k-font-pixel) !important; color: var(--k-fg) !important; }
+/* 主神空间 & 脚本档案 & 状态条 */
+#moon-phase-panel .mp-dg-run,
 #moon-phase-panel .mp-dg-row,
 #moon-phase-panel .mp-dg-rule,
 #moon-phase-panel .mp-arc-row {
-  background: #1c1621 !important; border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
+  background: #231b2c !important; border: 1px solid #4c364f !important; border-radius: 5px !important; box-shadow: none !important;
 }
-#moon-phase-panel .mp-dg-rule-n { flex: 0 0 22px !important; text-align: center !important; font: 600 10.5px/1.4 var(--k-font-pixel) !important; color: var(--k-accent-2) !important; border: 1px solid var(--k-border-soft); background: #261d2b; }
-#moon-phase-panel .mp-dg-rule-t { color: var(--k-fg) !important; font-size: 11.5px !important; }
-#moon-phase-panel .mp-dg-pick {
-  border-radius: 2px !important; border: 2px solid #4d3749 !important; background: #221a27 !important;
-  color: var(--k-fg-2) !important; font: 600 11px/1 var(--k-font-pixel) !important; padding: 6px 10px !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important;
-}
-#moon-phase-panel .mp-dg-pick.is-on { background: var(--k-accent-deep) !important; border-color: var(--k-accent) !important; color: #fdf2f8 !important; }
-#moon-phase-panel .mp-dg-last { border-radius: 2px !important; background: #29201c !important; border: 1px solid #b8914f !important; color: #ebd29d !important; }
-#moon-phase-panel .mp-dg-warn { border-radius: 2px !important; background: #2e1921 !important; border: 2px solid #b85870 !important; color: #f0c2ce !important; }
-#moon-phase-panel .mp-dg-empty,
-#moon-phase-panel .mp-arc-empty { background: #19141d !important; border: 2px dashed var(--k-border-soft) !important; border-radius: 2px !important; color: var(--k-fg-2) !important; }
-#moon-phase-panel .mp-dg-code { background: #130e16 !important; border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important; color: var(--k-accent-2) !important; }
-#moon-phase-panel .mp-dg-check input,
-#moon-phase-panel .mp-arc-sw input { accent-color: var(--k-accent) !important; }
-#moon-phase-panel .mp-arc { border-top: 2px dashed var(--k-border-soft) !important; }
-#moon-phase-panel .mp-arc-head b { font-family: var(--k-font-pixel) !important; color: var(--k-accent-2) !important; }
-
-/* 状态栏 & 命运条 & 输入域 & 弹窗 */
 #moon-phase-panel .mp-status {
-  margin-top: 4px !important; padding: 8px 11px !important;
-  border: 2px solid var(--k-border-soft) !important; border-left: 4px solid var(--k-accent) !important;
-  border-radius: 2px !important; background: #141017 !important; color: var(--k-fg-2) !important;
-  font: 10px/1.6 var(--k-font-pixel) !important; max-height: 160px;
+  margin-top: 6px !important; padding: 7px 9px !important;
+  border: 1px solid #4c364f !important; border-left: 3px solid var(--k-accent) !important;
+  border-radius: 4px !important; background: #140f1a !important; color: var(--k-fg-2) !important;
+  font: 10px/1.55 var(--k-font-pixel) !important; max-height: 120px;
 }
-#moon-phase-panel .mp-status :is(b, strong) { color: var(--k-accent-2) !important; font-weight: 600 !important; }
-#moon-phase-panel .mp-fate { display: flex; align-items: center; gap: 7px; margin-top: 4px; padding: 8px 10px; border: 2px solid var(--k-border-soft); border-radius: 2px; background: #141017; color: var(--k-fg-2); font: 10.5px/1.45 var(--k-font-pixel); }
-#moon-phase-panel .mp-fate-dot { width: 8px; height: 8px; border-radius: 0; flex: 0 0 8px; }
+#moon-phase-panel .mp-fate { display: flex; align-items: center; gap: 7px; margin-top: 6px; padding: 7px 9px; border: 1px solid #4c364f; border-radius: 5px; background: #140f1a; color: var(--k-fg-2); font: 10.5px/1.4 var(--k-font-body); }
+#moon-phase-panel .mp-fate-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
+
+/* ══ PART 2：下半纯粹实体掌机操控区（十字键 + SELECT/START + 哑光粉 B/A + 扬声器） ══ */
+#moon-phase-mask #moon-phase-panel .mp-console-cluster {
+  display: grid !important;
+  grid-template-columns: 112px 1fr 122px !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 !important;
+  padding: 6px 6px 2px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+#moon-phase-panel .mp-dpad-wrap { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+#moon-phase-panel .mp-dpad { position: relative !important; width: 96px !important; height: 96px !important; flex: 0 0 96px; }
+#moon-phase-panel .mp-dpad-btn {
+  background: linear-gradient(180deg, #3a2d44 0%, #241b2c 100%) !important;
+  border: 2px solid #0c0810 !important;
+  color: var(--k-accent-2) !important;
+  font: 600 10.5px/1 var(--k-font-pixel) !important;
+  box-shadow: inset 2px 2px 0 rgba(235, 208, 223, .14), 0 3px 0 #0c0810 !important;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#moon-phase-panel .mp-dpad-btn:hover { background: #463552 !important; color: #f8eef4 !important; }
+#moon-phase-panel .mp-dpad-btn:active,
+#moon-phase-panel .mp-dpad-btn.is-pressed {
+  background: var(--k-accent-deep) !important; color: #f8edf4 !important;
+  transform: translateY(2px) !important; box-shadow: none !important;
+}
+#moon-phase-panel .mp-dpad-center {
+  top: 32px !important; left: 32px !important; width: 32px !important; height: 32px !important;
+  border: 0 !important; background: #2d2236 !important; z-index: 3;
+}
+#moon-phase-panel .mp-dpad-center::after {
+  top: 8px !important; left: 8px !important; width: 16px !important; height: 16px !important;
+  border-radius: 50%; background: #1a1320 !important;
+}
+#moon-phase-panel .mp-dpad-up { top: 0 !important; left: 32px !important; width: 32px !important; height: 34px !important; border-radius: 5px 5px 0 0 !important; }
+#moon-phase-panel .mp-dpad-down { bottom: 0 !important; left: 32px !important; width: 32px !important; height: 34px !important; border-radius: 0 0 5px 5px !important; }
+#moon-phase-panel .mp-dpad-left { left: 0 !important; top: 32px !important; width: 34px !important; height: 32px !important; border-radius: 5px 0 0 5px !important; }
+#moon-phase-panel .mp-dpad-right { right: 0 !important; top: 32px !important; width: 34px !important; height: 32px !important; border-radius: 0 5px 5px 0 !important; }
+#moon-phase-panel .mp-ctrl-hint { font: 600 8.5px/1 var(--k-font-pixel); color: #8c7487; }
+
+#moon-phase-panel .mp-pill-keys { display: flex !important; flex-direction: column; align-items: center; gap: 8px; padding-top: 22px; }
+#moon-phase-panel .mp-pill-row { display: flex; gap: 10px; }
+#moon-phase-panel .mp-select-key,
+#moon-phase-panel .mp-start-key {
+  min-width: 58px; min-height: 26px; padding: 4px 10px;
+  border: 2px solid #593e58 !important; border-radius: 999px !important;
+  background: linear-gradient(180deg, #312438 0%, #1f1726 100%) !important;
+  color: var(--k-accent-2) !important; font: 600 9.5px/1.1 var(--k-font-pixel) !important;
+  white-space: nowrap; transform: rotate(-16deg) !important;
+  box-shadow: 1px 3px 0 #0b080f !important; cursor: pointer;
+}
+#moon-phase-panel .mp-select-key:hover,
+#moon-phase-panel .mp-start-key:hover { border-color: var(--k-accent) !important; color: #f8eef4 !important; }
+#moon-phase-panel .mp-select-key:active,
+#moon-phase-panel .mp-start-key:active { transform: rotate(-16deg) translateY(2px) !important; box-shadow: none !important; }
+#moon-phase-panel .mp-pill-labels { display: flex; gap: 12px !important; color: #8c7487; font: 600 8px/1 var(--k-font-pixel); }
+#moon-phase-panel .mp-pill-labels span { min-width: 52px; text-align: center; }
+
+#moon-phase-panel .mp-action-block { display: flex !important; flex-direction: column; align-items: flex-end; gap: 12px; }
+#moon-phase-panel .mp-action-cluster { display: flex; gap: 12px; transform: rotate(-16deg); padding-right: 4px; }
+#moon-phase-panel .mp-ab-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#moon-phase-panel .mp-ab-sub { font: 600 8.5px/1 var(--k-font-pixel); color: #9c8697; }
+#moon-phase-panel .mp-round-btn {
+  width: 46px !important; height: 46px !important; min-width: 46px;
+  border-radius: 50% !important; border: 2px solid #0c0810 !important;
+  background: radial-gradient(circle at 30% 28%, #dfb0cc 0%, #b56595 58%, #7f3d64 100%) !important;
+  color: #f8edf4 !important; font: 600 14px/1 var(--k-font-pixel) !important;
+  box-shadow: inset 0 2px 0 rgba(255, 235, 246, .30), 0 5px 0 #472038, 0 6px 0 #0c0810 !important;
+  cursor: pointer; touch-action: manipulation;
+}
+#moon-phase-panel .mp-btn-a {
+  background: radial-gradient(circle at 30% 28%, #f0d2e4 0%, #d483b2 55%, #984e79 100%) !important;
+  color: #1c0f19 !important;
+}
+#moon-phase-panel .mp-round-btn:active,
+#moon-phase-panel .mp-round-btn.is-pressed {
+  transform: translateY(3px) !important; box-shadow: 0 2px 0 #472038 !important;
+}
+#moon-phase-panel .mp-speaker-grill {
+  display: flex !important; flex-direction: row !important; gap: 5px !important;
+  transform: rotate(-28deg); margin-right: 8px; opacity: .88;
+}
+#moon-phase-panel .mp-speaker-grill i {
+  display: block; width: 4px !important; height: 20px !important; border-radius: 999px !important;
+  background: #0d0912 !important; box-shadow: 1px 0 0 rgba(212, 131, 178, .16);
+}
+
+/* ── 输入域与弹窗层级锁（确保弹窗永远压在主面板上方，且满足 U13 1px 发丝线） ── */
 #moon-phase-panel :is(input, textarea, select),
 #moon-modal-mask :is(input, textarea, select) {
-  min-height: 36px; padding: 7px 9px;
-  border: 2px solid var(--k-border-soft) !important; border-radius: 2px !important;
-  background: #141017 !important; color: var(--k-fg) !important;
-  font: 11.5px/1.5 var(--k-font-body) !important; font-variant-numeric: tabular-nums; box-sizing: border-box;
+  min-height: 36px; padding: 7px 10px;
+  border: 1px solid rgba(212, 131, 178, .26) !important; border-radius: 6px !important;
+  background: #130e18 !important; color: var(--k-fg) !important;
+  font: 12px/1.5 var(--k-font-body) !important; font-variant-numeric: tabular-nums; box-sizing: border-box;
 }
 #moon-phase-panel :is(input, textarea, select):focus,
 #moon-modal-mask :is(input, textarea, select):focus {
   outline: none !important; border-color: var(--k-accent) !important;
 }
-#moon-modal-mask.mp-pixel-modal { background: radial-gradient(circle at 50% 30%, rgba(28, 20, 32, .84) 0%, rgba(10, 7, 12, .94) 100%) !important; }
-#moon-modal-mask.mp-pixel-modal > div {
-  position: relative; padding: 16px !important;
-  border: 1px solid var(--k-border) !important; outline: 1px solid var(--k-border-soft) !important; border-radius: 4px !important;
-  background: linear-gradient(180deg, #211a26 0%, #141017 100%) !important;
-  color: var(--k-fg) !important; font-family: var(--k-font-body) !important;
-  box-shadow: 0 0 0 2px #0b080d, 6px 6px 0 var(--k-shadow) !important; max-width: 540px !important;
+#moon-modal-mask { z-index: 2147483650 !important; }
+#moon-loading-mask { z-index: 2147483651 !important; }
+#moon-wb-mask { z-index: 2147483652 !important; }
+#moon-prophet-full-mask { z-index: 2147483654 !important; }
+#toast-container { z-index: 2147483660 !important; }
+
+#moon-modal-mask.mp-pixel-modal {
+  background: radial-gradient(circle at 50% 28%, rgba(30, 22, 36, .84) 0%, rgba(10, 7, 13, .93) 100%) !important;
+  backdrop-filter: blur(10px) !important; -webkit-backdrop-filter: blur(10px) !important;
 }
-#moon-modal-mask.mp-pixel-modal > div > div:first-child {
-  display: flex; align-items: center; gap: 7px; margin: 0 0 12px !important; padding: 0 0 10px !important;
-  border-bottom: 2px dashed var(--k-border-soft) !important; color: var(--k-accent-2) !important;
-  font: 600 13px/1.4 var(--k-font-pixel) !important; text-shadow: none !important;
+#moon-modal-mask.mp-pixel-modal > div {
+  position: relative;
+  padding: 20px 22px 18px !important;
+  border: 1px solid rgba(212, 131, 178, .36) !important;
+  outline: 0 !important;
+  border-radius: 14px !important;
+  background: linear-gradient(180deg, #221a2b 0%, #15111b 100%) !important;
+  color: var(--k-fg) !important;
+  font-family: var(--k-font-body) !important;
+  box-shadow: inset 0 1px 0 rgba(242, 224, 234, .10), 0 24px 64px -16px rgba(9, 6, 12, .90) !important;
+  max-width: 540px !important;
+}
+#moon-modal-mask.mp-pixel-modal > div > #moon-modal-x {
+  top: 14px !important; right: 16px !important;
+  width: 30px !important; height: 30px !important; min-height: 30px !important; padding: 0 !important;
+  border: 1px solid rgba(212, 131, 178, .26) !important; border-radius: 6px !important;
+  background: #251d2e !important; color: var(--k-fg-2) !important; font-size: 16px !important; box-shadow: none !important;
+}
+#moon-modal-mask.mp-pixel-modal > div > #moon-modal-x:hover {
+  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #f8eef4 !important;
+}
+#moon-modal-mask.mp-pixel-modal > div > div:first-of-type {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 0 14px !important; padding: 0 36px 12px 0 !important;
+  border-bottom: 1px dashed rgba(212, 131, 178, .22) !important;
+  color: var(--k-accent-2) !important; font: 600 13.5px/1.4 var(--k-font-pixel) !important; text-align: left !important;
 }
 #moon-modal-mask.mp-pixel-modal button {
-  min-height: 38px; padding: 7px 13px !important; border: 2px solid var(--k-border) !important; border-radius: 2px !important;
-  background: #271e2c !important; color: var(--k-fg) !important; font: 600 11px/1.25 var(--k-font-pixel) !important;
-  box-shadow: 2px 2px 0 var(--k-shadow) !important; cursor: pointer;
+  min-height: 38px; padding: 8px 14px !important;
+  border: 1px solid rgba(212, 131, 178, .28) !important; border-radius: 6px !important;
+  background: #251d2e !important; color: var(--k-fg) !important;
+  font: 600 12px/1.2 var(--k-font-body) !important; cursor: pointer;
 }
 #moon-modal-mask.mp-pixel-modal #moon-modal-confirm,
 #moon-modal-mask.mp-pixel-modal #moon-step-next {
-  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #fdf2f8 !important;
+  border-color: var(--k-accent) !important; background: var(--k-accent-deep) !important; color: #f8edf4 !important;
 }
 
-/* 攻略悬浮挂件同步柔和护眼黑粉 */
-#moon-rhud-ball { border-color: var(--k-accent, #d483b2) !important; background: linear-gradient(180deg, #271e2c 0%, #19141d 100%) !important; }
+/* 攻略悬浮挂件同步黑粉 */
+#moon-rhud-ball { border: 1px solid rgba(212, 131, 178, .45) !important; background: linear-gradient(180deg, #271f30 0%, #18131f 100%) !important; }
 #moon-rhud-ball .rhud-ball-pts { background: #c97aa8 !important; color: #191018 !important; }
-#moon-rhud { border-color: #7d536f !important; background: linear-gradient(180deg, #211a26 0%, #151018 100%) !important; }
-#moon-rhud .rhud-top { background: #2a2030 !important; border-bottom-color: #4a3545 !important; }
-#moon-rhud .rhud-tab.on { background: #984e79 !important; color: #fdf2f8 !important; border-color: #d483b2 !important; }
-#moon-rhud .rhud-btn.hot { background: #984e79 !important; border-color: #d483b2 !important; color: #fdf2f8 !important; }
-#moon-rhud .rhud-board { background: #19131e !important; border-color: #593e52 !important; }
-#moon-rhud .rhud-board-hd { color: #ebd0df !important; border-bottom-color: #43303f !important; }
-#moon-rhud .rhud-offer { background: #221a28 !important; border-color: #4d3749 !important; }
-#moon-rhud .rhud-foot { background: #17111c !important; border-top-color: #43303f !important; color: #cbb7c4 !important; }
+#moon-rhud { border: 1px solid rgba(212, 131, 178, .30) !important; border-radius: 12px !important; background: linear-gradient(180deg, #211a28 0%, #15111a 100%) !important; }
 
-/* 设置内「楼内状态卡」皮肤选择按钮同步护眼黑粉并左对齐 */
-#moon-phase-panel [data-skin-pick] {
-  border: 2px solid #4d3749 !important;
-  border-radius: 2px !important;
-  background: #211a26 !important;
-  color: #cbb7c4 !important;
-  font-family: var(--k-font-pixel) !important;
-}
-#moon-phase-panel [data-skin-pick]:hover {
-  border-color: #b8749d !important;
-  color: #efe6ec !important;
-}
-#moon-phase-panel [data-skin-pick][style*="#a855f7"],
-#moon-phase-panel [data-skin-pick][style*="168,85,247"],
-#moon-phase-panel [data-skin-pick][style*="168, 85, 247"] {
-  border-color: #d483b2 !important;
-  background: #3a2436 !important;
-  color: #fdf2f8 !important;
-}
-#moon-phase-panel .mp-set-block > div[style*="justify-content:flex-end"] {
-  justify-content: flex-start !important;
-  margin-top: 6px;
-}
-
-/* ── 宽屏掌机工作台（>= 680px） ──────────────────────────────────────────── */
+/* ── 宽屏居中掌机（>= 680px） ──────────────────────────────────────────── */
 @media (min-width: 680px) {
-  #moon-phase-mask { padding: 16px !important; }
+  #moon-phase-mask { padding: 14px !important; }
   #moon-phase-mask #moon-phase-panel {
-    max-width: min(920px, 94vw) !important;
+    width: 504px !important;
+    max-width: 504px !important;
     max-height: 94dvh !important;
   }
-  #moon-phase-mask .mp-lcd-card,
-  #moon-phase-mask .mp-pocket-card,
-  #moon-phase-mask .mp-console-cluster {
-    max-width: 680px !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-  #moon-phase-mask .mp-subpage-switch { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)) !important; }
 }
 
-/* ── 手机窄屏单手掌机模式（<= 679px） ────────────────────────────────────── */
+/* ── 手机窄屏全屏两段式掌机（<= 679px：上唯一屏 + 下实体掌机键） ─────────── */
 @media (max-width: 679px) {
   #moon-phase-mask {
     padding: 0 !important;
@@ -11028,194 +10810,50 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   }
   #moon-phase-mask #moon-phase-panel {
     position: fixed !important;
-    inset: 0 !important;
-    top: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    bottom: 0 !important;
-    margin: 0 !important;
-    transform: none !important;
+    inset: 0 !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+    margin: 0 !important; transform: none !important;
     width: 100vw !important; max-width: 100vw !important; min-width: 0 !important;
     height: 100dvh !important; max-height: 100dvh !important;
-    border-radius: 0 !important; border-width: 2px !important; outline: 0 !important; box-shadow: none !important;
+    border-radius: 0 !important; border: 0 !important; outline: 0 !important; box-shadow: none !important;
     box-sizing: border-box !important;
   }
-  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 5px) 10px 6px !important; gap: 6px !important; }
-  #moon-phase-mask .mp-os-shell { grid-template-columns: minmax(0, 1fr) !important; width: 100% !important; }
-  #moon-phase-mask .mp-os-nav { display: none !important; }
-  #moon-phase-mask .mp-os-main { padding: 6px 8px 10px !important; }
-  #moon-phase-mask .mp-head .mp-title { font-size: 11px !important; }
-  #moon-phase-mask .mp-head .mp-brand-sub { font-size: 8.5px !important; }
-  #moon-phase-mask .mp-head .mp-badge { padding: 2px 5px !important; font-size: 8.5px !important; }
-  #moon-phase-mask .mp-head .mp-close { width: 30px !important; height: 30px !important; flex: 0 0 30px !important; }
-
-  /* 顶部 3 模式卡带条瘦身 */
-  #moon-phase-mask .mp-display-mode-switch { gap: 4px !important; margin: 0 0 6px !important; padding: 3px !important; }
-  #moon-phase-mask .mp-display-mode-switch button { min-height: 30px !important; padding: 4px 5px !important; font-size: 10.5px !important; }
-  #moon-phase-mask .mp-display-mode-switch button small { display: none !important; }
-
-  /* 顶部提示条瘦身：已就绪时收成单行，不再吃掉 140px 屏幕高度 */
-  #moon-phase-mask .mp-guide { flex-direction: column; align-items: stretch; gap: 6px; margin: 0 0 6px !important; padding: 6px 9px !important; }
-  #moon-phase-mask .mp-guide-cta { width: 100%; min-height: 32px !important; padding: 5px 10px !important; }
-  #moon-phase-mask .mp-guide.is-ok { flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; }
-  #moon-phase-mask .mp-guide.is-ok .mp-guide-desc { display: none !important; }
-  #moon-phase-mask .mp-guide.is-ok .mp-guide-main { gap: 4px 6px !important; }
-  #moon-phase-mask .mp-guide.is-ok .mp-guide-title { font-size: 10.5px !important; }
-  #moon-phase-mask .mp-guide.is-ok .mp-guide-cta { width: auto !important; min-height: 30px !important; padding: 4px 10px !important; font-size: 10px !important; }
-
-  /* 掌机屏紧凑化：去掉桌面键盘提示，菜单保留双列节省纵向空间 */
+  #moon-phase-mask .mp-os-hud.mp-head { padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 5px !important; }
+  #moon-phase-mask .mp-os-main {
+    display: flex !important; flex-direction: column !important; justify-content: space-between !important;
+    padding: 4px 10px calc(env(safe-area-inset-bottom, 0px) + 10px) !important;
+    overflow: hidden !important;
+  }
   #moon-phase-mask #moon-phase-panel .mp-lcd-card {
-    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
-    padding: 6px 8px 8px !important; margin-bottom: 7px !important; border-radius: 6px 6px 14px 6px !important;
+    flex: 1 1 auto !important; min-height: 0 !important;
+    display: flex !important; flex-direction: column !important;
+    margin: 0 0 8px !important; padding: 7px 9px 9px !important;
+    border-radius: 10px 10px 24px 10px !important;
   }
-  #moon-phase-mask #moon-phase-panel .mp-console-bezel {
-    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
-    padding: 0 2px 4px !important; margin-bottom: 5px !important; font-size: 8.5px !important;
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen { flex: 1 1 auto !important; min-height: 0 !important; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-viewport { flex: 1 1 auto !important; height: auto !important; max-height: none !important; }
+  #moon-phase-mask #moon-phase-panel .mp-console-cluster {
+    flex: 0 0 auto !important;
+    grid-template-columns: 96px 1fr 104px !important;
+    padding: 4px 2px 2px !important;
   }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen {
-    max-width: 100% !important; min-width: 0 !important; box-sizing: border-box !important;
-    padding: 7px 8px !important;
-  }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-head { margin-bottom: 5px !important; padding: 3px 6px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs { margin-bottom: 5px !important; padding-bottom: 5px !important; gap: 3px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs button { min-height: 26px !important; padding: 3px 2px !important; font-size: 10px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-foot,
-  #moon-phase-mask #moon-phase-panel .mp-lcd-foot-hint { display: none !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-nav { margin-top: 6px !important; padding-top: 5px !important; }
-  #moon-phase-mask .mp-grid { grid-template-columns: 1fr !important; }
-  #moon-phase-mask .mp-lcd-screen .mp-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px !important; }
-  #moon-phase-mask .mp-lcd-screen .mp-menu-card { min-height: 36px !important; padding: 5px 6px !important; }
-  #moon-phase-mask .mp-lcd-stat-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important; gap: 4px !important; }
-
-  /* 手机端收起重复占屏的实体十字键与 AB 叠层，改为轻薄一行「说明书 / AI 钥匙」快捷条 */
-  #moon-phase-mask .mp-console-cluster {
-    display: flex !important; gap: 8px !important; padding: 6px 8px !important; margin-bottom: 7px !important;
-    justify-content: center !important; align-items: center !important;
-  }
-  #moon-phase-mask .mp-dpad-wrap,
-  #moon-phase-mask .mp-action-cluster,
-  #moon-phase-mask .mp-pill-labels,
-  #moon-phase-mask .mp-ctrl-hint,
-  #moon-phase-mask .mp-speaker-grill { display: none !important; }
-  #moon-phase-mask .mp-center-pills { flex: 1 1 100% !important; width: 100% !important; gap: 0 !important; }
-  #moon-phase-mask .mp-pill-row { display: flex !important; width: 100% !important; gap: 8px !important; }
-  #moon-phase-mask .mp-select-key,
-  #moon-phase-mask .mp-start-key {
-    flex: 1 1 0 !important; width: 50% !important; min-width: 0 !important; min-height: 30px !important;
-    padding: 4px 10px !important; font-size: 10.5px !important; transform: none !important;
-  }
-
-  #moon-phase-mask .mp-os-bottom-nav {
-    flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 4px; padding: 4px 5px calc(env(safe-area-inset-bottom, 0px) + 4px);
-    border-top: 2px solid var(--k-border-soft); background: #141017;
-  }
-  #moon-phase-mask .mp-os-btab {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    min-height: 42px; padding: 3px 2px; border: 2px solid #302435; border-radius: 2px;
-    background: #1b1520; color: var(--k-fg-3); font: 600 9px/1.1 var(--k-font-pixel);
-    cursor: pointer; box-shadow: 2px 2px 0 var(--k-shadow); touch-action: manipulation;
-  }
-  #moon-phase-mask .mp-os-btab.active {
-    color: var(--k-accent-2); border-color: var(--k-accent);
-    background: linear-gradient(180deg, #3a2436 0%, #241925 100%);
-    box-shadow: inset 0 3px 0 var(--k-accent), 2px 2px 0 var(--k-shadow);
-  }
-  #moon-phase-mask .mp-os-btab-ico { display: inline-flex; color: var(--k-accent); }
+  #moon-phase-panel .mp-dpad { width: 84px !important; height: 84px !important; flex: 0 0 84px; }
+  #moon-phase-panel .mp-dpad-center { top: 28px !important; left: 28px !important; width: 28px !important; height: 28px !important; }
+  #moon-phase-panel .mp-dpad-center::after { top: 7px !important; left: 7px !important; width: 14px !important; height: 14px !important; }
+  #moon-phase-panel .mp-dpad-up { top: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; }
+  #moon-phase-panel .mp-dpad-down { bottom: 0 !important; left: 28px !important; width: 28px !important; height: 30px !important; }
+  #moon-phase-panel .mp-dpad-left { left: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; }
+  #moon-phase-panel .mp-dpad-right { right: 0 !important; top: 28px !important; width: 30px !important; height: 28px !important; }
+  #moon-phase-panel .mp-ctrl-hint,
+  #moon-phase-panel .mp-speaker-grill { display: none !important; }
+  #moon-phase-panel .mp-pill-keys { padding-top: 10px; gap: 5px; }
+  #moon-phase-panel .mp-select-key,
+  #moon-phase-panel .mp-start-key { min-width: 48px; padding: 4px 7px; font-size: 9px !important; }
+  #moon-phase-panel .mp-round-btn { width: 42px !important; height: 42px !important; min-width: 42px; font-size: 13px !important; }
+  #moon-phase-panel .mp-action-cluster { gap: 10px; }
   #moon-modal-mask.mp-pixel-modal > div {
     width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px) !important;
-    max-height: 88dvh !important; overflow-y: auto !important; box-sizing: border-box !important;
-    padding: 12px !important;
+    max-height: 88dvh !important; overflow-y: auto !important; padding: 14px 15px !important;
   }
-}
-
-@media (min-width: 680px) and (max-height: 860px) {
-  #moon-phase-mask { padding: 8px !important; }
-  #moon-phase-mask #moon-phase-panel { max-height: 97dvh !important; }
-  #moon-phase-panel .mp-head { padding: 7px 12px !important; }
-  #moon-phase-panel .mp-os-main { padding: 8px 12px 10px !important; }
-  #moon-phase-panel .mp-display-mode-switch { margin-bottom: 6px !important; padding: 3px !important; }
-  #moon-phase-panel .mp-display-mode-switch button { min-height: 30px !important; padding: 3px 6px !important; }
-  #moon-phase-panel .mp-guide { margin-bottom: 6px !important; padding: 5px 9px !important; }
-  #moon-phase-panel .mp-guide-cta { min-height: 28px !important; padding: 4px 9px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-card { padding: 6px 10px 8px !important; margin-bottom: 6px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-console-bezel { padding-bottom: 4px !important; margin-bottom: 5px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen { padding: 7px 9px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen-head { margin-bottom: 5px !important; padding: 3px 7px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs { margin-bottom: 5px !important; padding-bottom: 5px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs button { min-height: 24px !important; padding: 2px 3px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-home { margin-top: 5px !important; padding-top: 5px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-screen .mp-menu-card { min-height: 34px !important; padding: 4px 7px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-cursor-desc { margin-top: 4px !important; padding: 3px 7px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-nav { margin-top: 5px !important; padding-top: 5px !important; }
-  #moon-phase-mask #moon-phase-panel .mp-lcd-foot-hint { display: none !important; }
-  #moon-phase-panel .mp-console-cluster { padding: 6px 14px !important; margin-bottom: 5px !important; }
-  #moon-phase-panel .mp-dpad { transform: scale(.92); transform-origin: center; }
-  #moon-phase-panel .mp-round-btn { width: 42px !important; height: 42px !important; font-size: 13px !important; }
-  #moon-phase-panel .mp-status { padding: 5px 9px !important; margin-top: 5px !important; }
-}
-
-/* ── 首页快捷控制条（4 个最高频操作一键直达，不用钻多层设置） ── */
-#moon-phase-panel .mp-quick-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-  padding: 8px 10px;
-  background: var(--k-ink-1);
-  border: 2px solid var(--k-border-soft);
-  border-radius: 4px;
-  box-shadow: 2px 2px 0 var(--k-shadow);
-}
-#moon-phase-panel .mp-quick-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-#moon-phase-panel .mp-quick-lbl {
-  font: 600 10px/1.2 var(--k-font-pixel);
-  color: var(--k-fg-3);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-#moon-phase-panel .mp-quick-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-}
-#moon-phase-panel .mp-qpill {
-  padding: 4px 8px;
-  min-height: 26px;
-  border: 1px solid var(--k-border-soft);
-  border-radius: 3px;
-  background: var(--k-ink-2);
-  color: var(--k-fg-2);
-  font: 600 10px/1.2 var(--k-font-body);
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-#moon-phase-panel .mp-qpill:hover {
-  border-color: var(--k-accent);
-  color: var(--k-accent-2);
-}
-#moon-phase-panel .mp-qpill.active {
-  border-color: var(--k-accent);
-  background: #352132;
-  color: var(--k-accent-2);
-  box-shadow: inset 0 -2px 0 var(--k-accent);
-}
-#moon-phase-panel .mp-qpill-auto {
-  margin-left: 4px;
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: rgba(212, 131, 178, .18);
-  color: var(--k-accent-2);
-  font-size: 8.5px;
 }
 
 @supports (max-height: 92svh) {
@@ -14382,7 +14020,9 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     { id: 'prophet', short: '日报', name: '预言家日报', hint: '头版道具 · 折叠展开，带人物档案' },
     { id: 'dibao', short: '邸报', name: '朱丝栏邸报', hint: '暗调抄本 · 护眼四层，点题签展卷' },
     /* 内部 id 仍是 calista：存档里存的就是它，改名只改玩家看得见的部分 */
-    { id: 'calista', short: '少女心绪', name: '少女心绪', hint: '明信片状态卡 · 贝母的底、银的英文，轻点翻面看Ta的近况' }
+    { id: 'calista', short: '少女心绪', name: '少女心绪', hint: '明信片状态卡 · 贝母的底、银的英文，轻点翻面看Ta的近况' },
+    { id: 'mayoi', short: '剧场', name: '迷犬剧场', hint: '漫画斜切气泡 · 菱格暗幕配绯红渐变线，多人各自独立气泡' },
+    { id: 'bungo', short: '雅笺', name: '文豪雅笺', hint: '和风半透宣纸 · 墨金名牌配明朝体，轻点右下角收展四维' }
   ];
 
   const SKIN_CSS_TICKET = `@import url("https://fontsapi.zeoseven.com/802/main/result.css");
@@ -18685,6 +18325,596 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     } catch (e) { return null; }
   }
 
+  const SKIN_CSS_MAYOI = `/* 迷犬剧场 · 漫画斜切对话气泡（参考《迷犬怪奇谭》菱格暗幕 + 绯红渐变线 + 切角对话泡）
+   护眼合规：无纯黑/纯白、暗底字重不超 600、数字 tabular-nums、Grid 0fr→1fr 折叠。 */
+.mp-skin-mayoi {
+  --my-bg-0: #232024;
+  --my-bg-1: #302c31;
+  --my-paper: #f3eee5;
+  --my-paper-2: #e9e2d6;
+  --my-ink: #2b2524;
+  --my-ink-2: #5d5350;
+  --my-ink-3: #837773;
+  --my-border: #2c272a;
+  --my-hair: rgba(44, 39, 42, .16);
+  --my-crimson: #9e212d;
+  --my-crimson-2: #c53b46;
+  --my-crimson-soft: rgba(158, 33, 45, .12);
+  --my-shadow: rgba(20, 17, 20, .36);
+  --my-fw: 600;
+
+  container-type: inline-size;
+  font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--my-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.mp-skin-mayoi[data-theme="night"] {
+  --my-bg-0: #171418;
+  --my-bg-1: #221d23;
+  --my-paper: #231e22;
+  --my-paper-2: #2c262b;
+  --my-ink: #eee6df;
+  --my-ink-2: #c2b6ae;
+  --my-ink-3: #968983;
+  --my-border: #53454d;
+  --my-hair: rgba(238, 230, 223, .13);
+  --my-crimson: #d45b67;
+  --my-crimson-2: #e3828b;
+  --my-crimson-soft: rgba(212, 91, 103, .16);
+  --my-shadow: rgba(12, 10, 13, .62);
+}
+.mp-skin-mayoi .my-stage {
+  position: relative;
+  border-radius: 6px;
+  padding: 10px 10px 14px;
+  overflow: hidden;
+  background-color: var(--my-bg-0);
+  /* 菱格暗幕底纹（双层斜向棋盘菱形） */
+  background-image:
+    linear-gradient(45deg, var(--my-bg-1) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--my-bg-1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--my-bg-1) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--my-bg-1) 75%);
+  background-size: 28px 28px;
+  background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+  border: 1px solid rgba(238, 230, 223, .10);
+  box-shadow: 0 10px 26px -14px var(--my-shadow);
+}
+.mp-skin-mayoi .my-stage::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36%;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(28, 56, 52, .26) 100%);
+}
+.mp-skin-mayoi .my-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 4px 8px;
+  background: rgba(22, 19, 23, .72);
+  border-left: 3px solid var(--my-crimson);
+  color: #e6ddd6;
+  font-size: 10.5px;
+  letter-spacing: .04em;
+}
+.mp-skin-mayoi .my-world {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mp-skin-mayoi .my-count {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--my-crimson);
+  color: #f6efe9;
+  font-size: 9.5px;
+  font-weight: var(--my-fw);
+}
+.mp-skin-mayoi .my-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mp-skin-mayoi .my-tool-btn {
+  padding: 2px 8px;
+  border: 1px solid rgba(238, 230, 223, .22);
+  border-radius: 2px;
+  background: rgba(36, 31, 36, .84);
+  color: #ece3dc;
+  font: 600 10px/1.35 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.mp-skin-mayoi .my-tool-btn:hover {
+  border-color: var(--my-crimson-2);
+  background: rgba(158, 33, 45, .36);
+}
+.mp-skin-mayoi .my-tool-btn:focus-visible,
+.mp-skin-mayoi .my-chevron-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--my-paper), 0 0 0 4px var(--my-crimson);
+}
+.mp-skin-mayoi .my-deck {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mp-skin-mayoi .my-card {
+  position: relative;
+  padding-bottom: 12px;
+  filter: drop-shadow(0 6px 10px var(--my-shadow));
+}
+/* 外层深色切角边框 + 内层米白纸面（双层多边形切角，完美还原斜切气泡轮廓） */
+.mp-skin-mayoi .my-poly-outer {
+  background: var(--my-border);
+  padding: 2px;
+  clip-path: polygon(2.8% 12px, 97.5% 0, 100% 74%, 93.2% 100%, 2.4% 100%, 0 30%);
+}
+.mp-skin-mayoi .my-poly-inner {
+  position: relative;
+  background: linear-gradient(175deg, var(--my-paper) 0%, var(--my-paper-2) 100%);
+  padding: 16px 26px 16px 22px;
+  clip-path: polygon(2.8% 11px, 97.5% 0, 100% 74%, 93.2% 100%, 2.4% 100%, 0 30%);
+}
+.mp-skin-mayoi .my-tail {
+  position: absolute;
+  left: 14%;
+  bottom: 1px;
+  width: 22px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 3;
+}
+.mp-skin-mayoi .my-tail polygon {
+  fill: var(--my-paper-2);
+}
+.mp-skin-mayoi .my-tail polyline {
+  fill: none;
+  stroke: var(--my-border);
+  stroke-width: 2.2;
+  stroke-linejoin: miter;
+}
+.mp-skin-mayoi .my-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-right: 12px;
+}
+.mp-skin-mayoi .my-name-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.mp-skin-mayoi .my-name {
+  font-size: 15.5px;
+  font-weight: var(--my-fw);
+  letter-spacing: .06em;
+  color: var(--my-ink);
+}
+.mp-skin-mayoi .my-mood {
+  font-size: 13.5px;
+  line-height: 1;
+}
+.mp-skin-mayoi .my-stage-pill {
+  font-size: 10.5px;
+  font-weight: var(--my-fw);
+  color: var(--my-crimson);
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+/* 标志性绯红渐变横条 + 左侧微字 Name */
+.mp-skin-mayoi .my-rule {
+  position: relative;
+  height: 7px;
+  margin: 5px 0 11px;
+  background: linear-gradient(90deg, var(--my-crimson) 0%, var(--my-crimson-2) 48%, rgba(158, 33, 45, .18) 82%, transparent 100%);
+}
+.mp-skin-mayoi .my-rule-tag {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 7.5px;
+  letter-spacing: .12em;
+  color: rgba(246, 239, 232, .92);
+  line-height: 1;
+  pointer-events: none;
+}
+.mp-skin-mayoi .my-voice {
+  margin: 0 0 8px;
+  padding-right: 28px;
+  font-size: 14px;
+  line-height: 1.68;
+  font-weight: 500;
+  color: var(--my-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* 四维折叠体（Grid 0fr → 1fr） */
+.mp-skin-mayoi .my-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms cubic-bezier(.16, 1, .3, 1), opacity 200ms ease;
+}
+.mp-skin-mayoi .my-card.is-open .my-fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mp-skin-mayoi .my-fold-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.mp-skin-mayoi .my-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+  padding: 7px 26px 2px 0;
+  border-top: 1px dashed var(--my-hair);
+}
+.mp-skin-mayoi .my-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--my-crimson-soft);
+  border-bottom: 2px solid var(--my-crimson);
+  border-radius: 2px;
+}
+.mp-skin-mayoi .my-stat em {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: .08em;
+  color: var(--my-ink-2);
+}
+.mp-skin-mayoi .my-stat b {
+  font-size: 13.5px;
+  font-weight: var(--my-fw);
+  color: var(--my-ink);
+  line-height: 1.2;
+}
+/* 右下角标志性绯红双层 V 箭头按钮 */
+.mp-skin-mayoi .my-chevron-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 240ms cubic-bezier(.16, 1, .3, 1);
+}
+.mp-skin-mayoi .my-chevron-btn svg {
+  width: 22px;
+  height: 16px;
+  display: block;
+}
+.mp-skin-mayoi .my-card.is-open .my-chevron-btn {
+  transform: rotate(180deg);
+}
+.mp-skin-mayoi .my-empty {
+  text-align: center;
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--my-ink-2);
+  line-height: 1.8;
+}
+@container (max-width: 440px) {
+  .mp-skin-mayoi .my-poly-outer,
+  .mp-skin-mayoi .my-poly-inner {
+    clip-path: polygon(2% 8px, 98% 0, 100% 82%, 94% 100%, 1.5% 100%, 0 20%);
+  }
+  .mp-skin-mayoi .my-poly-inner { padding: 14px 16px 16px 14px; }
+  .mp-skin-mayoi .my-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-right: 22px; }
+  .mp-skin-mayoi .my-chevron-btn { right: 12px; bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-skin-mayoi * { transition: none !important; animation: none !important; }
+}
+`;
+
+  const SKIN_CSS_BUNGO = `/* 文豪雅笺 · 和风半透宣纸小说框（参考《文豪与炼金术师》墨金名牌 + 半透宣纸 + 振假名明朝体）
+   护眼合规：无纯黑/纯白、暗底字重不超 600、数字 tabular-nums、Grid 0fr→1fr 折叠。 */
+.mp-skin-bungo {
+  --bg-l0: rgba(244, 239, 230, .91);
+  --bg-l1: rgba(234, 227, 215, .82);
+  --bg-tab-a: #241f1a;
+  --bg-tab-b: #3b332b;
+  --bg-tab-fg: #f4eee4;
+  --bg-ink: #27221d;
+  --bg-ink-2: #5c5349;
+  --bg-ink-3: #83786b;
+  --bg-gold: #b39b76;
+  --bg-gold-soft: rgba(179, 155, 118, .22);
+  --bg-hair: rgba(128, 114, 96, .48);
+  --bg-hair-soft: rgba(128, 114, 96, .22);
+  --bg-sakura: rgba(232, 184, 190, .20);
+  --bg-shadow: rgba(34, 26, 20, .20);
+  --bg-fw: 600;
+
+  container-type: inline-size;
+  font-family: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "Hiragino Mincho ProN", Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--bg-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.mp-skin-bungo[data-theme="night"] {
+  --bg-l0: rgba(30, 26, 23, .92);
+  --bg-l1: rgba(22, 19, 17, .88);
+  --bg-tab-a: #1a1613;
+  --bg-tab-b: #312a24;
+  --bg-tab-fg: #efe7da;
+  --bg-ink: #efe7da;
+  --bg-ink-2: #c2b6a6;
+  --bg-ink-3: #968a7b;
+  --bg-gold: #c9b089;
+  --bg-gold-soft: rgba(201, 176, 137, .18);
+  --bg-hair: rgba(201, 176, 137, .38);
+  --bg-hair-soft: rgba(201, 176, 137, .16);
+  --bg-sakura: rgba(214, 154, 166, .10);
+  --bg-shadow: rgba(10, 8, 7, .55);
+}
+.mp-skin-bungo .bg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* 顶部和风极简工具条（致敬右上角素白细框方格图标栏） */
+.mp-skin-bungo .bg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mp-skin-bungo .bg-world {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 3px 10px;
+  background: var(--bg-l0);
+  border: 1px solid var(--bg-hair);
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  color: var(--bg-ink-2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.mp-skin-bungo .bg-world b {
+  font-weight: var(--bg-fw);
+  color: var(--bg-ink);
+}
+.mp-skin-bungo .bg-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mp-skin-bungo .bg-sq-btn {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--bg-hair);
+  background: var(--bg-l0);
+  color: var(--bg-ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: var(--bg-fw);
+  letter-spacing: .08em;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.mp-skin-bungo .bg-sq-btn:hover {
+  border-color: var(--bg-gold);
+  background: var(--bg-gold-soft);
+}
+.mp-skin-bungo .bg-sq-btn:focus-visible,
+.mp-skin-bungo .bg-tri-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-l0), 0 0 0 4px var(--bg-gold);
+}
+.mp-skin-bungo .bg-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mp-skin-bungo .bg-card {
+  position: relative;
+}
+/* 贴在对话箱左上方的墨金渐变名牌条（精准还原图二名牌） */
+.mp-skin-bungo .bg-tab-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mp-skin-bungo .bg-nameplate {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 175px;
+  max-width: 100%;
+  margin-bottom: -1px;
+  padding: 5px 16px 5px 13px;
+  background: linear-gradient(90deg, var(--bg-tab-a) 0%, var(--bg-tab-b) 72%, rgba(46, 40, 34, .84) 100%);
+  border: 1px solid var(--bg-gold);
+  border-bottom: 1px solid var(--bg-gold);
+  color: var(--bg-tab-fg);
+  box-shadow: 0 3px 10px -4px var(--bg-shadow);
+}
+.mp-skin-bungo .bg-nameplate::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--bg-gold) 0%, rgba(179, 155, 118, .25) 100%);
+  pointer-events: none;
+}
+.mp-skin-bungo .bg-char-name {
+  font-size: 14px;
+  font-weight: var(--bg-fw);
+  letter-spacing: .14em;
+  line-height: 1.3;
+  color: var(--bg-tab-fg);
+}
+.mp-skin-bungo .bg-char-mood {
+  font-size: 13px;
+  line-height: 1;
+}
+.mp-skin-bungo .bg-stage-tag {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: var(--bg-gold);
+  white-space: nowrap;
+}
+/* 主半透明宣纸毛玻璃小说对话框 */
+.mp-skin-bungo .bg-box {
+  position: relative;
+  padding: 15px 22px 14px;
+  background:
+    radial-gradient(65% 80% at 96% 6%, var(--bg-sakura), transparent 70%),
+    linear-gradient(180deg, var(--bg-l0) 0%, var(--bg-l1) 100%);
+  border: 1px solid var(--bg-hair);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgba(252, 248, 240, .28),
+    0 10px 24px -16px var(--bg-shadow);
+}
+.mp-skin-bungo .bg-voice {
+  margin: 0 0 8px;
+  padding-right: 22px;
+  font-size: 15px;
+  line-height: 1.85;
+  letter-spacing: .04em;
+  color: var(--bg-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.mp-skin-bungo .bg-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms cubic-bezier(.16, 1, .3, 1), opacity 200ms ease;
+}
+.mp-skin-bungo .bg-card.is-open .bg-fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mp-skin-bungo .bg-fold-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.mp-skin-bungo .bg-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 6px;
+  padding: 8px 20px 2px 0;
+  border-top: 1px solid var(--bg-hair-soft);
+}
+.mp-skin-bungo .bg-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 10px;
+  border-left: 1px solid var(--bg-hair-soft);
+  min-width: 0;
+}
+.mp-skin-bungo .bg-cell:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.mp-skin-bungo .bg-ruby {
+  font-size: 8.5px;
+  letter-spacing: .1em;
+  color: var(--bg-ink-3);
+  line-height: 1.2;
+}
+.mp-skin-bungo .bg-k {
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  color: var(--bg-ink-2);
+  line-height: 1.4;
+}
+.mp-skin-bungo .bg-v {
+  font-size: 15.5px;
+  font-weight: var(--bg-fw);
+  color: var(--bg-ink);
+  line-height: 1.3;
+}
+.mp-skin-bungo .bg-v.is-accent {
+  color: var(--bg-gold);
+}
+/* 右下角经典倒三角推进标 */
+.mp-skin-bungo .bg-tri-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bg-ink);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 220ms cubic-bezier(.16, 1, .3, 1), opacity 160ms ease;
+  opacity: .78;
+}
+.mp-skin-bungo .bg-tri-btn:hover { opacity: 1; }
+.mp-skin-bungo .bg-card.is-open .bg-tri-btn { transform: rotate(180deg); }
+.mp-skin-bungo .bg-empty {
+  text-align: center;
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--bg-ink-2);
+  line-height: 1.9;
+}
+@container (max-width: 440px) {
+  .mp-skin-bungo .bg-nameplate { min-width: 140px; padding: 4px 12px 4px 10px; }
+  .mp-skin-bungo .bg-box { padding: 13px 14px 12px; }
+  .mp-skin-bungo .bg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; padding-right: 18px; }
+  .mp-skin-bungo .bg-cell:nth-child(3) { border-left: 0; padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-skin-bungo * { transition: none !important; animation: none !important; }
+}
+`;
+
   function ensureSkinStyle(id) {
     if (!isSkinId(id) || id === 'none') return;
     const styleId = 'moon-skin-style-' + id;
@@ -18695,6 +18925,8 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       : (id === 'book') ? SKIN_CSS_BOOK
       : (id === 'dibao') ? SKIN_CSS_DIBAO
       : (id === 'calista') ? SKIN_CSS_CALISTA
+      : (id === 'mayoi') ? SKIN_CSS_MAYOI
+      : (id === 'bungo') ? SKIN_CSS_BUNGO
       : SKIN_CSS_PROPHET;
     (mainDoc.head || mainDoc.documentElement).appendChild(styleEl);
   }
@@ -20641,6 +20873,211 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return true;
   }
 
+  /* ── 迷犬剧场（mayoi）：菱格暗幕 + 漫画斜切气泡 ─────────────── */
+  const SKIN_MAYOI_THEME_KEY = 'moon_phase_message_skin_mayoi_theme_v1';
+  const SKIN_BUNGO_THEME_KEY = 'moon_phase_message_skin_bungo_theme_v1';
+
+  function getMayoiTheme() {
+    try {
+      const store = getStorage();
+      const saved = store ? store.getItem(SKIN_MAYOI_THEME_KEY) : null;
+      if (saved === 'day' || saved === 'night') return saved;
+    } catch (e) {}
+    return 'day';
+  }
+  function setMayoiTheme(theme) {
+    const next = theme === 'night' ? 'night' : 'day';
+    try { const store = getStorage(); if (store) store.setItem(SKIN_MAYOI_THEME_KEY, next); } catch (e) {}
+    return next;
+  }
+  function getBungoTheme() {
+    try {
+      const store = getStorage();
+      const saved = store ? store.getItem(SKIN_BUNGO_THEME_KEY) : null;
+      if (saved === 'day' || saved === 'night') return saved;
+    } catch (e) {}
+    return 'day';
+  }
+  function setBungoTheme(theme) {
+    const next = theme === 'night' ? 'night' : 'day';
+    try { const store = getStorage(); if (store) store.setItem(SKIN_BUNGO_THEME_KEY, next); } catch (e) {}
+    return next;
+  }
+
+  function skinCollectVisibleChars(statData) {
+    const src = statData || {};
+    const world = (src.世界 && typeof src.世界 === 'object') ? src.世界 : {};
+    const chars = (src.角色 && typeof src.角色 === 'object') ? Object.assign({}, src.角色) : {};
+    let names = Object.keys(chars).filter(function(k) {
+      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && typeof chars[k] === 'object';
+    });
+    if (!names.length && (src.好感度 !== undefined || src.阶段值 !== undefined || src.肉体值 !== undefined)) {
+      const solo = src.姓名 || src.签名 || src.name || '核心角色';
+      chars[solo] = src;
+      names = [solo];
+    }
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const ordered = visibleNames.slice().sort(function(a, b) {
+      const ca = chars[a] || {};
+      const cb = chars[b] || {};
+      const sa = (ca.重要度 === '主要' ? 1000 : 0) + (ca.在场 === false ? -10000 : 0) + (isFinite(Number(ca.好感度)) ? Number(ca.好感度) : 0);
+      const sb = (cb.重要度 === '主要' ? 1000 : 0) + (cb.在场 === false ? -10000 : 0) + (isFinite(Number(cb.好感度)) ? Number(cb.好感度) : 0);
+      return sb - sa;
+    });
+    return { world: world, chars: chars, names: ordered };
+  }
+
+  function renderMayoiSkin(scope, statData, msgId, compactMap) {
+    if (!scope) return false;
+    const theme = getMayoiTheme();
+    scope.setAttribute('data-theme', theme);
+    const pack = skinCollectVisibleChars(statData);
+    const world = pack.world;
+    const chars = pack.chars;
+    const names = pack.names;
+    const worldBits = [world.时间, world.地点, world.天气, world.温度].map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+    const topbar =
+      '<div class="my-topbar">' +
+        '<div class="my-world">' +
+          (names.length ? '<span class="my-count">在场 ' + names.length + ' 人</span>' : '') +
+          '<span>' + skinEsc(worldBits.length ? worldBits.join(' · ') : '横滨剧场 · 实录') + '</span>' +
+        '</div>' +
+        '<div class="my-tools">' +
+          '<button type="button" class="my-tool-btn" data-my-theme="1" aria-label="切换纸色">' + (theme === 'night' ? '白昼纸' : '暗夜稿') + '</button>' +
+        '</div>' +
+      '</div>';
+
+    if (!names.length) {
+      scope.innerHTML = '<div class="my-stage">' + topbar +
+        '<div class="my-deck"><div class="my-card is-open"><div class="my-poly-outer"><div class="my-poly-inner">' +
+        '<div class="my-empty">还没有出场人物档案<br>回酒馆正常聊第一句，或点面板「一键建档案」即可</div>' +
+        '</div></div></div></div></div>';
+      return false;
+    }
+
+    const cMap = (compactMap && typeof compactMap === 'object') ? compactMap : {};
+    const cardsHtml = names.map(function(charName) {
+      const c = chars[charName] || {};
+      const E = skinFmtNum(c.好感度 != null ? c.好感度 : c.情感值);
+      const P = skinFmtNum(c.肉体值);
+      const R = Math.round(Number(c.阶段值 != null ? c.阶段值 : getRStageFromE(E).r) || 0);
+      const I = skinFmtNum(c.嫉妒值);
+      const stageName = SKIN_BOOK_STAGES[String(R)] || getRStageFromE(E).name || '陌生人';
+      const mood = String(c.情绪 || '').trim();
+      const voice = String(c.心声 || '').trim() || '……';
+      const isOpen = !cMap[charName];
+
+      return '<article class="my-card' + (isOpen ? ' is-open' : '') + '" data-my-char="' + skinEsc(charName) + '">' +
+        '<div class="my-poly-outer"><div class="my-poly-inner">' +
+          '<div class="my-head">' +
+            '<div class="my-name-wrap">' +
+              '<span class="my-name">' + skinEsc(charName) + '</span>' +
+              (mood && mood !== '—' ? '<span class="my-mood">' + skinEsc(mood) + '</span>' : '') +
+            '</div>' +
+            '<span class="my-stage-pill">' + skinEsc(stageName) + ' · 好感 ' + E + '</span>' +
+          '</div>' +
+          '<div class="my-rule"><span class="my-rule-tag">Name</span></div>' +
+          '<p class="my-voice">' + skinEsc(voice) + '</p>' +
+          '<div class="my-fold-body"><div class="my-fold-clip">' +
+            '<div class="my-metrics">' +
+              '<div class="my-stat"><em>好感度</em><b>' + E + '</b></div>' +
+              '<div class="my-stat"><em>欲望</em><b>' + P + '</b></div>' +
+              '<div class="my-stat"><em>阶段</em><b>' + (R > 0 ? '+' + R : R) + '</b></div>' +
+              '<div class="my-stat"><em>暗涌</em><b>' + I + '</b></div>' +
+            '</div>' +
+          '</div></div>' +
+          '<button type="button" class="my-chevron-btn" data-my-toggle="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="展开或收起四维数值">' +
+            '<svg viewBox="0 0 24 18" aria-hidden="true">' +
+              '<polyline points="2,3 12,13 22,3" fill="none" stroke="var(--my-crimson)" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter"/>' +
+              '<polyline points="6,2 12,8 18,2" fill="none" stroke="var(--my-crimson-2)" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter"/>' +
+            '</svg>' +
+          '</button>' +
+        '</div></div>' +
+        '<svg class="my-tail" viewBox="0 0 22 15" aria-hidden="true">' +
+          '<polygon points="1,0 21,0 10,14"/>' +
+          '<polyline points="1,0 10,14 21,0"/>' +
+        '</svg>' +
+      '</article>';
+    }).join('');
+
+    scope.innerHTML = '<div class="my-stage">' + topbar + '<div class="my-deck">' + cardsHtml + '</div></div>';
+    return true;
+  }
+
+  /* ── 文豪雅笺（bungo）：墨金名牌 + 半透宣纸毛玻璃小说框 ───────── */
+  function renderBungoSkin(scope, statData, msgId, compactMap) {
+    if (!scope) return false;
+    const theme = getBungoTheme();
+    scope.setAttribute('data-theme', theme);
+    const pack = skinCollectVisibleChars(statData);
+    const world = pack.world;
+    const chars = pack.chars;
+    const names = pack.names;
+    const worldBits = [world.时间, world.地点, world.天气, world.温度].map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+    const cMap = (compactMap && typeof compactMap === 'object') ? compactMap : {};
+    const anyCompact = names.some(function(n) { return !!cMap[n]; });
+
+    const topbar =
+      '<div class="bg-topbar">' +
+        '<div class="bg-world">' +
+          (names.length ? '<b>在场 ' + names.length + ' 人</b>' : '<b>文豪雅笺</b>') +
+          (worldBits.length ? '<span>' + skinEsc(worldBits.join(' · ')) + '</span>' : '') +
+        '</div>' +
+        '<div class="bg-tools">' +
+          '<button type="button" class="bg-sq-btn" data-bg-all="1" title="展开或收起全部四维">' + (anyCompact ? '详' : '简') + '</button>' +
+          '<button type="button" class="bg-sq-btn" data-bg-theme="1" title="切换白昼宣纸与夜读墨笺">' + (theme === 'night' ? '昼' : '夜') + '</button>' +
+        '</div>' +
+      '</div>';
+
+    if (!names.length) {
+      scope.innerHTML = '<div class="bg-wrap">' + topbar +
+        '<div class="bg-deck"><article class="bg-card is-open">' +
+          '<div class="bg-tab-row"><div class="bg-nameplate"><span class="bg-char-name">未录人物</span></div></div>' +
+          '<div class="bg-box"><div class="bg-empty">尚无出场人物档案，回酒馆正常对话或点击「一键建档案」后此处将自动落墨。</div></div>' +
+        '</article></div></div>';
+      return false;
+    }
+
+    const cardsHtml = names.map(function(charName) {
+      const c = chars[charName] || {};
+      const E = skinFmtNum(c.好感度 != null ? c.好感度 : c.情感值);
+      const P = skinFmtNum(c.肉体值);
+      const R = Math.round(Number(c.阶段值 != null ? c.阶段值 : getRStageFromE(E).r) || 0);
+      const I = skinFmtNum(c.嫉妒值);
+      const stageName = SKIN_BOOK_STAGES[String(R)] || getRStageFromE(E).name || '陌生人';
+      const signName = String(c.签名 || '').trim() || charName;
+      const mood = String(c.情绪 || '').trim();
+      const voice = String(c.心声 || '').trim() || '……';
+      const isOpen = !cMap[charName];
+
+      return '<article class="bg-card' + (isOpen ? ' is-open' : '') + '" data-bg-char="' + skinEsc(charName) + '">' +
+        '<div class="bg-tab-row">' +
+          '<div class="bg-nameplate">' +
+            '<span class="bg-char-name">' + skinEsc(signName) + '</span>' +
+            (mood && mood !== '—' ? '<span class="bg-char-mood">' + skinEsc(mood) + '</span>' : '') +
+            '<span class="bg-stage-tag">' + skinEsc(stageName) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="bg-box">' +
+          '<p class="bg-voice">「' + skinEsc(voice) + '」</p>' +
+          '<div class="bg-fold-body"><div class="bg-fold-clip">' +
+            '<div class="bg-stats">' +
+              '<div class="bg-cell"><span class="bg-ruby">こうかん</span><span class="bg-k">好感</span><span class="bg-v">' + E + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">よくぼう</span><span class="bg-k">欲望</span><span class="bg-v">' + P + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">だんかい</span><span class="bg-k">阶段</span><span class="bg-v is-accent">' + (R > 0 ? '+' + R : R) + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">あんゆう</span><span class="bg-k">暗涌</span><span class="bg-v">' + I + '</span></div>' +
+            '</div>' +
+          '</div></div>' +
+          '<button type="button" class="bg-tri-btn" data-bg-toggle="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="展开或收起四维数值">▼</button>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+
+    scope.innerHTML = '<div class="bg-wrap">' + topbar + '<div class="bg-deck">' + cardsHtml + '</div></div>';
+    return true;
+  }
+
   /* ── 挂载与刷新 ──────────────────────────────────────── */
   let _skinChatScope = null;
   let _skinRefreshTimer = null;
@@ -20673,7 +21110,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return parts.join('|');
   }
 
-  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap, clFlippedMap) {
+  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap, clFlippedMap, compactMap) {
     if (!mesEl || !mesEl.querySelector) return;
     if (mesEl.getAttribute('is_user') === 'true') return;
     const textEl = mesEl.querySelector('.mes_text');
@@ -20696,6 +21133,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       holder.innerHTML = '<div class="mp-skin-dibao"><div class="db-wrap"></div></div>';
     } else if (skin === 'calista') {
       holder.innerHTML = '<div class="mp-skin-calista"></div>';
+    } else if (skin === 'mayoi') {
+      holder.innerHTML = '<div class="mp-skin-mayoi"></div>';
+    } else if (skin === 'bungo') {
+      holder.innerHTML = '<div class="mp-skin-bungo"></div>';
     } else {
       holder.innerHTML = '<div class="mp-skin-book"><div class="namecard-deck"></div></div>';
     }
@@ -20717,6 +21158,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
         renderDibaoSkin(holder.querySelector('.mp-skin-dibao'), statData, msgId, !!keepOpen);
       } else if (skin === 'calista') {
         renderCalistaSkin(holder.querySelector('.mp-skin-calista'), statData, msgId, !!keepOpen, clFlippedMap);
+      } else if (skin === 'mayoi') {
+        renderMayoiSkin(holder.querySelector('.mp-skin-mayoi'), statData, msgId, compactMap);
+      } else if (skin === 'bungo') {
+        renderBungoSkin(holder.querySelector('.mp-skin-bungo'), statData, msgId, compactMap);
       } else {
         renderBookSkin(holder.querySelector('.mp-skin-book'), statData, bookFlippedMap);
       }
@@ -20774,9 +21219,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       let keepOpen = false;
       let bookFlippedMap = null;
       let clFlippedMap = null;
+      let compactMap = null;
       if (existing) {
         if (!opts.force && existing.getAttribute('data-mp-sig') === sig) continue;
-        /* 数据变了要重画，但玩家已经展开或翻面的 5 套状态卡都不该自己合上 */
+        /* 数据变了要重画，但玩家已经展开或翻面的 7 套状态卡都不该自己合上 */
         keepOpen = !!existing.querySelector('.tkt-container.is-open, .mpp-fold[aria-expanded="true"], .db-fold[aria-expanded="true"], .cl-pc.is-flipped, .cl-fold[aria-expanded="true"]');
         const flippedCards = existing.querySelectorAll('.card-stage.is-flipped');
         if (flippedCards && flippedCards.length) {
@@ -20794,9 +21240,17 @@ var worldData = (rawVars && rawVars['世界']) || {};
             if (ck) clFlippedMap[ck] = true;
           }
         }
+        const closedCompact = existing.querySelectorAll('.my-card:not(.is-open), .bg-card:not(.is-open)');
+        if (closedCompact && closedCompact.length) {
+          compactMap = {};
+          for (let mi = 0; mi < closedCompact.length; mi++) {
+            const mk = closedCompact[mi].getAttribute('data-my-char') || closedCompact[mi].getAttribute('data-bg-char');
+            if (mk) compactMap[mk] = true;
+          }
+        }
         if (existing.parentNode) existing.parentNode.removeChild(existing);
       }
-      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap, clFlippedMap);
+      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap, clFlippedMap, compactMap);
     }
   }
 
@@ -20828,8 +21282,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const id = getSkinId();
     return '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">' +
       SKIN_LIST.map(function(item) {
-        return '<button type="button" data-skin-pick="' + item.id + '" title="' + skinEsc(item.name) + ' · ' + skinEsc(item.hint) + '"' +
-          ' style="' + skinPickStyle(item.id === id) + '">' + skinEsc(item.short) + '</button>';
+        const on = item.id === id;
+        return '<button type="button" data-skin-pick="' + item.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + skinEsc(item.name) + ' · ' + skinEsc(item.hint) + '"' +
+          ' style="' + skinPickStyle(on) + '">' + skinEsc(item.short) + '</button>';
       }).join('') + '</div>';
   }
 
@@ -20880,6 +21335,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
                 buttons[i].setAttribute('aria-pressed', String(on));
               } else {
                 buttons[i].style.cssText = skinPickStyle(on);
+                buttons[i].setAttribute('aria-pressed', String(on));
               }
             }
           }
@@ -20965,6 +21421,85 @@ var worldData = (rawVars && rawVars['世界']) || {};
           card.classList.toggle('is-flipped', next);
           card.setAttribute('aria-expanded', String(next));
           if (scope) scope.classList.toggle('is-open', !!scope.querySelector('.cl-pc.is-flipped'));
+          return;
+        }
+
+        /* 迷犬剧场：日夜纸色切换 + 单个气泡展开/收起四维 */
+        const mayoiHolder = target.closest('.' + SKIN_HOLDER_CLASS + '-mayoi');
+        if (mayoiHolder) {
+          const mScope = mayoiHolder.querySelector('.mp-skin-mayoi');
+          const mThemeBtn = target.closest('[data-my-theme]');
+          if (mThemeBtn && mScope) {
+            e.stopPropagation();
+            const cur = mScope.getAttribute('data-theme') === 'night' ? 'night' : 'day';
+            setMayoiTheme(cur === 'night' ? 'day' : 'night');
+            const cMap = {};
+            mScope.querySelectorAll('.my-card:not(.is-open)').forEach(function(el) {
+              const k = el.getAttribute('data-my-char');
+              if (k) cMap[k] = true;
+            });
+            let mid = 0;
+            try { mid = Number((mayoiHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e2) {}
+            renderMayoiSkin(mScope, getSkinStatData(), mid, cMap);
+            return;
+          }
+          const mToggle = target.closest('[data-my-toggle]');
+          if (mToggle) {
+            const mCard = mToggle.closest('.my-card');
+            if (mCard) {
+              const next = !mCard.classList.contains('is-open');
+              mCard.classList.toggle('is-open', next);
+              mToggle.setAttribute('aria-expanded', String(next));
+            }
+            return;
+          }
+          return;
+        }
+
+        /* 文豪雅笺：日夜宣纸切换 + 全员详简切换 + 单卡三角收展 */
+        const bungoHolder = target.closest('.' + SKIN_HOLDER_CLASS + '-bungo');
+        if (bungoHolder) {
+          const bScope = bungoHolder.querySelector('.mp-skin-bungo');
+          const bThemeBtn = target.closest('[data-bg-theme]');
+          if (bThemeBtn && bScope) {
+            e.stopPropagation();
+            const cur = bScope.getAttribute('data-theme') === 'night' ? 'night' : 'day';
+            setBungoTheme(cur === 'night' ? 'day' : 'night');
+            const cMap = {};
+            bScope.querySelectorAll('.bg-card:not(.is-open)').forEach(function(el) {
+              const k = el.getAttribute('data-bg-char');
+              if (k) cMap[k] = true;
+            });
+            let mid = 0;
+            try { mid = Number((bungoHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e2) {}
+            renderBungoSkin(bScope, getSkinStatData(), mid, cMap);
+            return;
+          }
+          const bAllBtn = target.closest('[data-bg-all]');
+          if (bAllBtn && bScope) {
+            e.stopPropagation();
+            const cards = bScope.querySelectorAll('.bg-card');
+            const anyClosed = !!bScope.querySelector('.bg-card:not(.is-open)');
+            for (let bi = 0; bi < cards.length; bi++) {
+              cards[bi].classList.toggle('is-open', anyClosed);
+              const tri = cards[bi].querySelector('[data-bg-toggle]');
+              if (tri) tri.setAttribute('aria-expanded', String(anyClosed));
+            }
+            bAllBtn.textContent = anyClosed ? '简' : '详';
+            return;
+          }
+          const bToggle = target.closest('[data-bg-toggle]');
+          if (bToggle) {
+            const bCard = bToggle.closest('.bg-card');
+            if (bCard) {
+              const next = !bCard.classList.contains('is-open');
+              bCard.classList.toggle('is-open', next);
+              bToggle.setAttribute('aria-expanded', String(next));
+              const allBtn = bScope && bScope.querySelector('[data-bg-all]');
+              if (allBtn) allBtn.textContent = bScope.querySelector('.bg-card:not(.is-open)') ? '详' : '简';
+            }
+            return;
+          }
           return;
         }
 
@@ -22717,61 +23252,307 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return n;
   }
 
-  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml) {
+  /* ── 单屏四色阶像素月夜湖景循环壁纸（纯离线 Canvas，无人物小人，百搭所有角色卡） ── */
+  function startMoonPixelWallpaper(canvas, panel) {
+    if (!canvas) return null;
+    try {
+      const ua = (mainWin && mainWin.navigator && mainWin.navigator.userAgent) || '';
+      if (/jsdom/i.test(ua)) return null;
+      const ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return null;
+      const W = canvas.width || 232;
+      const H = canvas.height || 72;
+      try { ctx.imageSmoothingEnabled = false; } catch (e) {}
+
+      const stars = [];
+      for (let i = 0; i < 30; i++) {
+        stars.push({ x: (i * 37 + 9) % (W - 6) + 3, y: (i * 17 + 5) % Math.max(12, Math.floor(H * 0.54)) + 3, phase: i % 6, big: i % 7 === 0 });
+      }
+      const clouds = [
+        { x: 18, y: Math.max(10, Math.floor(H * 0.24)), w: 34, speed: 0.09 },
+        { x: 108, y: Math.max(14, Math.floor(H * 0.36)), w: 42, speed: 0.06 },
+        { x: 188, y: Math.max(8, Math.floor(H * 0.18)), w: 28, speed: 0.11 }
+      ];
+      const petals = [];
+      for (let i = 0; i < 12; i++) {
+        petals.push({ x: (i * 29 + 5) % W, y: (i * 13 + 3) % H, vx: -0.18 - (i % 3) * 0.05, vy: 0.13 + (i % 4) * 0.04 });
+      }
+      const PHASE_MAP = { easy: 0, normal: 1, hard: 2, hell: 3, challenge: 4 };
+      const PAL_GREEN = { sky0: '#7f8f6f', sky1: '#738364', mid: '#4e6047', dark: '#18241a', hi: '#a6b795' };
+      const PAL_PINK  = { sky0: '#1a1222', sky1: '#23172d', mid: '#553754', dark: '#110b16', hi: '#ebd0df', acc: '#d483b2' };
+      const reduceMotion = !!(mainWin && mainWin.matchMedia && mainWin.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      let tick = 0;
+      let rafId = 0;
+      let stopped = false;
+
+      function drawCloud(cx, cy, w, p) {
+        const x = Math.round(cx);
+        ctx.fillStyle = p.mid;
+        ctx.fillRect(x, cy, w, 4);
+        ctx.fillRect(x + 4, cy - 3, Math.floor(w * 0.62), 3);
+        ctx.fillRect(x + Math.floor(w * 0.42), cy - 2, Math.floor(w * 0.38), 2);
+        ctx.fillStyle = p.hi;
+        ctx.fillRect(x + 5, cy - 3, Math.floor(w * 0.52), 1);
+      }
+
+      function drawMoon(cx, cy, r, phaseIdx, p) {
+        for (let dy = -r - 3; dy <= r + 3; dy++) {
+          for (let dx = -r - 3; dx <= r + 3; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= (r + 3) * (r + 3) && d2 > r * r && ((dx + dy) & 1) === 0 && (d2 <= (r + 2) * (r + 2) || ((dx & 1) === 0))) {
+              ctx.fillStyle = p.hi;
+              ctx.fillRect(cx + dx, cy + dy, 1, 1);
+            }
+          }
+        }
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 > r * r) continue;
+            const border = d2 > (r - 1.15) * (r - 1.15);
+            let cut = false;
+            if (phaseIdx === 1) cut = dx > 1;
+            else if (phaseIdx === 2) cut = (dx - 3.2) * (dx - 3.2) + (dy + 1) * (dy + 1) < (r - 1) * (r - 1);
+            else if (phaseIdx === 3) cut = d2 < (r - 1.8) * (r - 1.8);
+            if (cut) ctx.fillStyle = p.sky0;
+            else if (border) ctx.fillStyle = p.dark;
+            else if (phaseIdx === 4 && ((dx + dy) & 1) === 0) ctx.fillStyle = p.acc || p.mid;
+            else {
+              const crater = (dx === -2 && dy === -2) || (dx === -1 && dy === -2) || (dx === 2 && dy === 3) || (dx === -3 && dy === 2);
+              ctx.fillStyle = crater ? p.mid : p.hi;
+            }
+            ctx.fillRect(cx + dx, cy + dy, 1, 1);
+          }
+        }
+      }
+
+      function drawFrame() {
+        if (stopped || !canvas.isConnected) { stopped = true; return; }
+        tick++;
+        const isPink = !!(panel && panel.classList && panel.classList.contains('mp-lcd-pink'));
+        const p = isPink ? PAL_PINK : PAL_GREEN;
+        const curMode = (typeof getCurrentMode === 'function') ? getCurrentMode() : 'hard';
+        const phaseIdx = PHASE_MAP[curMode] !== undefined ? PHASE_MAP[curMode] : 2;
+        const waterY = Math.floor(H * 0.72);
+        const moonX = W - 32;
+        const moonY = Math.max(15, Math.floor(H * 0.28));
+
+        ctx.fillStyle = p.sky0;
+        ctx.fillRect(0, 0, W, waterY);
+        const midSkyY = Math.floor(waterY * 0.56);
+        ctx.fillStyle = p.sky1;
+        ctx.fillRect(0, midSkyY, W, waterY - midSkyY);
+        for (let x = 0; x < W; x += 2) {
+          ctx.fillRect(x, midSkyY - 1, 1, 1);
+          ctx.fillRect(x + 1, midSkyY - 2, 1, 1);
+        }
+
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          if (s.y >= waterY - 8) continue;
+          const ph = Math.floor((tick + s.phase * 11) / 16) % 4;
+          if (ph === 0) continue;
+          ctx.fillStyle = s.big ? p.hi : p.mid;
+          ctx.fillRect(s.x, s.y, 1, 1);
+          if (s.big && ph === 2) { ctx.fillRect(s.x - 1, s.y, 3, 1); ctx.fillRect(s.x, s.y - 1, 1, 3); }
+        }
+
+        const shootPhase = tick % 210;
+        if (shootPhase < 22) {
+          const sx = Math.floor(W * 0.62) - shootPhase * 3;
+          const sy = 8 + shootPhase;
+          ctx.fillStyle = p.hi;
+          ctx.fillRect(sx, sy, 2, 1);
+          ctx.fillRect(sx + 2, sy - 1, 3, 1);
+          ctx.fillStyle = p.mid;
+          ctx.fillRect(sx + 5, sy - 2, 4, 1);
+        }
+
+        drawMoon(moonX, moonY, H > 90 ? 11 : 9, phaseIdx, p);
+
+        for (let i = 0; i < clouds.length; i++) {
+          const c = clouds[i];
+          c.x += c.speed;
+          if (c.x > W + 8) c.x = -c.w - 6;
+          drawCloud(c.x, c.y, c.w, p);
+        }
+
+        ctx.fillStyle = p.mid;
+        for (let x = 0; x < W; x += 2) {
+          const h1 = Math.floor(6 + Math.sin(x * 0.045) * 4 + Math.cos(x * 0.09) * 2);
+          ctx.fillRect(x, waterY - h1, 2, h1);
+        }
+        ctx.fillStyle = p.dark;
+        for (let x = 0; x < W; x += 2) {
+          const h2 = Math.floor(3 + Math.sin(x * 0.07 + 1.4) * 2.5);
+          ctx.fillRect(x, waterY - h2, 2, h2);
+        }
+        const tx = 44;
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(tx - 6, waterY - 12, 13, 2);
+        ctx.fillRect(tx - 4, waterY - 9, 9, 1);
+        ctx.fillRect(tx - 3, waterY - 10, 2, 8);
+        ctx.fillRect(tx + 2, waterY - 10, 2, 8);
+
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(0, waterY, W, 1);
+        ctx.fillStyle = p.mid;
+        ctx.fillRect(0, waterY + 1, W, H - waterY - 1);
+        ctx.fillStyle = p.dark;
+        for (let wy = waterY + 3; wy < H; wy += 4) {
+          for (let wx = ((tick >> 3) + wy * 3) % 14; wx < W; wx += 14) {
+            ctx.fillRect(wx, wy, 5, 1);
+          }
+        }
+        for (let wy = waterY + 2; wy < H - 1; wy += 2) {
+          const depth = (wy - waterY) / Math.max(1, H - waterY);
+          const halfW = Math.max(2, Math.floor((1 - depth * 0.55) * 12));
+          const sw = Math.round(Math.sin(tick * 0.09 + wy * 0.7) * 2);
+          ctx.fillStyle = p.hi;
+          ctx.fillRect(moonX - halfW + sw, wy, halfW * 2, 1);
+        }
+
+        const sway = Math.floor(Math.sin(tick * 0.04) * 1.2);
+        ctx.fillStyle = p.dark;
+        ctx.fillRect(0, 9, 24, 2);
+        ctx.fillRect(15, 11, 13, 2);
+        const blossoms = [[5, 6], [13, 5], [21, 8], [28, 11], [10, 12], [2, 13]];
+        for (let i = 0; i < blossoms.length; i++) {
+          const dy = i > 1 ? sway : 0;
+          ctx.fillStyle = i % 2 === 0 ? (p.acc || p.hi) : p.mid;
+          ctx.fillRect(blossoms[i][0], blossoms[i][1] + dy, 6, 4);
+          ctx.fillRect(blossoms[i][0] + 1, blossoms[i][1] - 1 + dy, 4, 6);
+        }
+
+        for (let i = 0; i < petals.length; i++) {
+          const pt = petals[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          if (pt.x < -2) pt.x = W + 2;
+          if (pt.y > H + 1) { pt.y = -2; pt.x = (pt.x + 43) % W; }
+          ctx.fillStyle = p.acc || p.hi;
+          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 1);
+        }
+
+        if (!reduceMotion && typeof mainWin.requestAnimationFrame === 'function') {
+          rafId = mainWin.requestAnimationFrame(drawFrame);
+        }
+      }
+
+      drawFrame();
+      return function() {
+        stopped = true;
+        try { if (rafId && typeof mainWin.cancelAnimationFrame === 'function') mainWin.cancelAnimationFrame(rafId); } catch (e) {}
+      };
+    } catch (e) { return null; }
+  }
+
+  function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml, extras) {
+    extras = extras || {};
     const data = readMvuLatest();
     const stat = data && data.stat_data || {};
     const world = stat.世界 || {};
     const chars = stat.角色 || {};
-    const names = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    const rawNames = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    /* 在场角色排在前面，不在场角色紧随其后，方便滑动查看所有已建档人物 */
+    const names = rawNames.slice().sort(function(a, b) {
+      const pa = (chars[a] && chars[a].在场 !== false) ? 0 : 1;
+      const pb = (chars[b] && chars[b].在场 !== false) ? 0 : 1;
+      return pa - pb;
+    });
     const selected = names.indexOf(panel.dataset.lcdCharacter || '') >= 0 ? panel.dataset.lcdCharacter : (names[0] || '');
     if (selected) panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
     const hasApi = hasValidCustomAIConfig();
-    const apiModel = hasApi ? getCustomAIConfig().model : '未设';
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const pageNames = ['主页 · 指令菜单', '角色档案', '接下来', '聊天字数'];
-    const shortLabels = ['主页', '角色', '事件', '字数'];
+    const activeMenuKey = panel.dataset.activeMenuKey || '';
+    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '接下来', '聊天字数'];
+    const shortLabels = [names.length ? '档案' : '主页', '详情', '事件', '字数'];
     function calcBar(val, maxVal) {
       const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
       return '<div class="mp-rpg-stat-bar"><div class="mp-rpg-stat-fill" style="width:' + pct + '%;"></div></div>';
     }
-    const eVal = Number(ch && ch.好感度) || 0;
-    const pVal = Number(ch && ch.肉体值) || 0;
-    const rVal = Number(ch && ch.阶段值) || 0;
-    const iVal = Number(ch && ch.嫉妒值) || 0;
-    const stageInfo = ch ? getRStageFromE(eVal) : { name: '初识' };
+    function calcHearts(eNum) {
+      const filled = Math.max(0, Math.min(5, Math.floor((Math.max(0, Number(eNum) || 0) + 12) / 20)));
+      return '♥'.repeat(filled) + '♡'.repeat(5 - filled);
+    }
 
     const lcdPalette = (getSettings().lcdPalette === 'pink') ? 'pink' : 'green';
-    const quickCharSummary = ch
-      ? '<div class="mp-lcd-summary-box">' +
-          '<div class="mp-lcd-summary-head">' +
-            '<span>' + lcdEscape(lcdDisplayName(selected)) + '</span>' +
-            '<span>' + lcdEscape(stageInfo.name) + '</span>' +
-          '</div>' +
-          '<div class="mp-lcd-stat-grid">' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eVal + 100, 200) + '<span class="mp-rpg-stat-val">' + eVal.toFixed(1) + '</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pVal, 100) + '<span class="mp-rpg-stat-val">' + pVal.toFixed(1) + '</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rVal, 5) + '<span class="mp-rpg-stat-val">' + rVal + ' 级</span></div>' +
-            '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iVal, 100) + '<span class="mp-rpg-stat-val">' + iVal.toFixed(1) + '</span></div>' +
-          '</div>' +
-        '</div>'
-      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>先发出第一句话，开始互动后才会按实际剧情建立人物档案；在那之前不会预设好感。</div>';
+    const hasRoster = names.length > 0;
+    const wallHeight = hasRoster ? 68 : 102;
+    const wallpaperHtml = '<div class="mp-pixel-wall-wrap' + (hasRoster ? '' : ' is-tall') + '">' +
+      '<canvas class="mp-pixel-wall-canvas" width="232" height="' + wallHeight + '" aria-label="循环像素月夜动态壁纸"></canvas>' +
+      '<div class="mp-pixel-wall-badges">' +
+        '<span class="mp-pixel-wall-tag">' + lcdEscape(hasRoster ? (lcdDisplayName(selected) + ' · ' + getRStageFromE(Number(ch && ch.好感度) || 0).name) : '待建档') + '</span>' +
+        '<span class="mp-pixel-wall-tag">' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span>' +
+      '</div></div>';
 
-    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>PWR</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>AI · ' + (hasApi ? '已连' : '主模') + '</span></div>' +
-      '<div class="mp-lcd-screen"><div class="mp-lcd-screen-head"><span>MOON POCKET · 掌机屏</span><b>' + (lcdPalette === 'pink' ? 'DARK SAKURA' : 'MONO LCD') + '</b></div>' +
+    /* 有档案：直接弹出所有角色档案卡片，支持向下滑动查看全部人物；无档案：清晰提示未建立档案 */
+    const dossierFeedHtml = hasRoster
+      ? '<div class="mp-lcd-dossier-feed">' +
+          '<div class="mp-lcd-dossier-cue"><span>▼ 角色档案（' + names.length + ' 人）</span><span>向下滑或按 ▼ 查看更多</span></div>' +
+          names.map(function(name) {
+            const c = chars[name] || {};
+            const eV = Number(c.好感度) || 0;
+            const pV = Number(c.肉体值) || 0;
+            const rV = Number(c.阶段值) || 0;
+            const iV = Number(c.嫉妒值) || 0;
+            const stg = getRStageFromE(eV);
+            const present = c.在场 !== false;
+            const voice = String(c.心声 || '').trim();
+            const isFocus = name === selected;
+            return '<div class="mp-lcd-dossier-card' + (isFocus ? ' is-focus' : '') + '" data-dossier-name="' + lcdEscape(name) + '">' +
+              '<div class="mp-lcd-dossier-hd">' +
+                '<span class="mp-lcd-dossier-name">' + lcdEscape(lcdDisplayName(name)) +
+                  '<em class="mp-lcd-pres' + (present ? '' : ' off') + '">' + (present ? '在场' : '不在场') + '</em></span>' +
+                '<span class="mp-lcd-hearts">' + calcHearts(eV) + '</span>' +
+              '</div>' +
+              '<div class="mp-lcd-stat-grid">' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eV + 100, 200) + '<span class="mp-rpg-stat-val">' + eV.toFixed(1) + '</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pV, 100) + '<span class="mp-rpg-stat-val">' + pV.toFixed(1) + '</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rV, 5) + '<span class="mp-rpg-stat-val">' + rV + ' 级</span></div>' +
+                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iV, 100) + '<span class="mp-rpg-stat-val">' + iV.toFixed(1) + '</span></div>' +
+              '</div>' +
+              (voice ? '<div class="mp-lcd-dossier-voice">「' + lcdEscape(voice) + '」</div>' : '') +
+              '<div class="mp-lcd-dossier-ft"><span>阶段：' + lcdEscape(stg.name) + ' · 心情：' + moodLabel(c.情绪) + '</span><span>' + (isFocus ? '★ 当前焦点' : '点选焦点') + '</span></div>' +
+            '</div>';
+          }).join('') +
+        '</div>'
+      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>发出第一句话后，角色档案会自动出现在这里；在那之前不会预设好感。</div>';
+
+    const topRightBtn = activeMenuKey
+      ? '<button type="button" class="mp-lcd-head-btn on" id="moon-lcd-back-home" title="返回掌机主屏">◀ 返回</button>'
+      : '<button type="button" class="mp-lcd-head-btn" data-os-view="settings" title="打开屏内设置（难度/皮肤/屏色/系统）">⚙ 设置</button>';
+
+    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span></div>' +
+      '<div class="mp-lcd-screen' + (activeMenuKey ? ' is-subpage' : '') + '">' +
+      '<div class="mp-lcd-screen-head">' +
+        '<span>' + (activeMenuKey ? ('⚙ ' + lcdEscape(extras.subTitle || '功能')) : ('MOON POCKET · ' + (lcdPalette === 'pink' ? '暗樱' : '绿屏'))) + '</span>' +
+        '<div class="mp-lcd-head-acts">' +
+          '<button type="button" class="mp-lcd-head-btn" data-quick-gal="1" title="全屏看剧情">全屏</button>' +
+          '<button type="button" class="mp-lcd-head-btn" id="moon-phase-tutorial" title="打开新手说明书">说明</button>' +
+          topRightBtn +
+        '</div>' +
+      '</div>' +
+      (extras.modeSwitchHtml || '') +
+      '<div class="mp-lcd-viewport" id="moon-lcd-viewport">' +
+      '<div class="mp-lcd-home-wrap"' + (activeMenuKey ? ' style="display:none;"' : '') + '>' +
       '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="液晶屏直达页签">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
       '</div>' +
       '<div class="mp-lcd-pages" data-lcd-pages>' +
-      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="主页 · 指令菜单">' +
+      '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="' + pageNames[0] + '">' +
+      wallpaperHtml +
       '<div class="mp-lcd-top-strip"><span><span class="mp-lcd-world-time" style="border:0!important;padding:0!important;">世界时间　' + lcdEscape(world.时间 || '还没开始') + '</span></span>' +
       '<span class="mp-lcd-diff-inline">' + renderPixelMoonIcon(mode) + '<strong>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</strong></span></div>' +
-      quickCharSummary + (menuHomeHtml || '') + '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="其他角色">' +
+      dossierFeedHtml +
+      (extras.guideHtml || '') +
+      (menuHomeHtml || '') + '</section>' +
+      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="单人详情">' +
       '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
       (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
       '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch) + '</div></section>' +
@@ -22784,7 +23565,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
       '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-      '<div class="mp-lcd-screen-foot">▲▼ 选菜单 · ◀▶ 切屏幕 · A 键确认进入 · B 键返回 · 也可直接点选</div></div>';
+      '<div class="mp-lcd-screen-foot">▲▼ 滑档案/选单 · ◀▶ 切屏幕 · A 进入 · B 返回 · 右上 ⚙ 设置</div>' +
+      '</div>' +
+      (extras.subpageHtml || '') +
+      '</div></div>';
   }
 
   function setLcdPage(panel, page) {
@@ -27520,44 +28304,46 @@ function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
 
 function wbUiStyle() {
   return '<style id="moon-wb-style">' +
-    '.mpwb-mask{position:fixed;inset:0;z-index:2147483651;background:radial-gradient(circle at center,rgba(28,20,32,.84) 0%,rgba(10,7,12,.94) 100%);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
-    '.mpwb-wrap{width:100%;max-width:780px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;box-shadow:inset 2px 2px 0 rgba(235,208,223,.10),6px 6px 0 rgba(8,5,10,.78);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
-    '.mpwb-head{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:3px solid #43303f;flex:0 0 auto;background:linear-gradient(180deg,#271e2c 0%,#1a141f 100%);}' +
-    '.mpwb-head b{font:600 13.5px/1.3 "MP Fusion Pixel","Zpix","Courier New",monospace;color:#ebd0df;letter-spacing:.8px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-    '.mpwb-head small{font:10px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#cbb7c4;font-weight:400;margin-left:8px;}' +
-    '.mpwb-x{width:34px;height:34px;flex:0 0 auto;border-radius:2px;border:2px solid #69495e;background:#271e2b;color:#ebd0df;font:600 13px/1 "MP Fusion Pixel",monospace;cursor:pointer;box-shadow:2px 2px 0 #0a070c;}' +
-    '.mpwb-x:hover{background:#984e79;color:#fff6fa;border-color:#d483b2;}' +
-    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:12px 15px 18px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
-    '.mpwb-sec{font:600 11px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#ebd0df;letter-spacing:1px;margin:14px 0 8px;display:flex;align-items:center;gap:7px;}' +
+    '.mpwb-mask{position:fixed;inset:0;z-index:2147483652;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.82) 0%,rgba(10,7,13,.93) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    '.mpwb-wrap{width:100%;max-width:800px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#201927 0%,#15111a 100%);color:#f2e9ef;border:1px solid rgba(212,131,178,.32);border-radius:16px;box-shadow:inset 0 1px 0 rgba(242,224,234,.11),0 28px 68px -16px rgba(9,6,12,.90);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
+    '.mpwb-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid rgba(212,131,178,.15);flex:0 0 auto;background:linear-gradient(180deg,rgba(36,28,44,.92) 0%,rgba(24,19,30,.96) 100%);}' +
+    '.mpwb-head b{font:600 14px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:#f5ebf1;letter-spacing:.02em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-head small{font:10.5px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#c7b4c0;font-weight:400;margin-left:8px;}' +
+    '.mpwb-x{width:34px;height:34px;flex:0 0 auto;border-radius:9px;border:1px solid rgba(212,131,178,.22);background:rgba(34,27,42,.85);color:#c7b4c0;font:500 13px/1 "PingFang SC",sans-serif;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;}' +
+    '.mpwb-x:hover{background:rgba(146,76,117,.36);color:#f8eef4;border-color:#d483b2;}' +
+    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:15px 18px 20px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
+    '.mpwb-sec{font:600 11px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#ebd0df;letter-spacing:.10em;margin:16px 0 9px;display:flex;align-items:center;gap:8px;}' +
     '.mpwb-sec:first-child{margin-top:2px;}' +
-    '.mpwb-sec i{flex:1;height:2px;background:repeating-linear-gradient(90deg,rgba(212,131,178,.36) 0 6px,transparent 6px 10px);display:block;}' +
-    '.mpwb-row{display:flex;align-items:center;gap:8px;padding:10px 11px;background:#1c1621;border:2px solid #43303f;border-left:4px solid #69495e;border-radius:2px;margin-bottom:8px;box-shadow:2px 2px 0 #0a070c;}' +
-    '.mpwb-row.on{border-color:#7d536f;border-left-color:#d483b2;background:#261c2a;}' +
+    '.mpwb-sec i{flex:1;height:1px;background:linear-gradient(90deg,rgba(212,131,178,.32) 0%,transparent 100%);display:block;}' +
+    '.mpwb-row{display:flex;align-items:center;gap:10px;padding:11px 13px;background:rgba(28,22,34,.88);border:1px solid rgba(212,131,178,.16);border-left:3px solid rgba(212,131,178,.36);border-radius:11px;margin-bottom:9px;transition:border-color 140ms ease,background-color 140ms ease;}' +
+    '.mpwb-row:hover{border-color:rgba(212,131,178,.34);}' +
+    '.mpwb-row.on{border-color:rgba(212,131,178,.38);border-left-color:#d483b2;background:rgba(42,30,48,.92);}' +
     '.mpwb-row .nm{flex:1;min-width:0;}' +
-    '.mpwb-row .nm b{display:block;font:600 12.5px/1.35 "MP Fusion Pixel","Microsoft YaHei",sans-serif;color:#efe6ec;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-    '.mpwb-row .nm>span{display:block;font-size:10.5px;color:#b8a2b1;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.8;}' +
-    '.mpwb-bt{flex:0 0 auto;padding:6px 10px;border-radius:2px;border:2px solid #593e52;background:#261d2b;color:#efe6ec;font:600 10.5px/1.2 "MP Fusion Pixel",monospace;cursor:pointer;white-space:nowrap;box-shadow:2px 2px 0 #0a070c;}' +
-    '.mpwb-bt:hover{border-color:#d483b2;}' +
-    '.mpwb-bt.pri{border-color:#d483b2;background:#984e79;color:#fdf2f8;}' +
-    '.mpwb-bt.warn{border-color:#b85870;background:#2e1921;color:#f0c2ce;}' +
-    '.mpwb-bt.on{border-color:#d483b2;background:#3a2436;color:#ebd0df;}' +
+    '.mpwb-row .nm b{display:block;font:600 13px/1.35 "PingFang SC","Microsoft YaHei",sans-serif;color:#f2e9ef;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-row .nm>span{display:block;font-size:11px;color:#b8a2b1;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.7;}' +
+    '.mpwb-bt{flex:0 0 auto;min-height:32px;padding:6px 11px;border-radius:8px;border:1px solid rgba(212,131,178,.22);background:#251d2e;color:#f2e9ef;font:600 11px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;transition:border-color 140ms ease,background-color 140ms ease;}' +
+    '.mpwb-bt:hover{border-color:#d483b2;background:#30253b;}' +
+    '.mpwb-bt.pri{border-color:rgba(212,131,178,.55);background:#924c75;color:#f8edf4;}' +
+    '.mpwb-bt.pri:hover{background:#a45684;}' +
+    '.mpwb-bt.warn{border-color:rgba(184,88,112,.45);background:rgba(184,88,112,.18);color:#f0c2ce;}' +
+    '.mpwb-bt.on{border-color:rgba(212,131,178,.55);background:rgba(146,76,117,.28);color:#ebd0df;}' +
     '.mpwb-bt:disabled{opacity:.4;cursor:not-allowed;}' +
-    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:2px;border:2px solid #43303f;background:#141017;color:#efe6ec;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
-    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:#d483b2;}' +
+    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid rgba(212,131,178,.22);background:#120e16;color:#f2e9ef;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
+    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:#d483b2;box-shadow:0 0 0 3px rgba(212,131,178,.15);}' +
     '.mpwb-ta{resize:vertical;min-height:120px;}' +
-    '.mpwb-field{margin-bottom:11px;}' +
-    '.mpwb-field label{display:block;font:600 10.5px/1.3 "MP Fusion Pixel",monospace;color:#ebd0df;margin-bottom:4px;}' +
-    '.mpwb-hint{font-size:10.5px;line-height:1.75;color:#cbb7c4;background:#211a26;border:2px solid #4d3749;border-left-width:4px;border-radius:2px;padding:9px 11px;margin-bottom:10px;}' +
+    '.mpwb-field{margin-bottom:12px;}' +
+    '.mpwb-field label{display:block;font:600 11px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:#ebd0df;margin-bottom:5px;}' +
+    '.mpwb-hint{font-size:11px;line-height:1.75;color:#c7b4c0;background:rgba(32,25,39,.88);border:1px solid rgba(212,131,178,.20);border-left:3px solid #d483b2;border-radius:10px;padding:10px 12px;margin-bottom:11px;}' +
     '.mpwb-hint b{color:#ebd0df;}' +
-    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:7px;padding-top:7px;border-top:1px dashed #43303f;}' +
-    '.mpwb-empty{padding:16px;text-align:center;font-size:11px;color:#998292;border:2px dashed #43303f;border-radius:2px;}' +
-    '.mpwb-tag{display:inline-block;font:600 9.5px/1.3 "MP Fusion Pixel",monospace;padding:1px 6px;margin-right:4px;border-radius:0;border:1px solid #593e52;background:#241c29;color:#cbb7c4;white-space:nowrap;flex:0 0 auto;}' +
-    '.mpwb-tag.moon{border-color:#b8749d;background:#342130;color:#ebd0df;}' +
-    '.mpwb-tag.st{border-color:#8b79a8;background:#241f30;color:#d6cce8;}' +
-    '.mpwb-tag.off{border-color:#b85870;color:#f0c2ce;}' +
-    '.mpwb-tag.warn{border-color:#b8914f;color:#ebd29d;}' +
-    '.mpwb-kv{font-size:10.5px;color:#998292;line-height:1.7;margin-top:6px;word-break:break-all;}' +
-    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border-width:2px;outline:0;}.mpwb-body{padding:10px 11px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
+    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:8px;padding-top:8px;border-top:1px solid rgba(212,131,178,.12);}' +
+    '.mpwb-empty{padding:18px;text-align:center;font-size:11.5px;color:#978290;border:1px dashed rgba(212,131,178,.22);border-radius:10px;}' +
+    '.mpwb-tag{display:inline-block;font:600 9.5px/1.3 "PingFang SC",sans-serif;padding:2px 7px;margin-right:5px;border-radius:999px;border:1px solid rgba(212,131,178,.22);background:#241c2c;color:#c7b4c0;white-space:nowrap;flex:0 0 auto;}' +
+    '.mpwb-tag.moon{border-color:rgba(212,131,178,.45);background:rgba(146,76,117,.26);color:#ebd0df;}' +
+    '.mpwb-tag.st{border-color:rgba(139,121,168,.42);background:rgba(46,38,62,.85);color:#d6cce8;}' +
+    '.mpwb-tag.off{border-color:rgba(184,88,112,.45);color:#f0c2ce;}' +
+    '.mpwb-tag.warn{border-color:rgba(184,145,79,.45);color:#ebd29d;}' +
+    '.mpwb-kv{font-size:10.5px;color:#978290;line-height:1.7;margin-top:6px;word-break:break-all;}' +
+    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0;}.mpwb-body{padding:11px 12px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
     '</style>';
 }
 
@@ -27595,7 +28381,7 @@ function openWorldbookManager(initialPage) {
   mask.id = 'moon-wb-mask';
   mask.className = 'mpwb-mask';
   const isNarrow = (mainWin && mainWin.innerWidth ? mainWin.innerWidth : 1280) <= 640;
-  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483651 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '14px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at center,rgba(28,20,32,.86) 0%,rgba(10,7,12,.95) 100%) !important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);';
+  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483652 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '16px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.84) 0%,rgba(10,7,13,.94) 100%) !important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
   mask.innerHTML =
     '<div class="mpwb-wrap" id="moon-wb-wrap" style="width:100%;max-width:' + (isNarrow ? '100vw' : '780px') + ';height:' + (isNarrow ? '100dvh' : '86dvh') + ';max-height:' + (isNarrow ? '100dvh' : 'calc(100dvh - 28px)') + ';display:flex;flex-direction:column;">' +
     '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
@@ -28292,8 +29078,9 @@ function wbUiBindFileInput() {
         mainDoc.body.appendChild(ghost);
         try { renderPanel(ghost); } catch (e) {}
         void ghost.offsetHeight;
-        /* renderPanel 会挂一个 2.5 秒的 LCD 刷新定时器，预热完必须收掉 */
+        /* renderPanel 会挂一个 2.5 秒的 LCD 刷新定时器及像素壁纸循环，预热完必须收掉 */
         if (ghost._lcdStateTimer) { clearInterval(ghost._lcdStateTimer); ghost._lcdStateTimer = null; }
+        if (ghost._pixelWallStop) { try { ghost._pixelWallStop(); } catch (e) {} ghost._pixelWallStop = null; }
         ghost.remove();
       } catch (e) {}
     };
@@ -28350,6 +29137,7 @@ function wbUiBindFileInput() {
   function stopMoonPanelActivities(panel) {
     if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
     if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel._pixelWallStop) { try { panel._pixelWallStop(); } catch (e) {} panel._pixelWallStop = null; }
     if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
   }
 
@@ -28445,15 +29233,19 @@ function wbUiBindFileInput() {
           link: '看 30 秒怎么玩'
         };
     const activeSkinId = (typeof getSkinId === 'function') ? getSkinId() : 'none';
-    const quickBarHtml = (!activeMenuKey && !isArcadeMode && !isPocketMode) ? (
+    const isPinkLcd = getSettings().lcdPalette === 'pink';
+    /* 快捷开关条收纳进屏内「⚙ 设置」顶部，机身外壳彻底保持干净的两段式（上屏+下键） */
+    const quickBarHtml =
       '<div class="mp-quick-bar" id="moon-quick-bar" aria-label="常用快捷开关">' +
         '<div class="mp-quick-row">' +
-          '<span class="mp-quick-lbl">卡组与视野</span>' +
+          '<span class="mp-quick-lbl">卡组与屏色</span>' +
           '<div class="mp-quick-pills">' +
             '<button type="button" class="mp-qpill' + (cardMode === 'multi' ? ' active' : '') + '" data-quick-cardmode="1" title="按当前角色卡单独记住单人卡/多人卡">' +
               (cardMode === 'multi' ? '多人卡' : '单人卡') +
               (cardModeInfo.auto ? '<span class="mp-qpill-auto">自动</span>' : '') +
             '</button>' +
+            '<button type="button" class="mp-qpill' + (!isPinkLcd ? ' active' : '') + '" data-quick-lcd="green">复古绿屏</button>' +
+            '<button type="button" class="mp-qpill' + (isPinkLcd ? ' active' : '') + '" data-quick-lcd="pink">暗樱夜屏</button>' +
             '<button type="button" class="mp-qpill" data-quick-gal="1" title="全屏视觉小说阅读模式">全屏看剧情</button>' +
           '</div>' +
         '</div>' +
@@ -28476,8 +29268,7 @@ function wbUiBindFileInput() {
             }).join('') +
           '</div>' +
         '</div>' +
-      '</div>'
-    ) : '';
+      '</div>';
     const guideHtml = '<div class="mp-guide' + (guide.ok ? ' is-ok' : '') + '" id="moon-guide">' +
       '<div class="mp-guide-main">' +
         '<span class="mp-guide-eyebrow">' + guide.eyebrow + '</span>' +
@@ -28608,91 +29399,28 @@ function wbUiBindFileInput() {
       '<span class="mp-fate-dot" style="background:' + (fateActive ? '#ff8ab2' : '#7fd8a8') + ';"></span>' +
       '<span>' + (fateActive ? '已经锁死了，只能开新对话' : '还没锁，随时能反悔') + '</span></div></div>';
 
-    panel.innerHTML = '' +
-      /* 顶部 HUD：品牌 + 版本 + 关闭。保留 .mp-head 类，老样式与测试继续有效， */
-      /* 只是外面多套一层 .mp-os-hud 给它 HUD 的高度与底色。 */
-      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
-      '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
-      '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
-      '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
-      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
-      '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
-      /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
-      '<div class="mp-os-shell">' +
-      '<nav class="mp-os-nav" aria-label="主导航">' +
-      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
-      osNavHtml +
-      '<div class="mp-os-nav-foot">' +
-      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
-      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
-      '</div>' +
-      '</nav>' +
-      '<div class="mp-os-main" id="moon-os-main">' +
-      /* 翻页条紧贴标题栏：三页（系统面板 / 街机 / 卡带机）都从这一行翻，
-         下面的内容随页走。以前它被引导条压在中间，手机上要滑一下才看得见。 */
-      '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
-      /* tabindex 只给当前页签 0：三个都是 0 的话要 Tab 三下才过得去，
-         标准 tablist 是「Tab 一次进来，方向键在里面走」。 */
+    const modeSwitchHtml = '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
       '<button type="button" role="tab" tabindex="' + (!isArcadeMode && !isPocketMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode && !isPocketMode) + '" class="' + (!isArcadeMode && !isPocketMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
       '<button type="button" role="tab" tabindex="' + (isArcadeMode ? '0' : '-1') + '" aria-selected="' + isArcadeMode + '" class="' + (isArcadeMode ? 'active' : '') + '" data-display-mode="arcade">街机小游戏<small>02</small></button>' +
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机<small>03</small></button>' : '') +
-      '</div>' +
-      guideHtml +
-      quickBarHtml +
-      /* 主菜单直接内嵌进复古绿屏第 01 页，像真实掌机 RPG 菜单一样由下方十字键 + A/B 键操控 */
-      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn,
-        '<section class="mp-menu-home" id="moon-menu-home">' +
-        '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
-        '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>'
-      ))) + '</div>' +
-      /* 实体掌机按键紧贴在绿色屏幕正下方（上屏 + 下键，真掌机操控直觉） */
-      (!activeMenuKey && !isArcadeMode && !isPocketMode ? (
-      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
-        '<div class="mp-dpad-wrap">' +
-          '<div class="mp-dpad">' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="光标上移">▲</button>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
-            '<div class="mp-dpad-center"></div>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="光标下移">▼</button>' +
-          '</div>' +
-          '<span class="mp-ctrl-hint">▲▼选单 · ◀▶翻屏</span>' +
-        '</div>' +
-        '<div class="mp-pill-keys">' +
-          '<div class="mp-pill-row">' +
-            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手说明书">说明书</button>' +
-            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
-          '</div>' +
-          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
-        '</div>' +
-        '<div class="mp-action-block">' +
-          '<div class="mp-action-cluster">' +
-            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
-            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
-          '</div>' +
-          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
-        '</div>' +
-      '</div>') : '') +
-      (isPocketMode && typeof renderPocketTools === 'function' ? renderPocketTools() : '') +
-      (isArcadeMode
-        ? '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>'
-        : '') +
-      '<div class="mp-system-content">' +
-      (bioStatus.count > 0 ? '<div class="mp-card"><div class="mp-card-title">已有 ' + bioStatus.count + ' 份角色小抄生效<small>BIO</small></div><div class="mp-set-desc">' + bioStatus.charNames.join('、') + '</div></div>' : '') +
-      (enabledUserBio ? '<div class="mp-card"><div class="mp-card-title">玩家档案已生效<small>YOU</small></div><div class="mp-set-desc">' + String(enabledUserBio.userName || '(未命名)').replace(/</g, '&lt;') + '</div></div>' : '') +
-      /* 掌机按键条：保留实体手感，但压成一行、放到内容之后 —— 它本来就是装饰性的，
-         以前挡在菜单前面，手机上要先滑过半屏才看到能点的东西。 */
-      '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
-      '<div class="mp-menu-page-head"><button class="mp-menu-back" id="moon-menu-back">◀ 返回</button><div><small>你在这里</small><b id="moon-menu-page-title">' + ({ adventure: '开始游戏', characters: '角色与存档', timeline: '冒险日志', system: '系统检修', settings: '系统选项', dungeon: '主神空间', archive: '脚本档案' }[activeMenuKey] || '功能') + '</b></div><span class="mp-page-led"></span></div>' +
+      '</div>';
+
+    const menuHomeHtml = '<section class="mp-menu-home" id="moon-menu-home">' +
+      '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
+      '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>';
+
+    const subPageTitle = { adventure: '开始游戏', characters: '角色与存档', timeline: '冒险日志', system: '系统检修', settings: '掌机设置', dungeon: '主神空间', archive: '脚本档案' }[activeMenuKey] || '功能';
+
+    const subpageSectionHtml = '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
+      '<div class="mp-menu-page-head"><button class="mp-menu-back" id="moon-menu-back">◀ 返回</button><div><small>屏内功能</small><b id="moon-menu-page-title">' + subPageTitle + '</b></div><span class="mp-page-led"></span></div>' +
       '<div class="mp-subpage-switch" role="tablist" aria-label="切换功能">' +
         (function() {
-          /* 只保留当前所属一级模块下的同组子页签，不再每个页面重复堆满 7 个冗余标签 */
           const groupTabs =
             (activeMenuKey === 'timeline' || activeMenuKey === 'dungeon')
               ? [{ k: 'timeline', t: '世界大事表' }, { k: 'dungeon', t: '主神空间' }]
@@ -28770,7 +29498,8 @@ function wbUiBindFileInput() {
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-conflict"><span>冲突扫描</span><small>查世界书里有没有重复、互相打架的条目</small></button>' +
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
       '</div>' +
-      '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">系统选项</div>' +
+      '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">屏内快捷设置</div>' +
+      quickBarHtml +
       pocketFold('opt-wb', '世界书工坊', '自己的设定书在这里写；也能挑酒馆的书让月相配合',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-wb-open"><span>打开世界书工坊</span><small>' + lcdEscape(wbSummaryLine()) + '</small></button></div>', true) +
       pocketFold('opt-ai', '进阶工具（一般不用动）', '想单独接另一个 AI、或自定义系统提示词时才点这里',
@@ -28782,29 +29511,75 @@ function wbUiBindFileInput() {
       pocketFold('opt-update', '更新与帮助', '拉最新版、遇到问题先搜这里',
         '<div class="mp-grid"><button class="mp-btn' + (_cachedUpdateInfo ? ' mp-btn-highlight' : '') + '" id="moon-phase-update"><span>' + (_cachedUpdateInfo ? '有新版本' : '检查更新') + '</span><small>连不上会自动换线路重试</small></button>' +
         '<button class="mp-btn" id="moon-phase-faq"><span>遇到问题</span><small>按情况分好类，一句话一个答案</small></button></div>', true) +
-      /* 玩法 / 外观 / AI / 安全这四组原来挂在首页底部，和主菜单平级。
-         现在「设置诊断」是独立模块了，它们应该待在自己的模块里 —— 
-         放在首页只会让人以为「设置混在首页」。 */
       settingsCardHtml +
-      '</div></section>' +
       '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div>' +
-      '</div>' +   /* /mp-system-content */
+      '</div></section>';
+
+    panel.innerHTML = '' +
+      /* 顶部极简机身铭牌：品牌 + 版本 + 关闭（零杂乱外置按钮） */
+      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
+      '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
+      '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
+      '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
+      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
+      '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
+      '<div class="mp-os-shell">' +
+      '<nav class="mp-os-nav" aria-label="主导航">' +
+      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
+      osNavHtml +
+      '<div class="mp-os-nav-foot">' +
+      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
+      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
+      '</div>' +
+      '</nav>' +
+      '<div class="mp-os-main" id="moon-os-main">' +
+      /* PART 1：整机唯一的一块模拟屏幕（系统面板/角色档案/屏内设置/街机小游戏/卡带机全在里面！） */
+      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' +
+      (isArcadeMode
+        ? ('<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · ARCADE</span><span>街机模式</span></div>' + modeSwitchHtml + renderArcadeGameScreen() + '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>')
+        : (isPocketMode
+          ? ('<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · CARTRIDGE</span><span>卡带机</span></div>' + modeSwitchHtml + renderPocketScreen() + (typeof renderPocketTools === 'function' ? renderPocketTools() : ''))
+          : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml, {
+              modeSwitchHtml: modeSwitchHtml,
+              guideHtml: guideHtml,
+              subTitle: subPageTitle,
+              subpageHtml: subpageSectionHtml
+            })
+        )
+      ) + '</div>' +
+      /* PART 2：下半纯粹实体掌机操控区（十字键 + SELECT/START + 哑光粉 B/A + 扬声器，系统模式下常驻！） */
+      (!isArcadeMode && !isPocketMode ? (
+      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
+        '<div class="mp-dpad-wrap">' +
+          '<div class="mp-dpad">' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="向上滑动或上移光标">▲</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
+            '<div class="mp-dpad-center"></div>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="向下滑动或下移光标">▼</button>' +
+          '</div>' +
+          '<span class="mp-ctrl-hint">▲▼滑屏 · ◀▶翻页</span>' +
+        '</div>' +
+        '<div class="mp-pill-keys">' +
+          '<div class="mp-pill-row">' +
+            '<button type="button" class="mp-select-key" id="moon-btn-menu" title="定位/返回指令菜单">菜单</button>' +
+            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置使用的 AI 接口（API）">API</button>' +
+          '</div>' +
+          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
+        '</div>' +
+        '<div class="mp-action-block">' +
+          '<div class="mp-action-cluster">' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
+          '</div>' +
+          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+        '</div>' +
+      '</div>') : '') +
       '</div>' +   /* /mp-os-main */
       '</div>' +   /* /mp-os-shell */
       osBottomNavHtml;
 
-    /* 还原折叠状态：按标题文字 / data-fold 匹配，和重绘前那一份对齐 */
-    /* 子页里把「翻页条 + 引导 + 掌机屏」收起来：它们属于首页。
-       用 display 隐藏而不是不渲染，是为了不打断 LCD 定时器与翻页绑定
-       （那些绑定靠 querySelector 找元素，元素不在就直接跳过）。 */
-    if (!showHero) {
-      ['.mp-display-mode-switch', '#moon-guide', '#moon-quick-bar', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
-        const el = panel.querySelector(sel);
-        /* 必须带 important：这几块的 display 在样式表里是 !important 写的，
-           普通 inline style 打不过它们（踩过一次，翻页条照样杵在设置页顶上）。 */
-        if (el) el.style.setProperty('display', 'none', 'important');
-      });
-    }
+    /* 还原折叠状态与屏内滚动位置 */
     try {
       panel.querySelectorAll('details').forEach(function(d) {
         const summaryEl = d.querySelector('summary');
@@ -28819,8 +29594,19 @@ function wbUiBindFileInput() {
         const head = d.querySelector('.mp-fold-head');
         if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
-      if (_scrollSnap) panel.scrollTop = _scrollSnap;
+      if (_scrollSnap) {
+        const scEl = panel.querySelector('#moon-lcd-viewport') || panel.querySelector('#moon-os-main') || panel;
+        scEl.scrollTop = _scrollSnap;
+      }
     } catch (e) {}
+
+    /* 启动循环像素月夜湖景壁纸（仅首页可见且非预热幽灵面板时运行） */
+    if (!isArcadeMode && !isPocketMode && !activeMenuKey && panel.getAttribute('aria-hidden') !== 'true') {
+      const wallCanvas = panel.querySelector('.mp-pixel-wall-canvas');
+      if (wallCanvas && typeof startMoonPixelWallpaper === 'function') {
+        panel._pixelWallStop = startMoonPixelWallpaper(wallCanvas, panel);
+      }
+    }
 
     panel._lcdStateTimer = setInterval(function() {
       if (!panel.isConnected) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; return; }
@@ -28858,6 +29644,37 @@ function wbUiBindFileInput() {
     });
     bindClick('#moon-phase-close', closePanel);
     bindClick('#moon-phase-tutorial', function() { openTutorialDialog(panel); });
+    bindClick('#moon-btn-menu', function() {
+      function focusMenuInScreen(liveP) {
+        const sc = liveP.querySelector('#moon-lcd-viewport');
+        const menuEl = liveP.querySelector('#moon-menu-home, .mp-menu-home');
+        if (!sc || !menuEl) return;
+        let targetTop = Math.max(0, (menuEl.offsetTop || 0) - 6);
+        try {
+          const scRect = sc.getBoundingClientRect();
+          const mRect = menuEl.getBoundingClientRect();
+          if (scRect && mRect && scRect.height > 0) {
+            targetTop = Math.max(0, Math.round(sc.scrollTop + (mRect.top - scRect.top) - 6));
+          }
+        } catch (e) {}
+        const maxScroll = Math.max(0, (sc.scrollHeight || 0) - (sc.clientHeight || 0));
+        const clampedTop = maxScroll > 0 ? Math.min(targetTop, maxScroll) : targetTop;
+        const alreadyAtMenu = Math.abs(sc.scrollTop - clampedTop) < 24 && sc.scrollTop > 20;
+        const nextTop = alreadyAtMenu ? 0 : clampedTop;
+        try { sc.scrollTo({ top: nextTop, behavior: 'smooth' }); } catch (e) { sc.scrollTop = nextTop; }
+      }
+      if (panel.dataset.activeMenuKey) {
+        panel.dataset.activeMenuKey = '';
+        panel.dataset.lcdPage = '0';
+        renderPanel(panel);
+        setTimeout(function() { focusMenuInScreen(panel); }, 20);
+        return;
+      }
+      if (Number(panel.dataset.lcdPage || 0) !== 0) {
+        setLcdPage(panel, 0);
+      }
+      focusMenuInScreen(panel);
+    });
     bindClick('#moon-phase-lcd-palette', function() {
       const st = getSettings();
       st.lcdPalette = (st.lcdPalette === 'pink') ? 'green' : 'pink';
@@ -28891,23 +29708,56 @@ function wbUiBindFileInput() {
       b.classList.add('is-pressed');
       setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
     };
+    bindClick('#moon-lcd-back-home', function() {
+      panel.dataset.activeMenuKey = '';
+      panel.dataset.lcdPage = '0';
+      renderPanel(panel);
+    });
+    panel.querySelectorAll('.mp-lcd-dossier-card[data-dossier-name]').forEach(function(cardEl) {
+      cardEl.addEventListener('click', function() {
+        const nm = cardEl.getAttribute('data-dossier-name');
+        if (!nm) return;
+        panel.dataset.lcdCharacter = nm;
+        renderPanel(panel);
+      });
+    });
+    panel.querySelectorAll('[data-quick-lcd]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const val = btn.getAttribute('data-quick-lcd') === 'pink' ? 'pink' : 'green';
+        const st = getSettings();
+        st.lcdPalette = val;
+        saveSettings(st);
+        toast(val === 'pink' ? '已切换为「护眼暗樱屏」' : '已切换为「经典复古绿屏」', 'info');
+        refreshPanel();
+      });
+    });
     bindClick('.mp-dpad-up', function() {
+      const vp = panel.querySelector('#moon-lcd-viewport');
+      if (vp && vp.scrollTop > 4) {
+        try { vp.scrollBy({ top: -120, behavior: 'smooth' }); } catch (e) { vp.scrollTop -= 120; }
+        return;
+      }
       const pg = Number(panel.dataset.lcdPage || 0);
       if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
         syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) - 1);
         return;
       }
-      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
-      try { sc.scrollBy({ top: -110, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 110; }
+      const sc = vp || panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: -120, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 120; }
     });
     bindClick('.mp-dpad-down', function() {
+      const vp = panel.querySelector('#moon-lcd-viewport');
       const pg = Number(panel.dataset.lcdPage || 0);
+      if (vp && (panel.dataset.activeMenuKey || (pg === 0 && hasRoster && (vp.scrollTop + vp.clientHeight + 8 < vp.scrollHeight)))) {
+        try { vp.scrollBy({ top: 120, behavior: 'smooth' }); } catch (e) { vp.scrollTop += 120; }
+        return;
+      }
       if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
         syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) + 1);
         return;
       }
-      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
-      try { sc.scrollBy({ top: 110, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 110; }
+      const sc = vp || panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: 120, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 120; }
     });
     bindClick('#moon-btn-a', function() {
       const pg = Number(panel.dataset.lcdPage || 0);
@@ -33583,6 +34433,8 @@ function openTimelineKeywordDialog(panel, onDone) {
         }
       } catch (e) { clearBootstrapPending(); }
       try { toast('开局档案已建立：' + made.map(function (n) { return n + ' ' + formatEShow(statData.角色[n].好感度); }).join('、'), 'success'); } catch (e) {}
+      try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+      try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try { console.log('[月相] 主 AI 建档：' + made.join('、')); } catch (e) {}
       return made.length;
     } catch (e) { return 0; }
@@ -34069,6 +34921,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (ok) {
       toast('建档完成：' + charName + ' ' + formatEShow(ch.好感度), 'success');
       try { refreshPanel(); } catch (e) {}
+      try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       try {
         if (typeof maybeAutoScanTimeline === 'function') {
           setTimeout(function() { if (isMoonChatCurrent(scope)) maybeAutoScanTimeline(null); }, 1600);
@@ -34136,7 +34989,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
     if (!isMoonChatCurrent(scope)) return ok;
-    if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast('变量已从零建立', 'success'); try { refreshPanel(); } catch (e) {} try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
     return ok;
   }
@@ -34349,7 +35202,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (!isMoonChatCurrent(scope)) return;
     /* 手动 / 世界书建档已经把档案写好了，别再让注入式建档继续往里塞一遍 */
     if (ok) { try { clearBootstrapPending(); } catch (e) {} }
-    if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) { toast((hadExisting ? '重新建档完成：' : '建档完成：') + list.length + ' 个角色', 'success'); try { refreshPanel(); } catch (e) {} try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {} }
     else toast('写入失败：' + (lastWriteError || '未知原因'), 'warning');
   }
 
@@ -34551,7 +35404,8 @@ function openTimelineKeywordDialog(panel, onDone) {
         });
         try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
         if (!isMoonChatCurrent(scope)) return;
-        try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
         toast('手动建档完成：' + list.map(function (x) { return x.名字 + ' ' + x.好感度 + '/' + x.肉体值; }).join('、'), 'success');
       },
       function () { toast('已取消', 'info'); },
@@ -35096,7 +35950,8 @@ function openTimelineKeywordDialog(panel, onDone) {
         });
         try { await applyMultiCardAdaptiveOpening(list); } catch (e) { if (isMoonChatCurrent(scope)) toast('写入失败：' + (e && e.message || e), 'warning'); return; }
         if (!isMoonChatCurrent(scope)) return;
-        try { if (panel && typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshPanel === 'function') refreshPanel(); } catch (e) {}
+        try { if (typeof refreshMessageSkins === 'function') refreshMessageSkins({ force: true }); } catch (e) {}
       },
       function () { toast('已取消', 'info'); },
       {
@@ -35780,8 +36635,8 @@ function openTimelineKeywordDialog(panel, onDone) {
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
     }
-    // 显式压在 Galgame 沉浸层之上，低于同级弹窗。
-    try { mask.style.zIndex = '2147483645'; } catch (e) {}
+    // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483650+）与提示条
+    try { mask.style.zIndex = '2147483644'; } catch (e) {}
     mask.classList.add('open');
     /* 第一次从菜单打开时自动走一遍聚光灯引导；看完 / 跳过都写 introSeen，不再打扰 */
     if (opts && opts.autoTour) {
@@ -35799,8 +36654,9 @@ function openTimelineKeywordDialog(panel, onDone) {
   function closePanel() {
     const panel = mainDoc.getElementById('moon-phase-panel');
     if (panel && panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
-    /* 关面板必须把掌机一起停掉：它的核心占着一个 rAF 循环，留着会一直烧 CPU */
+    /* 关面板必须把掌机与像素壁纸循环一起停掉：占着 rAF 循环留着会白烧 CPU */
     if (panel && panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel && panel._pixelWallStop) { try { panel._pixelWallStop(); } catch (e) {} panel._pixelWallStop = null; }
     const m = mainDoc.getElementById('moon-phase-mask');
     if (m) m.classList.remove('open');
   }
@@ -35858,7 +36714,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     mask.className = 'mp-pixel-modal';
     mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '' +
-      '<div style="background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;padding:24px;width:100%;max-width:480px;font-family:\'MP Fusion Pixel\',\'PingFang SC\',\'Microsoft YaHei\',monospace;box-shadow:6px 6px 0 #0a070c;box-sizing:border-box;">' +
+      '<div style="background:linear-gradient(180deg,#201927 0%,#15111a 100%);color:#f2e9ef;border:1px solid rgba(212,131,178,0.32);border-radius:16px;padding:24px;width:100%;max-width:480px;font-family:\'PingFang SC\',\'Microsoft YaHei\',-apple-system,sans-serif;box-shadow:inset 0 1px 0 rgba(242,224,234,0.10),0 24px 64px -16px rgba(9,6,12,0.88);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#ebd0df;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
       '<div style="font-size:10.5px;color:#cbb7c4;text-align:center;margin-bottom:20px;">首次启动 · 掌机系统开机自检</div>' +
       '<div style="text-align:center;margin-bottom:20px;">' +

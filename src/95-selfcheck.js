@@ -100,8 +100,9 @@
         mainDoc.body.appendChild(ghost);
         try { renderPanel(ghost); } catch (e) {}
         void ghost.offsetHeight;
-        /* renderPanel 会挂一个 2.5 秒的 LCD 刷新定时器，预热完必须收掉 */
+        /* renderPanel 会挂一个 2.5 秒的 LCD 刷新定时器及像素壁纸循环，预热完必须收掉 */
         if (ghost._lcdStateTimer) { clearInterval(ghost._lcdStateTimer); ghost._lcdStateTimer = null; }
+        if (ghost._pixelWallStop) { try { ghost._pixelWallStop(); } catch (e) {} ghost._pixelWallStop = null; }
         ghost.remove();
       } catch (e) {}
     };
@@ -158,6 +159,7 @@
   function stopMoonPanelActivities(panel) {
     if (panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
     if (panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel._pixelWallStop) { try { panel._pixelWallStop(); } catch (e) {} panel._pixelWallStop = null; }
     if (panel._lcdStateTimer) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; }
   }
 
@@ -253,15 +255,19 @@
           link: '看 30 秒怎么玩'
         };
     const activeSkinId = (typeof getSkinId === 'function') ? getSkinId() : 'none';
-    const quickBarHtml = (!activeMenuKey && !isArcadeMode && !isPocketMode) ? (
+    const isPinkLcd = getSettings().lcdPalette === 'pink';
+    /* 快捷开关条收纳进屏内「⚙ 设置」顶部，机身外壳彻底保持干净的两段式（上屏+下键） */
+    const quickBarHtml =
       '<div class="mp-quick-bar" id="moon-quick-bar" aria-label="常用快捷开关">' +
         '<div class="mp-quick-row">' +
-          '<span class="mp-quick-lbl">卡组与视野</span>' +
+          '<span class="mp-quick-lbl">卡组与屏色</span>' +
           '<div class="mp-quick-pills">' +
             '<button type="button" class="mp-qpill' + (cardMode === 'multi' ? ' active' : '') + '" data-quick-cardmode="1" title="按当前角色卡单独记住单人卡/多人卡">' +
               (cardMode === 'multi' ? '多人卡' : '单人卡') +
               (cardModeInfo.auto ? '<span class="mp-qpill-auto">自动</span>' : '') +
             '</button>' +
+            '<button type="button" class="mp-qpill' + (!isPinkLcd ? ' active' : '') + '" data-quick-lcd="green">复古绿屏</button>' +
+            '<button type="button" class="mp-qpill' + (isPinkLcd ? ' active' : '') + '" data-quick-lcd="pink">暗樱夜屏</button>' +
             '<button type="button" class="mp-qpill" data-quick-gal="1" title="全屏视觉小说阅读模式">全屏看剧情</button>' +
           '</div>' +
         '</div>' +
@@ -284,8 +290,7 @@
             }).join('') +
           '</div>' +
         '</div>' +
-      '</div>'
-    ) : '';
+      '</div>';
     const guideHtml = '<div class="mp-guide' + (guide.ok ? ' is-ok' : '') + '" id="moon-guide">' +
       '<div class="mp-guide-main">' +
         '<span class="mp-guide-eyebrow">' + guide.eyebrow + '</span>' +
@@ -416,91 +421,28 @@
       '<span class="mp-fate-dot" style="background:' + (fateActive ? '#ff8ab2' : '#7fd8a8') + ';"></span>' +
       '<span>' + (fateActive ? '已经锁死了，只能开新对话' : '还没锁，随时能反悔') + '</span></div></div>';
 
-    panel.innerHTML = '' +
-      /* 顶部 HUD：品牌 + 版本 + 关闭。保留 .mp-head 类，老样式与测试继续有效， */
-      /* 只是外面多套一层 .mp-os-hud 给它 HUD 的高度与底色。 */
-      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
-      '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
-      '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
-      '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
-      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
-      '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
-      /* 三层骨架：左导航 / 中主视口 /（底部 tab 在最后，只在窄屏出现） */
-      '<div class="mp-os-shell">' +
-      '<nav class="mp-os-nav" aria-label="主导航">' +
-      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
-      osNavHtml +
-      '<div class="mp-os-nav-foot">' +
-      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
-      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
-      '</div>' +
-      '</nav>' +
-      '<div class="mp-os-main" id="moon-os-main">' +
-      /* 翻页条紧贴标题栏：三页（系统面板 / 街机 / 卡带机）都从这一行翻，
-         下面的内容随页走。以前它被引导条压在中间，手机上要滑一下才看得见。 */
-      '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
-      /* tabindex 只给当前页签 0：三个都是 0 的话要 Tab 三下才过得去，
-         标准 tablist 是「Tab 一次进来，方向键在里面走」。 */
+    const modeSwitchHtml = '<div class="mp-display-mode-switch" role="tablist" aria-label="翻页：系统面板 / 街机 / 卡带机">' +
       '<button type="button" role="tab" tabindex="' + (!isArcadeMode && !isPocketMode ? '0' : '-1') + '" aria-selected="' + (!isArcadeMode && !isPocketMode) + '" class="' + (!isArcadeMode && !isPocketMode ? 'active' : '') + '" data-display-mode="system">系统面板<small>01</small></button>' +
       '<button type="button" role="tab" tabindex="' + (isArcadeMode ? '0' : '-1') + '" aria-selected="' + isArcadeMode + '" class="' + (isArcadeMode ? 'active' : '') + '" data-display-mode="arcade">街机小游戏<small>02</small></button>' +
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机<small>03</small></button>' : '') +
-      '</div>' +
-      guideHtml +
-      quickBarHtml +
-      /* 主菜单直接内嵌进复古绿屏第 01 页，像真实掌机 RPG 菜单一样由下方十字键 + A/B 键操控 */
-      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' + (isArcadeMode ? renderArcadeGameScreen() : (isPocketMode ? renderPocketScreen() : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn,
-        '<section class="mp-menu-home" id="moon-menu-home">' +
-        '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
-        '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
-        '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>'
-      ))) + '</div>' +
-      /* 实体掌机按键紧贴在绿色屏幕正下方（上屏 + 下键，真掌机操控直觉） */
-      (!activeMenuKey && !isArcadeMode && !isPocketMode ? (
-      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
-        '<div class="mp-dpad-wrap">' +
-          '<div class="mp-dpad">' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="光标上移">▲</button>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
-            '<div class="mp-dpad-center"></div>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
-            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="光标下移">▼</button>' +
-          '</div>' +
-          '<span class="mp-ctrl-hint">▲▼选单 · ◀▶翻屏</span>' +
-        '</div>' +
-        '<div class="mp-pill-keys">' +
-          '<div class="mp-pill-row">' +
-            '<button type="button" class="mp-select-key" id="moon-phase-tutorial" title="打开新手说明书">说明书</button>' +
-            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置独立 AI 接口">AI 钥匙</button>' +
-          '</div>' +
-          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
-        '</div>' +
-        '<div class="mp-action-block">' +
-          '<div class="mp-action-cluster">' +
-            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
-            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
-          '</div>' +
-          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
-        '</div>' +
-      '</div>') : '') +
-      (isPocketMode && typeof renderPocketTools === 'function' ? renderPocketTools() : '') +
-      (isArcadeMode
-        ? '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>'
-        : '') +
-      '<div class="mp-system-content">' +
-      (bioStatus.count > 0 ? '<div class="mp-card"><div class="mp-card-title">已有 ' + bioStatus.count + ' 份角色小抄生效<small>BIO</small></div><div class="mp-set-desc">' + bioStatus.charNames.join('、') + '</div></div>' : '') +
-      (enabledUserBio ? '<div class="mp-card"><div class="mp-card-title">玩家档案已生效<small>YOU</small></div><div class="mp-set-desc">' + String(enabledUserBio.userName || '(未命名)').replace(/</g, '&lt;') + '</div></div>' : '') +
-      /* 掌机按键条：保留实体手感，但压成一行、放到内容之后 —— 它本来就是装饰性的，
-         以前挡在菜单前面，手机上要先滑过半屏才看到能点的东西。 */
-      '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
-      '<div class="mp-menu-page-head"><button class="mp-menu-back" id="moon-menu-back">◀ 返回</button><div><small>你在这里</small><b id="moon-menu-page-title">' + ({ adventure: '开始游戏', characters: '角色与存档', timeline: '冒险日志', system: '系统检修', settings: '系统选项', dungeon: '主神空间', archive: '脚本档案' }[activeMenuKey] || '功能') + '</b></div><span class="mp-page-led"></span></div>' +
+      '</div>';
+
+    const menuHomeHtml = '<section class="mp-menu-home" id="moon-menu-home">' +
+      '<div class="mp-menu-label"><span>指令菜单 · SELECT</span><small>▲▼ 移动 · A 进入</small></div><div class="mp-menu-grid">' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="0" data-desc="建立人物档案、调整难度，或接续已有进度" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('play') + '</span><span><b>新游戏 / 继续旅程</b><small>建档 · 难度 · 搬存档</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="1" data-desc="管理角色关系、玩家身份、回忆画廊与周目结局" data-menu-open="characters"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('heart') + '</span><span><b>人物图鉴与存档' + (endingReady ? endingDot : '') + '</b><small>关系 · 身份 · 结局</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="2" data-desc="查看与编辑世界大事件、日期和未来剧情节点" data-menu-open="timeline"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>世界编年史</b><small>事件 · 日期 · 节点</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="3" data-desc="勾选规则怪谈副本，进本、撑时间、推理真假结算" data-menu-open="dungeon"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>主神空间</b><small>规则怪谈副本系统</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="4" data-desc="副本战绩与后日谈，存在脚本里换聊天也还在" data-menu-open="archive"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('journal') + '</span><span><b>脚本档案</b><small>跨对话战绩 · 后日谈</small></span><i>›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-cursor-idx="5" data-desc="全屏视觉小说模式，像玩 Galgame 一样沉浸读剧情" data-gal-open="1"><span class="mp-rpg-cursor">▶</span><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span><b>沉浸模式</b><small>全屏 Galgame 视窗</small></span><i>›</i></button>' +
+      '</div><div class="mp-lcd-cursor-desc"><span id="moon-lcd-cursor-desc">建立人物档案、调整难度，或接续已有进度</span><em>A 进入</em></div></section>';
+
+    const subPageTitle = { adventure: '开始游戏', characters: '角色与存档', timeline: '冒险日志', system: '系统检修', settings: '掌机设置', dungeon: '主神空间', archive: '脚本档案' }[activeMenuKey] || '功能';
+
+    const subpageSectionHtml = '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
+      '<div class="mp-menu-page-head"><button class="mp-menu-back" id="moon-menu-back">◀ 返回</button><div><small>屏内功能</small><b id="moon-menu-page-title">' + subPageTitle + '</b></div><span class="mp-page-led"></span></div>' +
       '<div class="mp-subpage-switch" role="tablist" aria-label="切换功能">' +
         (function() {
-          /* 只保留当前所属一级模块下的同组子页签，不再每个页面重复堆满 7 个冗余标签 */
           const groupTabs =
             (activeMenuKey === 'timeline' || activeMenuKey === 'dungeon')
               ? [{ k: 'timeline', t: '世界大事表' }, { k: 'dungeon', t: '主神空间' }]
@@ -578,7 +520,8 @@
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-conflict"><span>冲突扫描</span><small>查世界书里有没有重复、互相打架的条目</small></button>' +
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
       '</div>' +
-      '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">系统选项</div>' +
+      '<div class="mp-menu-subpage" data-menu-page="settings" style="display:' + (activeMenuKey === 'settings' ? 'block' : 'none') + '"><div class="mp-sub-label">屏内快捷设置</div>' +
+      quickBarHtml +
       pocketFold('opt-wb', '世界书工坊', '自己的设定书在这里写；也能挑酒馆的书让月相配合',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-wb-open"><span>打开世界书工坊</span><small>' + lcdEscape(wbSummaryLine()) + '</small></button></div>', true) +
       pocketFold('opt-ai', '进阶工具（一般不用动）', '想单独接另一个 AI、或自定义系统提示词时才点这里',
@@ -590,29 +533,75 @@
       pocketFold('opt-update', '更新与帮助', '拉最新版、遇到问题先搜这里',
         '<div class="mp-grid"><button class="mp-btn' + (_cachedUpdateInfo ? ' mp-btn-highlight' : '') + '" id="moon-phase-update"><span>' + (_cachedUpdateInfo ? '有新版本' : '检查更新') + '</span><small>连不上会自动换线路重试</small></button>' +
         '<button class="mp-btn" id="moon-phase-faq"><span>遇到问题</span><small>按情况分好类，一句话一个答案</small></button></div>', true) +
-      /* 玩法 / 外观 / AI / 安全这四组原来挂在首页底部，和主菜单平级。
-         现在「设置诊断」是独立模块了，它们应该待在自己的模块里 —— 
-         放在首页只会让人以为「设置混在首页」。 */
       settingsCardHtml +
-      '</div></section>' +
       '<div class="mp-status" id="moon-phase-status">准备好了。要做的事都写在最上面那条提示里。</div>' +
-      '</div>' +   /* /mp-system-content */
+      '</div></section>';
+
+    panel.innerHTML = '' +
+      /* 顶部极简机身铭牌：品牌 + 版本 + 关闭（零杂乱外置按钮） */
+      '<div class="mp-os-hud mp-head"><button type="button" class="mp-title-group mp-update-hitbox" id="moon-version-badge" aria-label="检查更新" title="点击这里检查更新">' +
+      '<span class="mp-title-orb">' + currentMeta.glyph + '</span>' +
+      '<span class="mp-brand"><span class="mp-title">' + SYSTEM_MENU_NAME + '</span>' +
+      '<span class="mp-brand-sub">' + SYSTEM_MENU_SUB + '</span></span></button>' +
+      '<button type="button" class="mp-badge' + (_cachedUpdateInfo ? ' has-update' : '') + '" id="moon-version-pill" title="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，点击查看更新公告并一键更新') : '点击检查最新版本') + '" aria-label="' + (_cachedUpdateInfo ? ('发现新版本 v' + _cachedUpdateInfo.version + '，查看更新') : '检查版本更新') + '">v' + MOON_FORMULA_VERSION + (_cachedUpdateInfo ? '<span class="mp-badge-new">新</span>' : '') + '</button>' +
+      '<button class="mp-close" id="moon-phase-close" aria-label="关闭面板">✕</button></div>' +
+      '<div class="mp-os-shell">' +
+      '<nav class="mp-os-nav" aria-label="主导航">' +
+      '<div class="mp-os-nav-section">◆ 掌机模块</div>' +
+      osNavHtml +
+      '<div class="mp-os-nav-foot">' +
+      '<button type="button" class="mp-os-nav-util" data-os-act="tour">说明书<small>怎么玩</small></button>' +
+      '<button type="button" class="mp-os-nav-util' + (hasApi ? ' is-ok' : '') + '" data-os-act="api">AI 钥匙<small>' + (hasApi ? '已连' : '可留空') + '</small></button>' +
+      '</div>' +
+      '</nav>' +
+      '<div class="mp-os-main" id="moon-os-main">' +
+      /* PART 1：整机唯一的一块模拟屏幕（系统面板/角色档案/屏内设置/街机小游戏/卡带机全在里面！） */
+      '<div class="mp-card mp-lcd-card' + (isArcadeMode ? ' mp-lcd-game' : (isPocketMode ? ' mp-pocket-card' : '')) + '">' +
+      (isArcadeMode
+        ? ('<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · ARCADE</span><span>街机模式</span></div>' + modeSwitchHtml + renderArcadeGameScreen() + '<div class="mp-card mp-mode-select-card is-arcade">' + renderDifficultyPicker(selectedLevel, true) + '</div>')
+        : (isPocketMode
+          ? ('<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · CARTRIDGE</span><span>卡带机</span></div>' + modeSwitchHtml + renderPocketScreen() + (typeof renderPocketTools === 'function' ? renderPocketTools() : ''))
+          : renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml, {
+              modeSwitchHtml: modeSwitchHtml,
+              guideHtml: guideHtml,
+              subTitle: subPageTitle,
+              subpageHtml: subpageSectionHtml
+            })
+        )
+      ) + '</div>' +
+      /* PART 2：下半纯粹实体掌机操控区（十字键 + SELECT/START + 哑光粉 B/A + 扬声器，系统模式下常驻！） */
+      (!isArcadeMode && !isPocketMode ? (
+      '<div class="mp-console-cluster" role="group" aria-label="掌机按键">' +
+        '<div class="mp-dpad-wrap">' +
+          '<div class="mp-dpad">' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-up" aria-label="向上滑动或上移光标">▲</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-left" data-lcd-page-step="-1" aria-label="屏幕上一页">◀</button>' +
+            '<div class="mp-dpad-center"></div>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-right" data-lcd-page-step="1" aria-label="屏幕下一页">▶</button>' +
+            '<button type="button" class="mp-dpad-btn mp-dpad-down" aria-label="向下滑动或下移光标">▼</button>' +
+          '</div>' +
+          '<span class="mp-ctrl-hint">▲▼滑屏 · ◀▶翻页</span>' +
+        '</div>' +
+        '<div class="mp-pill-keys">' +
+          '<div class="mp-pill-row">' +
+            '<button type="button" class="mp-select-key" id="moon-btn-menu" title="定位/返回指令菜单">菜单</button>' +
+            '<button type="button" class="mp-start-key' + (hasApi ? '' : ' unconfigured') + '" id="moon-header-api-btn" title="配置使用的 AI 接口（API）">API</button>' +
+          '</div>' +
+          '<div class="mp-pill-labels"><span>SELECT</span><span>START</span></div>' +
+        '</div>' +
+        '<div class="mp-action-block">' +
+          '<div class="mp-action-cluster">' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-b" id="moon-btn-b" title="返回上级 / 关闭面板">B</button><span class="mp-ab-sub">返回</span></div>' +
+            '<div class="mp-ab-wrap"><button type="button" class="mp-round-btn mp-btn-a" id="moon-btn-a" title="确认进入当前光标项">A</button><span class="mp-ab-sub">确认</span></div>' +
+          '</div>' +
+          '<div class="mp-speaker-grill" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>' +
+        '</div>' +
+      '</div>') : '') +
       '</div>' +   /* /mp-os-main */
       '</div>' +   /* /mp-os-shell */
       osBottomNavHtml;
 
-    /* 还原折叠状态：按标题文字 / data-fold 匹配，和重绘前那一份对齐 */
-    /* 子页里把「翻页条 + 引导 + 掌机屏」收起来：它们属于首页。
-       用 display 隐藏而不是不渲染，是为了不打断 LCD 定时器与翻页绑定
-       （那些绑定靠 querySelector 找元素，元素不在就直接跳过）。 */
-    if (!showHero) {
-      ['.mp-display-mode-switch', '#moon-guide', '#moon-quick-bar', '.mp-lcd-card', '.mp-mode-select-card', '.mp-pocket-card'].forEach(function(sel) {
-        const el = panel.querySelector(sel);
-        /* 必须带 important：这几块的 display 在样式表里是 !important 写的，
-           普通 inline style 打不过它们（踩过一次，翻页条照样杵在设置页顶上）。 */
-        if (el) el.style.setProperty('display', 'none', 'important');
-      });
-    }
+    /* 还原折叠状态与屏内滚动位置 */
     try {
       panel.querySelectorAll('details').forEach(function(d) {
         const summaryEl = d.querySelector('summary');
@@ -627,8 +616,19 @@
         const head = d.querySelector('.mp-fold-head');
         if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
-      if (_scrollSnap) panel.scrollTop = _scrollSnap;
+      if (_scrollSnap) {
+        const scEl = panel.querySelector('#moon-lcd-viewport') || panel.querySelector('#moon-os-main') || panel;
+        scEl.scrollTop = _scrollSnap;
+      }
     } catch (e) {}
+
+    /* 启动循环像素月夜湖景壁纸（仅首页可见且非预热幽灵面板时运行） */
+    if (!isArcadeMode && !isPocketMode && !activeMenuKey && panel.getAttribute('aria-hidden') !== 'true') {
+      const wallCanvas = panel.querySelector('.mp-pixel-wall-canvas');
+      if (wallCanvas && typeof startMoonPixelWallpaper === 'function') {
+        panel._pixelWallStop = startMoonPixelWallpaper(wallCanvas, panel);
+      }
+    }
 
     panel._lcdStateTimer = setInterval(function() {
       if (!panel.isConnected) { clearInterval(panel._lcdStateTimer); panel._lcdStateTimer = null; return; }
@@ -666,6 +666,37 @@
     });
     bindClick('#moon-phase-close', closePanel);
     bindClick('#moon-phase-tutorial', function() { openTutorialDialog(panel); });
+    bindClick('#moon-btn-menu', function() {
+      function focusMenuInScreen(liveP) {
+        const sc = liveP.querySelector('#moon-lcd-viewport');
+        const menuEl = liveP.querySelector('#moon-menu-home, .mp-menu-home');
+        if (!sc || !menuEl) return;
+        let targetTop = Math.max(0, (menuEl.offsetTop || 0) - 6);
+        try {
+          const scRect = sc.getBoundingClientRect();
+          const mRect = menuEl.getBoundingClientRect();
+          if (scRect && mRect && scRect.height > 0) {
+            targetTop = Math.max(0, Math.round(sc.scrollTop + (mRect.top - scRect.top) - 6));
+          }
+        } catch (e) {}
+        const maxScroll = Math.max(0, (sc.scrollHeight || 0) - (sc.clientHeight || 0));
+        const clampedTop = maxScroll > 0 ? Math.min(targetTop, maxScroll) : targetTop;
+        const alreadyAtMenu = Math.abs(sc.scrollTop - clampedTop) < 24 && sc.scrollTop > 20;
+        const nextTop = alreadyAtMenu ? 0 : clampedTop;
+        try { sc.scrollTo({ top: nextTop, behavior: 'smooth' }); } catch (e) { sc.scrollTop = nextTop; }
+      }
+      if (panel.dataset.activeMenuKey) {
+        panel.dataset.activeMenuKey = '';
+        panel.dataset.lcdPage = '0';
+        renderPanel(panel);
+        setTimeout(function() { focusMenuInScreen(panel); }, 20);
+        return;
+      }
+      if (Number(panel.dataset.lcdPage || 0) !== 0) {
+        setLcdPage(panel, 0);
+      }
+      focusMenuInScreen(panel);
+    });
     bindClick('#moon-phase-lcd-palette', function() {
       const st = getSettings();
       st.lcdPalette = (st.lcdPalette === 'pink') ? 'green' : 'pink';
@@ -699,23 +730,56 @@
       b.classList.add('is-pressed');
       setTimeout(function() { try { b.classList.remove('is-pressed'); } catch (e) {} }, 120);
     };
+    bindClick('#moon-lcd-back-home', function() {
+      panel.dataset.activeMenuKey = '';
+      panel.dataset.lcdPage = '0';
+      renderPanel(panel);
+    });
+    panel.querySelectorAll('.mp-lcd-dossier-card[data-dossier-name]').forEach(function(cardEl) {
+      cardEl.addEventListener('click', function() {
+        const nm = cardEl.getAttribute('data-dossier-name');
+        if (!nm) return;
+        panel.dataset.lcdCharacter = nm;
+        renderPanel(panel);
+      });
+    });
+    panel.querySelectorAll('[data-quick-lcd]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const val = btn.getAttribute('data-quick-lcd') === 'pink' ? 'pink' : 'green';
+        const st = getSettings();
+        st.lcdPalette = val;
+        saveSettings(st);
+        toast(val === 'pink' ? '已切换为「护眼暗樱屏」' : '已切换为「经典复古绿屏」', 'info');
+        refreshPanel();
+      });
+    });
     bindClick('.mp-dpad-up', function() {
+      const vp = panel.querySelector('#moon-lcd-viewport');
+      if (vp && vp.scrollTop > 4) {
+        try { vp.scrollBy({ top: -120, behavior: 'smooth' }); } catch (e) { vp.scrollTop -= 120; }
+        return;
+      }
       const pg = Number(panel.dataset.lcdPage || 0);
       if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
         syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) - 1);
         return;
       }
-      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
-      try { sc.scrollBy({ top: -110, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 110; }
+      const sc = vp || panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: -120, behavior: 'smooth' }); } catch (e) { sc.scrollTop -= 120; }
     });
     bindClick('.mp-dpad-down', function() {
+      const vp = panel.querySelector('#moon-lcd-viewport');
       const pg = Number(panel.dataset.lcdPage || 0);
+      if (vp && (panel.dataset.activeMenuKey || (pg === 0 && hasRoster && (vp.scrollTop + vp.clientHeight + 8 < vp.scrollHeight)))) {
+        try { vp.scrollBy({ top: 120, behavior: 'smooth' }); } catch (e) { vp.scrollTop += 120; }
+        return;
+      }
       if (!panel.dataset.activeMenuKey && pg === 0 && lcdMenuItems.length) {
         syncLcdCursor((Number(panel.dataset.lcdCursor || 0)) + 1);
         return;
       }
-      const sc = panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
-      try { sc.scrollBy({ top: 110, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 110; }
+      const sc = vp || panel.querySelector('.mp-lcd-page.active .mp-lcd-event-list, .mp-lcd-page.active .mp-lcd-voice div') || panel.querySelector('#moon-os-main') || panel;
+      try { sc.scrollBy({ top: 120, behavior: 'smooth' }); } catch (e) { sc.scrollTop += 120; }
     });
     bindClick('#moon-btn-a', function() {
       const pg = Number(panel.dataset.lcdPage || 0);

@@ -17,7 +17,9 @@
     { id: 'prophet', short: '日报', name: '预言家日报', hint: '头版道具 · 折叠展开，带人物档案' },
     { id: 'dibao', short: '邸报', name: '朱丝栏邸报', hint: '暗调抄本 · 护眼四层，点题签展卷' },
     /* 内部 id 仍是 calista：存档里存的就是它，改名只改玩家看得见的部分 */
-    { id: 'calista', short: '少女心绪', name: '少女心绪', hint: '明信片状态卡 · 贝母的底、银的英文，轻点翻面看Ta的近况' }
+    { id: 'calista', short: '少女心绪', name: '少女心绪', hint: '明信片状态卡 · 贝母的底、银的英文，轻点翻面看Ta的近况' },
+    { id: 'mayoi', short: '剧场', name: '迷犬剧场', hint: '漫画斜切气泡 · 菱格暗幕配绯红渐变线，多人各自独立气泡' },
+    { id: 'bungo', short: '雅笺', name: '文豪雅笺', hint: '和风半透宣纸 · 墨金名牌配明朝体，轻点右下角收展四维' }
   ];
 
   const SKIN_CSS_TICKET = `@import url("https://fontsapi.zeoseven.com/802/main/result.css");
@@ -4320,6 +4322,596 @@
     } catch (e) { return null; }
   }
 
+  const SKIN_CSS_MAYOI = `/* 迷犬剧场 · 漫画斜切对话气泡（参考《迷犬怪奇谭》菱格暗幕 + 绯红渐变线 + 切角对话泡）
+   护眼合规：无纯黑/纯白、暗底字重不超 600、数字 tabular-nums、Grid 0fr→1fr 折叠。 */
+.mp-skin-mayoi {
+  --my-bg-0: #232024;
+  --my-bg-1: #302c31;
+  --my-paper: #f3eee5;
+  --my-paper-2: #e9e2d6;
+  --my-ink: #2b2524;
+  --my-ink-2: #5d5350;
+  --my-ink-3: #837773;
+  --my-border: #2c272a;
+  --my-hair: rgba(44, 39, 42, .16);
+  --my-crimson: #9e212d;
+  --my-crimson-2: #c53b46;
+  --my-crimson-soft: rgba(158, 33, 45, .12);
+  --my-shadow: rgba(20, 17, 20, .36);
+  --my-fw: 600;
+
+  container-type: inline-size;
+  font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--my-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.mp-skin-mayoi[data-theme="night"] {
+  --my-bg-0: #171418;
+  --my-bg-1: #221d23;
+  --my-paper: #231e22;
+  --my-paper-2: #2c262b;
+  --my-ink: #eee6df;
+  --my-ink-2: #c2b6ae;
+  --my-ink-3: #968983;
+  --my-border: #53454d;
+  --my-hair: rgba(238, 230, 223, .13);
+  --my-crimson: #d45b67;
+  --my-crimson-2: #e3828b;
+  --my-crimson-soft: rgba(212, 91, 103, .16);
+  --my-shadow: rgba(12, 10, 13, .62);
+}
+.mp-skin-mayoi .my-stage {
+  position: relative;
+  border-radius: 6px;
+  padding: 10px 10px 14px;
+  overflow: hidden;
+  background-color: var(--my-bg-0);
+  /* 菱格暗幕底纹（双层斜向棋盘菱形） */
+  background-image:
+    linear-gradient(45deg, var(--my-bg-1) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--my-bg-1) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--my-bg-1) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--my-bg-1) 75%);
+  background-size: 28px 28px;
+  background-position: 0 0, 0 14px, 14px -14px, -14px 0;
+  border: 1px solid rgba(238, 230, 223, .10);
+  box-shadow: 0 10px 26px -14px var(--my-shadow);
+}
+.mp-skin-mayoi .my-stage::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36%;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, rgba(28, 56, 52, .26) 100%);
+}
+.mp-skin-mayoi .my-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 4px 8px;
+  background: rgba(22, 19, 23, .72);
+  border-left: 3px solid var(--my-crimson);
+  color: #e6ddd6;
+  font-size: 10.5px;
+  letter-spacing: .04em;
+}
+.mp-skin-mayoi .my-world {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.mp-skin-mayoi .my-count {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--my-crimson);
+  color: #f6efe9;
+  font-size: 9.5px;
+  font-weight: var(--my-fw);
+}
+.mp-skin-mayoi .my-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mp-skin-mayoi .my-tool-btn {
+  padding: 2px 8px;
+  border: 1px solid rgba(238, 230, 223, .22);
+  border-radius: 2px;
+  background: rgba(36, 31, 36, .84);
+  color: #ece3dc;
+  font: 600 10px/1.35 inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.mp-skin-mayoi .my-tool-btn:hover {
+  border-color: var(--my-crimson-2);
+  background: rgba(158, 33, 45, .36);
+}
+.mp-skin-mayoi .my-tool-btn:focus-visible,
+.mp-skin-mayoi .my-chevron-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--my-paper), 0 0 0 4px var(--my-crimson);
+}
+.mp-skin-mayoi .my-deck {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mp-skin-mayoi .my-card {
+  position: relative;
+  padding-bottom: 12px;
+  filter: drop-shadow(0 6px 10px var(--my-shadow));
+}
+/* 外层深色切角边框 + 内层米白纸面（双层多边形切角，完美还原斜切气泡轮廓） */
+.mp-skin-mayoi .my-poly-outer {
+  background: var(--my-border);
+  padding: 2px;
+  clip-path: polygon(2.8% 12px, 97.5% 0, 100% 74%, 93.2% 100%, 2.4% 100%, 0 30%);
+}
+.mp-skin-mayoi .my-poly-inner {
+  position: relative;
+  background: linear-gradient(175deg, var(--my-paper) 0%, var(--my-paper-2) 100%);
+  padding: 16px 26px 16px 22px;
+  clip-path: polygon(2.8% 11px, 97.5% 0, 100% 74%, 93.2% 100%, 2.4% 100%, 0 30%);
+}
+.mp-skin-mayoi .my-tail {
+  position: absolute;
+  left: 14%;
+  bottom: 1px;
+  width: 22px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 3;
+}
+.mp-skin-mayoi .my-tail polygon {
+  fill: var(--my-paper-2);
+}
+.mp-skin-mayoi .my-tail polyline {
+  fill: none;
+  stroke: var(--my-border);
+  stroke-width: 2.2;
+  stroke-linejoin: miter;
+}
+.mp-skin-mayoi .my-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-right: 12px;
+}
+.mp-skin-mayoi .my-name-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.mp-skin-mayoi .my-name {
+  font-size: 15.5px;
+  font-weight: var(--my-fw);
+  letter-spacing: .06em;
+  color: var(--my-ink);
+}
+.mp-skin-mayoi .my-mood {
+  font-size: 13.5px;
+  line-height: 1;
+}
+.mp-skin-mayoi .my-stage-pill {
+  font-size: 10.5px;
+  font-weight: var(--my-fw);
+  color: var(--my-crimson);
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+/* 标志性绯红渐变横条 + 左侧微字 Name */
+.mp-skin-mayoi .my-rule {
+  position: relative;
+  height: 7px;
+  margin: 5px 0 11px;
+  background: linear-gradient(90deg, var(--my-crimson) 0%, var(--my-crimson-2) 48%, rgba(158, 33, 45, .18) 82%, transparent 100%);
+}
+.mp-skin-mayoi .my-rule-tag {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 7.5px;
+  letter-spacing: .12em;
+  color: rgba(246, 239, 232, .92);
+  line-height: 1;
+  pointer-events: none;
+}
+.mp-skin-mayoi .my-voice {
+  margin: 0 0 8px;
+  padding-right: 28px;
+  font-size: 14px;
+  line-height: 1.68;
+  font-weight: 500;
+  color: var(--my-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+/* 四维折叠体（Grid 0fr → 1fr） */
+.mp-skin-mayoi .my-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms cubic-bezier(.16, 1, .3, 1), opacity 200ms ease;
+}
+.mp-skin-mayoi .my-card.is-open .my-fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mp-skin-mayoi .my-fold-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.mp-skin-mayoi .my-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+  padding: 7px 26px 2px 0;
+  border-top: 1px dashed var(--my-hair);
+}
+.mp-skin-mayoi .my-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 6px;
+  background: var(--my-crimson-soft);
+  border-bottom: 2px solid var(--my-crimson);
+  border-radius: 2px;
+}
+.mp-skin-mayoi .my-stat em {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: .08em;
+  color: var(--my-ink-2);
+}
+.mp-skin-mayoi .my-stat b {
+  font-size: 13.5px;
+  font-weight: var(--my-fw);
+  color: var(--my-ink);
+  line-height: 1.2;
+}
+/* 右下角标志性绯红双层 V 箭头按钮 */
+.mp-skin-mayoi .my-chevron-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 240ms cubic-bezier(.16, 1, .3, 1);
+}
+.mp-skin-mayoi .my-chevron-btn svg {
+  width: 22px;
+  height: 16px;
+  display: block;
+}
+.mp-skin-mayoi .my-card.is-open .my-chevron-btn {
+  transform: rotate(180deg);
+}
+.mp-skin-mayoi .my-empty {
+  text-align: center;
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--my-ink-2);
+  line-height: 1.8;
+}
+@container (max-width: 440px) {
+  .mp-skin-mayoi .my-poly-outer,
+  .mp-skin-mayoi .my-poly-inner {
+    clip-path: polygon(2% 8px, 98% 0, 100% 82%, 94% 100%, 1.5% 100%, 0 20%);
+  }
+  .mp-skin-mayoi .my-poly-inner { padding: 14px 16px 16px 14px; }
+  .mp-skin-mayoi .my-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-right: 22px; }
+  .mp-skin-mayoi .my-chevron-btn { right: 12px; bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-skin-mayoi * { transition: none !important; animation: none !important; }
+}
+`;
+
+  const SKIN_CSS_BUNGO = `/* 文豪雅笺 · 和风半透宣纸小说框（参考《文豪与炼金术师》墨金名牌 + 半透宣纸 + 振假名明朝体）
+   护眼合规：无纯黑/纯白、暗底字重不超 600、数字 tabular-nums、Grid 0fr→1fr 折叠。 */
+.mp-skin-bungo {
+  --bg-l0: rgba(244, 239, 230, .91);
+  --bg-l1: rgba(234, 227, 215, .82);
+  --bg-tab-a: #241f1a;
+  --bg-tab-b: #3b332b;
+  --bg-tab-fg: #f4eee4;
+  --bg-ink: #27221d;
+  --bg-ink-2: #5c5349;
+  --bg-ink-3: #83786b;
+  --bg-gold: #b39b76;
+  --bg-gold-soft: rgba(179, 155, 118, .22);
+  --bg-hair: rgba(128, 114, 96, .48);
+  --bg-hair-soft: rgba(128, 114, 96, .22);
+  --bg-sakura: rgba(232, 184, 190, .20);
+  --bg-shadow: rgba(34, 26, 20, .20);
+  --bg-fw: 600;
+
+  container-type: inline-size;
+  font-family: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "Hiragino Mincho ProN", Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--bg-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.mp-skin-bungo[data-theme="night"] {
+  --bg-l0: rgba(30, 26, 23, .92);
+  --bg-l1: rgba(22, 19, 17, .88);
+  --bg-tab-a: #1a1613;
+  --bg-tab-b: #312a24;
+  --bg-tab-fg: #efe7da;
+  --bg-ink: #efe7da;
+  --bg-ink-2: #c2b6a6;
+  --bg-ink-3: #968a7b;
+  --bg-gold: #c9b089;
+  --bg-gold-soft: rgba(201, 176, 137, .18);
+  --bg-hair: rgba(201, 176, 137, .38);
+  --bg-hair-soft: rgba(201, 176, 137, .16);
+  --bg-sakura: rgba(214, 154, 166, .10);
+  --bg-shadow: rgba(10, 8, 7, .55);
+}
+.mp-skin-bungo .bg-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* 顶部和风极简工具条（致敬右上角素白细框方格图标栏） */
+.mp-skin-bungo .bg-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mp-skin-bungo .bg-world {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  padding: 3px 10px;
+  background: var(--bg-l0);
+  border: 1px solid var(--bg-hair);
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  color: var(--bg-ink-2);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.mp-skin-bungo .bg-world b {
+  font-weight: var(--bg-fw);
+  color: var(--bg-ink);
+}
+.mp-skin-bungo .bg-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mp-skin-bungo .bg-sq-btn {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--bg-hair);
+  background: var(--bg-l0);
+  color: var(--bg-ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: var(--bg-fw);
+  letter-spacing: .08em;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+.mp-skin-bungo .bg-sq-btn:hover {
+  border-color: var(--bg-gold);
+  background: var(--bg-gold-soft);
+}
+.mp-skin-bungo .bg-sq-btn:focus-visible,
+.mp-skin-bungo .bg-tri-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-l0), 0 0 0 4px var(--bg-gold);
+}
+.mp-skin-bungo .bg-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mp-skin-bungo .bg-card {
+  position: relative;
+}
+/* 贴在对话箱左上方的墨金渐变名牌条（精准还原图二名牌） */
+.mp-skin-bungo .bg-tab-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mp-skin-bungo .bg-nameplate {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 175px;
+  max-width: 100%;
+  margin-bottom: -1px;
+  padding: 5px 16px 5px 13px;
+  background: linear-gradient(90deg, var(--bg-tab-a) 0%, var(--bg-tab-b) 72%, rgba(46, 40, 34, .84) 100%);
+  border: 1px solid var(--bg-gold);
+  border-bottom: 1px solid var(--bg-gold);
+  color: var(--bg-tab-fg);
+  box-shadow: 0 3px 10px -4px var(--bg-shadow);
+}
+.mp-skin-bungo .bg-nameplate::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 2px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--bg-gold) 0%, rgba(179, 155, 118, .25) 100%);
+  pointer-events: none;
+}
+.mp-skin-bungo .bg-char-name {
+  font-size: 14px;
+  font-weight: var(--bg-fw);
+  letter-spacing: .14em;
+  line-height: 1.3;
+  color: var(--bg-tab-fg);
+}
+.mp-skin-bungo .bg-char-mood {
+  font-size: 13px;
+  line-height: 1;
+}
+.mp-skin-bungo .bg-stage-tag {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: .1em;
+  color: var(--bg-gold);
+  white-space: nowrap;
+}
+/* 主半透明宣纸毛玻璃小说对话框 */
+.mp-skin-bungo .bg-box {
+  position: relative;
+  padding: 15px 22px 14px;
+  background:
+    radial-gradient(65% 80% at 96% 6%, var(--bg-sakura), transparent 70%),
+    linear-gradient(180deg, var(--bg-l0) 0%, var(--bg-l1) 100%);
+  border: 1px solid var(--bg-hair);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    inset 0 1px 0 rgba(252, 248, 240, .28),
+    0 10px 24px -16px var(--bg-shadow);
+}
+.mp-skin-bungo .bg-voice {
+  margin: 0 0 8px;
+  padding-right: 22px;
+  font-size: 15px;
+  line-height: 1.85;
+  letter-spacing: .04em;
+  color: var(--bg-ink);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.mp-skin-bungo .bg-fold-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms cubic-bezier(.16, 1, .3, 1), opacity 200ms ease;
+}
+.mp-skin-bungo .bg-card.is-open .bg-fold-body {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.mp-skin-bungo .bg-fold-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.mp-skin-bungo .bg-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 6px;
+  padding: 8px 20px 2px 0;
+  border-top: 1px solid var(--bg-hair-soft);
+}
+.mp-skin-bungo .bg-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 2px 10px;
+  border-left: 1px solid var(--bg-hair-soft);
+  min-width: 0;
+}
+.mp-skin-bungo .bg-cell:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.mp-skin-bungo .bg-ruby {
+  font-size: 8.5px;
+  letter-spacing: .1em;
+  color: var(--bg-ink-3);
+  line-height: 1.2;
+}
+.mp-skin-bungo .bg-k {
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  color: var(--bg-ink-2);
+  line-height: 1.4;
+}
+.mp-skin-bungo .bg-v {
+  font-size: 15.5px;
+  font-weight: var(--bg-fw);
+  color: var(--bg-ink);
+  line-height: 1.3;
+}
+.mp-skin-bungo .bg-v.is-accent {
+  color: var(--bg-gold);
+}
+/* 右下角经典倒三角推进标 */
+.mp-skin-bungo .bg-tri-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--bg-ink);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 220ms cubic-bezier(.16, 1, .3, 1), opacity 160ms ease;
+  opacity: .78;
+}
+.mp-skin-bungo .bg-tri-btn:hover { opacity: 1; }
+.mp-skin-bungo .bg-card.is-open .bg-tri-btn { transform: rotate(180deg); }
+.mp-skin-bungo .bg-empty {
+  text-align: center;
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--bg-ink-2);
+  line-height: 1.9;
+}
+@container (max-width: 440px) {
+  .mp-skin-bungo .bg-nameplate { min-width: 140px; padding: 4px 12px 4px 10px; }
+  .mp-skin-bungo .bg-box { padding: 13px 14px 12px; }
+  .mp-skin-bungo .bg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; padding-right: 18px; }
+  .mp-skin-bungo .bg-cell:nth-child(3) { border-left: 0; padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-skin-bungo * { transition: none !important; animation: none !important; }
+}
+`;
+
   function ensureSkinStyle(id) {
     if (!isSkinId(id) || id === 'none') return;
     const styleId = 'moon-skin-style-' + id;
@@ -4330,6 +4922,8 @@
       : (id === 'book') ? SKIN_CSS_BOOK
       : (id === 'dibao') ? SKIN_CSS_DIBAO
       : (id === 'calista') ? SKIN_CSS_CALISTA
+      : (id === 'mayoi') ? SKIN_CSS_MAYOI
+      : (id === 'bungo') ? SKIN_CSS_BUNGO
       : SKIN_CSS_PROPHET;
     (mainDoc.head || mainDoc.documentElement).appendChild(styleEl);
   }
@@ -6276,6 +6870,211 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return true;
   }
 
+  /* ── 迷犬剧场（mayoi）：菱格暗幕 + 漫画斜切气泡 ─────────────── */
+  const SKIN_MAYOI_THEME_KEY = 'moon_phase_message_skin_mayoi_theme_v1';
+  const SKIN_BUNGO_THEME_KEY = 'moon_phase_message_skin_bungo_theme_v1';
+
+  function getMayoiTheme() {
+    try {
+      const store = getStorage();
+      const saved = store ? store.getItem(SKIN_MAYOI_THEME_KEY) : null;
+      if (saved === 'day' || saved === 'night') return saved;
+    } catch (e) {}
+    return 'day';
+  }
+  function setMayoiTheme(theme) {
+    const next = theme === 'night' ? 'night' : 'day';
+    try { const store = getStorage(); if (store) store.setItem(SKIN_MAYOI_THEME_KEY, next); } catch (e) {}
+    return next;
+  }
+  function getBungoTheme() {
+    try {
+      const store = getStorage();
+      const saved = store ? store.getItem(SKIN_BUNGO_THEME_KEY) : null;
+      if (saved === 'day' || saved === 'night') return saved;
+    } catch (e) {}
+    return 'day';
+  }
+  function setBungoTheme(theme) {
+    const next = theme === 'night' ? 'night' : 'day';
+    try { const store = getStorage(); if (store) store.setItem(SKIN_BUNGO_THEME_KEY, next); } catch (e) {}
+    return next;
+  }
+
+  function skinCollectVisibleChars(statData) {
+    const src = statData || {};
+    const world = (src.世界 && typeof src.世界 === 'object') ? src.世界 : {};
+    const chars = (src.角色 && typeof src.角色 === 'object') ? Object.assign({}, src.角色) : {};
+    let names = Object.keys(chars).filter(function(k) {
+      return k && k !== '示例角色' && k !== '{{char}}' && chars[k] && typeof chars[k] === 'object';
+    });
+    if (!names.length && (src.好感度 !== undefined || src.阶段值 !== undefined || src.肉体值 !== undefined)) {
+      const solo = src.姓名 || src.签名 || src.name || '核心角色';
+      chars[solo] = src;
+      names = [solo];
+    }
+    const presentNames = names.filter(function(n) { return chars[n] && chars[n].在场 !== false; });
+    const visibleNames = presentNames.length ? presentNames : names.slice(0, 1);
+    const ordered = visibleNames.slice().sort(function(a, b) {
+      const ca = chars[a] || {};
+      const cb = chars[b] || {};
+      const sa = (ca.重要度 === '主要' ? 1000 : 0) + (ca.在场 === false ? -10000 : 0) + (isFinite(Number(ca.好感度)) ? Number(ca.好感度) : 0);
+      const sb = (cb.重要度 === '主要' ? 1000 : 0) + (cb.在场 === false ? -10000 : 0) + (isFinite(Number(cb.好感度)) ? Number(cb.好感度) : 0);
+      return sb - sa;
+    });
+    return { world: world, chars: chars, names: ordered };
+  }
+
+  function renderMayoiSkin(scope, statData, msgId, compactMap) {
+    if (!scope) return false;
+    const theme = getMayoiTheme();
+    scope.setAttribute('data-theme', theme);
+    const pack = skinCollectVisibleChars(statData);
+    const world = pack.world;
+    const chars = pack.chars;
+    const names = pack.names;
+    const worldBits = [world.时间, world.地点, world.天气, world.温度].map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+    const topbar =
+      '<div class="my-topbar">' +
+        '<div class="my-world">' +
+          (names.length ? '<span class="my-count">在场 ' + names.length + ' 人</span>' : '') +
+          '<span>' + skinEsc(worldBits.length ? worldBits.join(' · ') : '横滨剧场 · 实录') + '</span>' +
+        '</div>' +
+        '<div class="my-tools">' +
+          '<button type="button" class="my-tool-btn" data-my-theme="1" aria-label="切换纸色">' + (theme === 'night' ? '白昼纸' : '暗夜稿') + '</button>' +
+        '</div>' +
+      '</div>';
+
+    if (!names.length) {
+      scope.innerHTML = '<div class="my-stage">' + topbar +
+        '<div class="my-deck"><div class="my-card is-open"><div class="my-poly-outer"><div class="my-poly-inner">' +
+        '<div class="my-empty">还没有出场人物档案<br>回酒馆正常聊第一句，或点面板「一键建档案」即可</div>' +
+        '</div></div></div></div></div>';
+      return false;
+    }
+
+    const cMap = (compactMap && typeof compactMap === 'object') ? compactMap : {};
+    const cardsHtml = names.map(function(charName) {
+      const c = chars[charName] || {};
+      const E = skinFmtNum(c.好感度 != null ? c.好感度 : c.情感值);
+      const P = skinFmtNum(c.肉体值);
+      const R = Math.round(Number(c.阶段值 != null ? c.阶段值 : getRStageFromE(E).r) || 0);
+      const I = skinFmtNum(c.嫉妒值);
+      const stageName = SKIN_BOOK_STAGES[String(R)] || getRStageFromE(E).name || '陌生人';
+      const mood = String(c.情绪 || '').trim();
+      const voice = String(c.心声 || '').trim() || '……';
+      const isOpen = !cMap[charName];
+
+      return '<article class="my-card' + (isOpen ? ' is-open' : '') + '" data-my-char="' + skinEsc(charName) + '">' +
+        '<div class="my-poly-outer"><div class="my-poly-inner">' +
+          '<div class="my-head">' +
+            '<div class="my-name-wrap">' +
+              '<span class="my-name">' + skinEsc(charName) + '</span>' +
+              (mood && mood !== '—' ? '<span class="my-mood">' + skinEsc(mood) + '</span>' : '') +
+            '</div>' +
+            '<span class="my-stage-pill">' + skinEsc(stageName) + ' · 好感 ' + E + '</span>' +
+          '</div>' +
+          '<div class="my-rule"><span class="my-rule-tag">Name</span></div>' +
+          '<p class="my-voice">' + skinEsc(voice) + '</p>' +
+          '<div class="my-fold-body"><div class="my-fold-clip">' +
+            '<div class="my-metrics">' +
+              '<div class="my-stat"><em>好感度</em><b>' + E + '</b></div>' +
+              '<div class="my-stat"><em>欲望</em><b>' + P + '</b></div>' +
+              '<div class="my-stat"><em>阶段</em><b>' + (R > 0 ? '+' + R : R) + '</b></div>' +
+              '<div class="my-stat"><em>暗涌</em><b>' + I + '</b></div>' +
+            '</div>' +
+          '</div></div>' +
+          '<button type="button" class="my-chevron-btn" data-my-toggle="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="展开或收起四维数值">' +
+            '<svg viewBox="0 0 24 18" aria-hidden="true">' +
+              '<polyline points="2,3 12,13 22,3" fill="none" stroke="var(--my-crimson)" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter"/>' +
+              '<polyline points="6,2 12,8 18,2" fill="none" stroke="var(--my-crimson-2)" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter"/>' +
+            '</svg>' +
+          '</button>' +
+        '</div></div>' +
+        '<svg class="my-tail" viewBox="0 0 22 15" aria-hidden="true">' +
+          '<polygon points="1,0 21,0 10,14"/>' +
+          '<polyline points="1,0 10,14 21,0"/>' +
+        '</svg>' +
+      '</article>';
+    }).join('');
+
+    scope.innerHTML = '<div class="my-stage">' + topbar + '<div class="my-deck">' + cardsHtml + '</div></div>';
+    return true;
+  }
+
+  /* ── 文豪雅笺（bungo）：墨金名牌 + 半透宣纸毛玻璃小说框 ───────── */
+  function renderBungoSkin(scope, statData, msgId, compactMap) {
+    if (!scope) return false;
+    const theme = getBungoTheme();
+    scope.setAttribute('data-theme', theme);
+    const pack = skinCollectVisibleChars(statData);
+    const world = pack.world;
+    const chars = pack.chars;
+    const names = pack.names;
+    const worldBits = [world.时间, world.地点, world.天气, world.温度].map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+    const cMap = (compactMap && typeof compactMap === 'object') ? compactMap : {};
+    const anyCompact = names.some(function(n) { return !!cMap[n]; });
+
+    const topbar =
+      '<div class="bg-topbar">' +
+        '<div class="bg-world">' +
+          (names.length ? '<b>在场 ' + names.length + ' 人</b>' : '<b>文豪雅笺</b>') +
+          (worldBits.length ? '<span>' + skinEsc(worldBits.join(' · ')) + '</span>' : '') +
+        '</div>' +
+        '<div class="bg-tools">' +
+          '<button type="button" class="bg-sq-btn" data-bg-all="1" title="展开或收起全部四维">' + (anyCompact ? '详' : '简') + '</button>' +
+          '<button type="button" class="bg-sq-btn" data-bg-theme="1" title="切换白昼宣纸与夜读墨笺">' + (theme === 'night' ? '昼' : '夜') + '</button>' +
+        '</div>' +
+      '</div>';
+
+    if (!names.length) {
+      scope.innerHTML = '<div class="bg-wrap">' + topbar +
+        '<div class="bg-deck"><article class="bg-card is-open">' +
+          '<div class="bg-tab-row"><div class="bg-nameplate"><span class="bg-char-name">未录人物</span></div></div>' +
+          '<div class="bg-box"><div class="bg-empty">尚无出场人物档案，回酒馆正常对话或点击「一键建档案」后此处将自动落墨。</div></div>' +
+        '</article></div></div>';
+      return false;
+    }
+
+    const cardsHtml = names.map(function(charName) {
+      const c = chars[charName] || {};
+      const E = skinFmtNum(c.好感度 != null ? c.好感度 : c.情感值);
+      const P = skinFmtNum(c.肉体值);
+      const R = Math.round(Number(c.阶段值 != null ? c.阶段值 : getRStageFromE(E).r) || 0);
+      const I = skinFmtNum(c.嫉妒值);
+      const stageName = SKIN_BOOK_STAGES[String(R)] || getRStageFromE(E).name || '陌生人';
+      const signName = String(c.签名 || '').trim() || charName;
+      const mood = String(c.情绪 || '').trim();
+      const voice = String(c.心声 || '').trim() || '……';
+      const isOpen = !cMap[charName];
+
+      return '<article class="bg-card' + (isOpen ? ' is-open' : '') + '" data-bg-char="' + skinEsc(charName) + '">' +
+        '<div class="bg-tab-row">' +
+          '<div class="bg-nameplate">' +
+            '<span class="bg-char-name">' + skinEsc(signName) + '</span>' +
+            (mood && mood !== '—' ? '<span class="bg-char-mood">' + skinEsc(mood) + '</span>' : '') +
+            '<span class="bg-stage-tag">' + skinEsc(stageName) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="bg-box">' +
+          '<p class="bg-voice">「' + skinEsc(voice) + '」</p>' +
+          '<div class="bg-fold-body"><div class="bg-fold-clip">' +
+            '<div class="bg-stats">' +
+              '<div class="bg-cell"><span class="bg-ruby">こうかん</span><span class="bg-k">好感</span><span class="bg-v">' + E + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">よくぼう</span><span class="bg-k">欲望</span><span class="bg-v">' + P + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">だんかい</span><span class="bg-k">阶段</span><span class="bg-v is-accent">' + (R > 0 ? '+' + R : R) + '</span></div>' +
+              '<div class="bg-cell"><span class="bg-ruby">あんゆう</span><span class="bg-k">暗涌</span><span class="bg-v">' + I + '</span></div>' +
+            '</div>' +
+          '</div></div>' +
+          '<button type="button" class="bg-tri-btn" data-bg-toggle="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '" aria-label="展开或收起四维数值">▼</button>' +
+        '</div>' +
+      '</article>';
+    }).join('');
+
+    scope.innerHTML = '<div class="bg-wrap">' + topbar + '<div class="bg-deck">' + cardsHtml + '</div></div>';
+    return true;
+  }
+
   /* ── 挂载与刷新 ──────────────────────────────────────── */
   let _skinChatScope = null;
   let _skinRefreshTimer = null;
@@ -6308,7 +7107,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return parts.join('|');
   }
 
-  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap, clFlippedMap) {
+  function mountSkinIntoMessage(mesEl, statData, skinId, sig, keepOpen, bookFlippedMap, clFlippedMap, compactMap) {
     if (!mesEl || !mesEl.querySelector) return;
     if (mesEl.getAttribute('is_user') === 'true') return;
     const textEl = mesEl.querySelector('.mes_text');
@@ -6331,6 +7130,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       holder.innerHTML = '<div class="mp-skin-dibao"><div class="db-wrap"></div></div>';
     } else if (skin === 'calista') {
       holder.innerHTML = '<div class="mp-skin-calista"></div>';
+    } else if (skin === 'mayoi') {
+      holder.innerHTML = '<div class="mp-skin-mayoi"></div>';
+    } else if (skin === 'bungo') {
+      holder.innerHTML = '<div class="mp-skin-bungo"></div>';
     } else {
       holder.innerHTML = '<div class="mp-skin-book"><div class="namecard-deck"></div></div>';
     }
@@ -6352,6 +7155,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
         renderDibaoSkin(holder.querySelector('.mp-skin-dibao'), statData, msgId, !!keepOpen);
       } else if (skin === 'calista') {
         renderCalistaSkin(holder.querySelector('.mp-skin-calista'), statData, msgId, !!keepOpen, clFlippedMap);
+      } else if (skin === 'mayoi') {
+        renderMayoiSkin(holder.querySelector('.mp-skin-mayoi'), statData, msgId, compactMap);
+      } else if (skin === 'bungo') {
+        renderBungoSkin(holder.querySelector('.mp-skin-bungo'), statData, msgId, compactMap);
       } else {
         renderBookSkin(holder.querySelector('.mp-skin-book'), statData, bookFlippedMap);
       }
@@ -6409,9 +7216,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
       let keepOpen = false;
       let bookFlippedMap = null;
       let clFlippedMap = null;
+      let compactMap = null;
       if (existing) {
         if (!opts.force && existing.getAttribute('data-mp-sig') === sig) continue;
-        /* 数据变了要重画，但玩家已经展开或翻面的 5 套状态卡都不该自己合上 */
+        /* 数据变了要重画，但玩家已经展开或翻面的 7 套状态卡都不该自己合上 */
         keepOpen = !!existing.querySelector('.tkt-container.is-open, .mpp-fold[aria-expanded="true"], .db-fold[aria-expanded="true"], .cl-pc.is-flipped, .cl-fold[aria-expanded="true"]');
         const flippedCards = existing.querySelectorAll('.card-stage.is-flipped');
         if (flippedCards && flippedCards.length) {
@@ -6429,9 +7237,17 @@ var worldData = (rawVars && rawVars['世界']) || {};
             if (ck) clFlippedMap[ck] = true;
           }
         }
+        const closedCompact = existing.querySelectorAll('.my-card:not(.is-open), .bg-card:not(.is-open)');
+        if (closedCompact && closedCompact.length) {
+          compactMap = {};
+          for (let mi = 0; mi < closedCompact.length; mi++) {
+            const mk = closedCompact[mi].getAttribute('data-my-char') || closedCompact[mi].getAttribute('data-bg-char');
+            if (mk) compactMap[mk] = true;
+          }
+        }
         if (existing.parentNode) existing.parentNode.removeChild(existing);
       }
-      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap, clFlippedMap);
+      mountSkinIntoMessage(mesEl, statData, skin, sig, keepOpen, bookFlippedMap, clFlippedMap, compactMap);
     }
   }
 
@@ -6463,8 +7279,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const id = getSkinId();
     return '<div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">' +
       SKIN_LIST.map(function(item) {
-        return '<button type="button" data-skin-pick="' + item.id + '" title="' + skinEsc(item.name) + ' · ' + skinEsc(item.hint) + '"' +
-          ' style="' + skinPickStyle(item.id === id) + '">' + skinEsc(item.short) + '</button>';
+        const on = item.id === id;
+        return '<button type="button" data-skin-pick="' + item.id + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + skinEsc(item.name) + ' · ' + skinEsc(item.hint) + '"' +
+          ' style="' + skinPickStyle(on) + '">' + skinEsc(item.short) + '</button>';
       }).join('') + '</div>';
   }
 
@@ -6515,6 +7332,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
                 buttons[i].setAttribute('aria-pressed', String(on));
               } else {
                 buttons[i].style.cssText = skinPickStyle(on);
+                buttons[i].setAttribute('aria-pressed', String(on));
               }
             }
           }
@@ -6600,6 +7418,85 @@ var worldData = (rawVars && rawVars['世界']) || {};
           card.classList.toggle('is-flipped', next);
           card.setAttribute('aria-expanded', String(next));
           if (scope) scope.classList.toggle('is-open', !!scope.querySelector('.cl-pc.is-flipped'));
+          return;
+        }
+
+        /* 迷犬剧场：日夜纸色切换 + 单个气泡展开/收起四维 */
+        const mayoiHolder = target.closest('.' + SKIN_HOLDER_CLASS + '-mayoi');
+        if (mayoiHolder) {
+          const mScope = mayoiHolder.querySelector('.mp-skin-mayoi');
+          const mThemeBtn = target.closest('[data-my-theme]');
+          if (mThemeBtn && mScope) {
+            e.stopPropagation();
+            const cur = mScope.getAttribute('data-theme') === 'night' ? 'night' : 'day';
+            setMayoiTheme(cur === 'night' ? 'day' : 'night');
+            const cMap = {};
+            mScope.querySelectorAll('.my-card:not(.is-open)').forEach(function(el) {
+              const k = el.getAttribute('data-my-char');
+              if (k) cMap[k] = true;
+            });
+            let mid = 0;
+            try { mid = Number((mayoiHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e2) {}
+            renderMayoiSkin(mScope, getSkinStatData(), mid, cMap);
+            return;
+          }
+          const mToggle = target.closest('[data-my-toggle]');
+          if (mToggle) {
+            const mCard = mToggle.closest('.my-card');
+            if (mCard) {
+              const next = !mCard.classList.contains('is-open');
+              mCard.classList.toggle('is-open', next);
+              mToggle.setAttribute('aria-expanded', String(next));
+            }
+            return;
+          }
+          return;
+        }
+
+        /* 文豪雅笺：日夜宣纸切换 + 全员详简切换 + 单卡三角收展 */
+        const bungoHolder = target.closest('.' + SKIN_HOLDER_CLASS + '-bungo');
+        if (bungoHolder) {
+          const bScope = bungoHolder.querySelector('.mp-skin-bungo');
+          const bThemeBtn = target.closest('[data-bg-theme]');
+          if (bThemeBtn && bScope) {
+            e.stopPropagation();
+            const cur = bScope.getAttribute('data-theme') === 'night' ? 'night' : 'day';
+            setBungoTheme(cur === 'night' ? 'day' : 'night');
+            const cMap = {};
+            bScope.querySelectorAll('.bg-card:not(.is-open)').forEach(function(el) {
+              const k = el.getAttribute('data-bg-char');
+              if (k) cMap[k] = true;
+            });
+            let mid = 0;
+            try { mid = Number((bungoHolder.closest('.mes') || {}).getAttribute('mesid')) || 0; } catch (e2) {}
+            renderBungoSkin(bScope, getSkinStatData(), mid, cMap);
+            return;
+          }
+          const bAllBtn = target.closest('[data-bg-all]');
+          if (bAllBtn && bScope) {
+            e.stopPropagation();
+            const cards = bScope.querySelectorAll('.bg-card');
+            const anyClosed = !!bScope.querySelector('.bg-card:not(.is-open)');
+            for (let bi = 0; bi < cards.length; bi++) {
+              cards[bi].classList.toggle('is-open', anyClosed);
+              const tri = cards[bi].querySelector('[data-bg-toggle]');
+              if (tri) tri.setAttribute('aria-expanded', String(anyClosed));
+            }
+            bAllBtn.textContent = anyClosed ? '简' : '详';
+            return;
+          }
+          const bToggle = target.closest('[data-bg-toggle]');
+          if (bToggle) {
+            const bCard = bToggle.closest('.bg-card');
+            if (bCard) {
+              const next = !bCard.classList.contains('is-open');
+              bCard.classList.toggle('is-open', next);
+              bToggle.setAttribute('aria-expanded', String(next));
+              const allBtn = bScope && bScope.querySelector('[data-bg-all]');
+              if (allBtn) allBtn.textContent = bScope.querySelector('.bg-card:not(.is-open)') ? '详' : '简';
+            }
+            return;
+          }
           return;
         }
 

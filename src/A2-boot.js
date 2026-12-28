@@ -63,8 +63,8 @@
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
     }
-    // 显式压在 Galgame 沉浸层之上，低于同级弹窗。
-    try { mask.style.zIndex = '2147483645'; } catch (e) {}
+    // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483650+）与提示条
+    try { mask.style.zIndex = '2147483644'; } catch (e) {}
     mask.classList.add('open');
     /* 第一次从菜单打开时自动走一遍聚光灯引导；看完 / 跳过都写 introSeen，不再打扰 */
     if (opts && opts.autoTour) {
@@ -82,8 +82,9 @@
   function closePanel() {
     const panel = mainDoc.getElementById('moon-phase-panel');
     if (panel && panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
-    /* 关面板必须把掌机一起停掉：它的核心占着一个 rAF 循环，留着会一直烧 CPU */
+    /* 关面板必须把掌机与像素壁纸循环一起停掉：占着 rAF 循环留着会白烧 CPU */
     if (panel && panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
+    if (panel && panel._pixelWallStop) { try { panel._pixelWallStop(); } catch (e) {} panel._pixelWallStop = null; }
     const m = mainDoc.getElementById('moon-phase-mask');
     if (m) m.classList.remove('open');
   }
@@ -141,7 +142,7 @@
     mask.className = 'mp-pixel-modal';
     mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '' +
-      '<div style="background:linear-gradient(180deg,#211a26 0%,#141017 100%);color:#efe6ec;border:3px solid #69495e;outline:3px solid #0b080d;border-radius:6px 6px 24px 6px;padding:24px;width:100%;max-width:480px;font-family:\'MP Fusion Pixel\',\'PingFang SC\',\'Microsoft YaHei\',monospace;box-shadow:6px 6px 0 #0a070c;box-sizing:border-box;">' +
+      '<div style="background:linear-gradient(180deg,#201927 0%,#15111a 100%);color:#f2e9ef;border:1px solid rgba(212,131,178,0.32);border-radius:16px;padding:24px;width:100%;max-width:480px;font-family:\'PingFang SC\',\'Microsoft YaHei\',-apple-system,sans-serif;box-shadow:inset 0 1px 0 rgba(242,224,234,0.10),0 24px 64px -16px rgba(9,6,12,0.88);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#ebd0df;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +
       '<div style="font-size:10.5px;color:#cbb7c4;text-align:center;margin-bottom:20px;">首次启动 · 掌机系统开机自检</div>' +
       '<div style="text-align:center;margin-bottom:20px;">' +
