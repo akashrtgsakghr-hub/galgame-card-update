@@ -14,14 +14,9 @@
 
   function collectChatHistoryContext(maxChars) {
     maxChars = maxChars || 4000;
-    const out = { chat: '', playerName: '', playerPersona: '' };
+    const out = { chat: '' };
     try {
       const ctx = getSTCtx();
-      if (ctx) {
-        out.playerName = ctx.name1 || ctx.name || '(未命名玩家)';
-        const p = (ctx.personas && ctx.user_avatar && ctx.personas[ctx.user_avatar]) || ctx.persona || '';
-        out.playerPersona = typeof p === 'string' ? p : String(p.description || '');
-      }
       if (ctx && ctx.chat && ctx.chat.length) {
         const lines = []; let total = 0;
         for (let i = ctx.chat.length - 1; i >= 0 && total < maxChars; i--) {
@@ -38,22 +33,15 @@
     return out;
   }
 
-  function collectOpeningContext(charName) {
-    const hist = collectChatHistoryContext(6000);
-    const ctx = getSTCtx();
-    let ch = null;
-    try { ch = (ctx && ctx.characters && ctx.characters[ctx.characterId]) || null; } catch (e) {}
+  function collectOpeningContext(charName, maxChars) {
+    const hist = collectChatHistoryContext(maxChars || 6000);
+    const p = readMoonOpeningProfiles();
     return {
-      playerName: hist.playerName,
-      playerPersona: hist.playerPersona,
-      charName: charName || (ch && ch.name) || '(未命名)',
-      charDesc: (ch && ch.description) || '',
-      charPersonality: (ch && ch.personality) || '',
-      charScenario: (ch && ch.scenario) || '',
-      charFirstMes: (ch && ch.first_mes) || '',
-      charCreatorNotes: (ch && ch.creator_notes) || '',
-      hasHistory: !!(hist.chat && hist.chat.length > 20),
-      chatHistory: hist.chat
+      playerName: p.playerName, playerPersona: moonPlayerText(p, 5000),
+      charName: charName || p.cardName || '(未命名)',
+      charDesc: p.cardDesc, charPersonality: p.cardPersonality, charScenario: p.scenario,
+      charFirstMes: p.opening, charCreatorNotes: p.creatorNotes,
+      hasHistory: !!(hist.chat && hist.chat.length > 20), chatHistory: hist.chat
     };
   }
 
@@ -104,20 +92,20 @@
       }
       if (typeof mainWin.generateQuietPrompt === 'function') {
         return await mainWin.generateQuietPrompt({
-          quiet_prompt: userPrompt,
+          quietPrompt: guardPrompt + "\n\n" + userPrompt, quiet_prompt: userPrompt,
           system_prompt: guardPrompt,
           streaming: false
         });
       }
       if (ctx && typeof ctx.generateQuietPrompt === 'function') {
         return await ctx.generateQuietPrompt({
-          quiet_prompt: userPrompt,
+          quietPrompt: guardPrompt + "\n\n" + userPrompt, quiet_prompt: userPrompt,
           system_prompt: guardPrompt,
           streaming: false
         });
       }
       if (ctx && typeof ctx.generate === 'function') {
-        return await ctx.generate(guardPrompt, userPrompt);
+        return await ctx.generate('quiet', { quiet_prompt: guardPrompt + '\n\n' + userPrompt });
       }
     } catch (mainErr) {
       if (hasValidCustomAIConfig()) {
@@ -176,13 +164,13 @@
     } catch (e) {}
     try {
       if (typeof mainWin.generateQuietPrompt === 'function') {
-        const out = pick(await mainWin.generateQuietPrompt({ quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
+        const out = pick(await mainWin.generateQuietPrompt({ quietPrompt: guard + '\n\n' + userPrompt, quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
         if (out.trim()) return out.trim();
       }
     } catch (e) {}
     try {
       if (ctx && typeof ctx.generateQuietPrompt === 'function') {
-        const out = pick(await ctx.generateQuietPrompt({ quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
+        const out = pick(await ctx.generateQuietPrompt({ quietPrompt: guard + '\n\n' + userPrompt, quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
         if (out.trim()) return out.trim();
       }
     } catch (e) {}

@@ -29,7 +29,6 @@ function judgeState(ch) {
   if (!ch._judge || typeof ch._judge !== 'object') {
     ch._judge = {
       v: 1, 正连加: 0, 正冷却: 0, 负连扣: 0, 负冷却: 0,
-      事件: { 名: '', 类型: '', 总回合: 0, 已用: 0 },
       最后楼层: -1, 最后签名: '', 快照: null
     };
   }
@@ -37,7 +36,6 @@ function judgeState(ch) {
   ['正连加', '正冷却', '负连扣', '负冷却'].forEach(function (k) {
     if (typeof j[k] !== 'number' || !isFinite(j[k])) j[k] = 0;
   });
-  if (!j.事件 || typeof j.事件 !== 'object') j.事件 = { 名: '', 类型: '', 总回合: 0, 已用: 0 };
   if (typeof j.最后楼层 !== 'number') j.最后楼层 = -1;
   if (typeof j.最后签名 !== 'string') j.最后签名 = '';
   /* 老版本把「连加」记在 _eventTrack 里，迁过来免得玩家白白重新起算 */
@@ -71,33 +69,6 @@ function judgeValue(tag, mode) {
   return roundCent(sign * v);
 }
 
-/* 事件进度：脚本记，AI 不算。evTag 存在就（重新）开一场。 */
-function judgeAdvanceEvent(ch, evTag, mode) {
-  const cfg = judgeConfig();
-  const j = judgeState(ch);
-  if (evTag && evTag.name) {
-    const type = evTag.type === '重大' ? '重大' : (evTag.type === '重要' ? '重要' : '日常');
-    const def = type === '日常' ? 5 : 10;
-    const want = Math.round(Number(evTag.rounds) || def);
-    const total = Math.max(3, Math.min(20, want));
-    const same = (j.事件.名 === evTag.name && j.事件.类型 === type && j.事件.已用 < j.事件.总回合);
-    if (!same) {
-      j.事件 = { 名: evTag.name, 类型: type, 总回合: total, 已用: 0 };
-    }
-  }
-  if (j.事件.名) {
-    j.事件.已用 = Math.min(j.事件.总回合, (Number(j.事件.已用) || 0) + 1);
-    if (j.事件.已用 >= j.事件.总回合) {
-      /* 事件完成：按任务书不额外给分（eventBonus 默认 0）。
-         这里只记一个「刚结束」的标记，注入里让 AI 收尾。 */
-      j.事件.已完成 = true;
-    } else {
-      j.事件.已完成 = false;
-    }
-  }
-  return j.事件;
-}
-
 /* 快照 / 回滚 —— 只保一层，够覆盖 swipe 与删楼 */
 function judgeSnapshot(ch) {
   const j = judgeState(ch);
@@ -105,7 +76,6 @@ function judgeSnapshot(ch) {
     E: Number(ch.好感度) || 0,
     正连加: j.正连加, 正冷却: j.正冷却,
     负连扣: j.负连扣, 负冷却: j.负冷却,
-    事件: { 名: j.事件.名, 类型: j.事件.类型, 总回合: j.事件.总回合, 已用: j.事件.已用 },
     楼层: j.最后楼层, 签名: j.最后签名, 时间: Date.now()
   };
 }
@@ -121,7 +91,6 @@ function judgeRollback(ch) {
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
   j.负冷却 = Number(s.负冷却) || 0;
-  j.事件 = { 名: (s.事件 && s.事件.名) || '', 类型: (s.事件 && s.事件.类型) || '', 总回合: (s.事件 && s.事件.总回合) || 0, 已用: (s.事件 && s.事件.已用) || 0 };
   j.最后楼层 = -1;
   j.最后签名 = '';
   j.快照 = null;
@@ -163,7 +132,7 @@ function judgeRollbackAll(statData, latestIdx) {
      blocked: '正冷却'|'负冷却'|'' ,
      safetyLock
    } */
-function applyJudge(ch, tag, evTag, mode, opts) {
+function applyJudge(ch, tag, mode, opts) {
   opts = opts || {};
   const cfg = judgeConfig();
   const j = judgeState(ch);
@@ -236,7 +205,6 @@ function applyJudge(ch, tag, evTag, mode, opts) {
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 
-  const ev = judgeAdvanceEvent(ch, evTag, mode);
 
   if (floorIdx >= 0) { j.最后楼层 = floorIdx; j.最后签名 = sig; }
 
@@ -248,7 +216,6 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     type: tag ? tag.type : '日常',
     delta: real, before: before, after: after,
     stage: stage, cooldown: cooldown, blocked: blocked,
-    event: { 名: ev.名, 类型: ev.类型, 已用: ev.已用, 总回合: ev.总回合, 已完成: !!ev.已完成 },
     safetyLock: (typeof getSafetyLock === 'function') ? getSafetyLock() : true
   };
 }
@@ -257,14 +224,5 @@ function applyJudge(ch, tag, evTag, mode, opts) {
 function judgeTrackLine(ch) {
   const j = (ch && ch._judge) || null;
   if (!j) return null;
-  const ev = j.事件 || {};
-  return {
-    正冷却: Number(j.正冷却) || 0,
-    负冷却: Number(j.负冷却) || 0,
-    事件: ev.名 ? {
-      名: String(ev.名), 类型: String(ev.类型 || '日常'),
-      已用: Math.min(Number(ev.已用) || 0, Number(ev.总回合) || 0),
-      总回合: Number(ev.总回合) || 0, 已完成: !!ev.已完成
-    } : null
-  };
+  return { 正冷却: Number(j.正冷却) || 0, 负冷却: Number(j.负冷却) || 0 };
 }

@@ -35,25 +35,22 @@
       .replace(/[\s\u3000·・.\-_—~～'"“”]/g, '')
       .toLowerCase();
   }
-  function _findCharKey(chars, raw) {
+  function _findCharKey(chars, raw, exactOnly) {
     if (!chars || typeof chars !== 'object') return '';
-    const name = String(raw == null ? '' : raw).trim();
+    const name = String(raw ?? '').trim();
     if (!name) return '';
     if (Object.prototype.hasOwnProperty.call(chars, name)) return name;
     const target = _normCharKey(name);
     if (!target) return '';
-    let exact = '';
-    let partial = '';
-    for (const key in chars) {
-      if (!Object.prototype.hasOwnProperty.call(chars, key)) continue;
+    const exact = [], partial = [];
+    for (const key of Object.keys(chars)) {
       const nk = _normCharKey(key);
-      if (!nk) continue;
-      if (nk === target) { exact = key; break; }
-      if (target.length >= 2 && nk.length >= 2 && (nk.indexOf(target) >= 0 || target.indexOf(nk) >= 0)) {
-        if (!partial || nk.length > _normCharKey(partial).length) partial = key;
-      }
+      if (nk === target) exact.push(key);
+      else if (!exactOnly && target.length >= 2 && nk.length >= 2 &&
+               (nk.includes(target) || target.includes(nk))) partial.push(key);
     }
-    return exact || partial;
+    if (exact.length) return exact.length===1 ? exact[0] : '';
+    return partial.length===1 ? partial[0] : '';
   }
 
   function _applyBackendVarLines(payload, statData, applied) {
@@ -77,7 +74,10 @@
           const normalized = formatGameTime(d);
           if (normalized === statData.世界.时间) continue;
           // 世界时间只进不退，防止回忆/闪回里的旧日期把面板时间改回去
-          if (curDate && d.getTime() < curDate.getTime()) continue;
+          const firstStamp = !statData.世界._回合 && !statData.世界._时间来源 &&
+            statData.世界.时间 === '2000年01月01日 · 星期六 · 00:00' && /\d{4}年/.test(v);
+          if (curDate && !firstStamp && d.getTime() < curDate.getTime()) continue;
+          if (firstStamp) {statData.世界._上次推进时间 = normalized;statData.世界._时间来源 = '首轮声明';}
           statData.世界.时间 = normalized;
           // 告诉时钟推进：这一轮的时间已经由正文给定了，别再叠加默认步长
           statData.世界._时钟已由正文确定 = true;
@@ -210,16 +210,16 @@
     out.statData = statData;
     return out;
   }
-  async function applyBackendVariablesFromLatest() {
+  async function applyBackendVariablesFromLatest(sample) {
     try {
       const scope = captureMoonChat();
       if (!isMoonChatCurrent(scope)) return null;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return null;
-      const rawMessage = String(found.msg.mes);
+      const rawMessage = sample?.body ?? String(found.msg.mes);
       const floorKey = String(found.idx);
       const res = ingestBackendVariables(rawMessage);
-      if (res.text !== rawMessage) found.msg.mes = res.text;
+      if (res.text !== rawMessage && !sample?.receipt?.streamRecovered && found.msg.mes===rawMessage) found.msg.mes = res.text;
       if (!res.statData || !res.statData.角色) return res;
 
       // 每条 AI 回复都登记一次同步结果。即使模型漏写心声，状态卡也会明确显示「本轮未收到」，

@@ -6,8 +6,7 @@
   function saveBioLibrary(lib) { try { mainWin.localStorage.setItem(BIO_LIBRARY_KEY, JSON.stringify(lib)); return true; } catch (e) { return false; } }
   function genBioId() { return 'bio_' + Date.now() + '_' + Math.floor(Math.random() * 100000); }
   function getCurrentCardName() {
-    try { const ctx = getSTCtx(); if (ctx && ctx.characters && ctx.characterId != null) { const ch = ctx.characters[ctx.characterId]; if (ch && ch.name) return String(ch.name).trim(); } } catch (e) {}
-    return '(未知卡牌)';
+    return getCurrentCardRawName() || '(未知卡牌)';
   }
   function getCurrentActiveCharNames() {
     const data = readMvuLatest();

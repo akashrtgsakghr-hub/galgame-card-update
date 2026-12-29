@@ -59,7 +59,8 @@ function makeHost(src, byChat = {}, useHelper = false) {
     '  readChatFeatureValue, writeChatFeatureValue, captureMoonChat, isMoonChatCurrent, afterMoonChat,',
     '  callSetPrompt, saveAnchor, loadAnchor, tryInheritAnchor, runMoonCalculation,',
     '  applyPendingMigration, armEndingFlow, isEndingFlowArmed,',
-    '  deferBooks(fn) { getAllWorldbookEntries = fn; } };',
+    '  moonLoadCardTimeline, moonCurrentTimelineBooks,',
+    '  deferSettlement(fn) { processDebuffIfTagged = fn; } };',
     '})();',
   ].join('\n');
   vm.runInNewContext(src.slice(0, cut) + harness, sandbox);
@@ -137,14 +138,26 @@ async function verify(js, json) {
   assert.equal(t.loadAnchor(), null);
 
   select('A');
-  let finishBooks;
-  t.deferBooks(() => new Promise(resolve => { finishBooks = resolve; }));
+  // 结算不再枚举全部世界书。分别挂起角色结算和本卡绑定书的读取，在两者完成前切换聊天。
+  let finishSettlement, finishBooks;
+  t.deferSettlement(() => new Promise(resolve => { finishSettlement = resolve; }));
+  ctx.characters[0].data = { extensions: { world: '当前卡主书' } };
+  const reads = [];
+  ctx.loadWorldInfo = name => new Promise(resolve => { reads.push(name); finishBooks = resolve; });
+  const loading = t.moonLoadCardTimeline(true);
   const settling = t.runMoonCalculation();
-  assert.equal(typeof finishBooks, 'function', '应进入异步结算');
+  assert.equal(typeof finishSettlement, 'function', '应进入异步结算');
+  assert.deepEqual(reads, ['当前卡主书']);
+  ctx.loadWorldInfo = async () => [];
   select('B');
   const before = JSON.stringify(byChat.B);
-  finishBooks([]);
+  finishSettlement(null);
+  finishBooks([{ comment: '[Timeline] 旧聊天的事件', content: '2026年01月02日 08:30 开市' }]);
   await settling;
+  assert.equal(await loading, null, '聊天切换后丢弃旧世界书请求');
+  assert.ok(!t.moonCurrentTimelineBooks()?.entries.length, '旧聊天时间线不可写入新聊天');
+  delete ctx.characters[0].data;
+  delete ctx.loadWorldInfo;
   assert.equal(JSON.stringify(byChat.B), before);
   assert.equal(profile().好感度, 21);
 

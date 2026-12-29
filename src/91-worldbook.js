@@ -638,7 +638,7 @@ function wbCollectEntries(includeDisabled) {
 
 /* 追加到 _collectAllWorldbooks 的结果里。
    为什么要并进去：核心规则探测（判断酒馆里有没有旧版月相世界书）、
-   「从世界书搬时间线」、自检的字数统计，走的都是这一个入口。
+   「读取绑定书时间线」、自检的字数统计，走的都是这一个入口。
    不并的话，玩家在月相里自己写的书对这三处等于不存在。 */
 function wbAppendOwnBooks(target, includeDisabled) {
   if (!Array.isArray(target)) return target;

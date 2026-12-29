@@ -1,9 +1,5 @@
-/* 16-inject.js —— 扩展提示词注入通道（全脚本唯一的注入出口）
-
-   位置只能落 IN_PROMPT(0) 或 BEFORE_PROMPT(2)：酒馆拼 prompt 时对其它值整条丢弃、
-   还不报错（历史上一直传 4，所以规则从没进过 prompt）。
-   这里同时记录「本轮注了哪些键、各多少字」，面板的「已注入 prompt」和自检 9B 都读它。
-   维护提示：新增注入一律走 callSetPrompt，不要直接调 setExtensionPrompt。 */
+/* 16-inject.js —— 扩展提示词统一经 callSetPrompt 登记。正文规则走系统提示区，
+   短提醒走 ST 的 IN_CHAT 深度 0。请求组装后再核对本轮提醒和建档资料。 */
 
   /* 本轮实际注入过的全部文本。词条库靠它判断「这一轮 AI 手里到底有没有那个标签」，
      比扫聊天记录准得多——脚本刚注入的 [初见|…] 在对话里还不存在。 */
@@ -18,19 +14,14 @@
     _roundInjectedText += '\n' + (value.length > room ? value.slice(0, room) : value);
   }
 
-  /* ── 扩展提示词注入 ──────────────────────────────────────────────────────
-     酒馆的 extension_prompt_types 一共只有三个值：BEFORE_PROMPT(2) / IN_PROMPT(0) / IN_CHAT(1)。
-     我们历史上一直传 4，想表达「放进聊天记录里、贴着对话」；但酒馆拼 prompt 时对未知键
-     只放行 0 和 2（preparePromptsForChatCompletion 里 `if (![0,2].includes(position)) continue;`），
-     别的值会被整条丢弃、还不报错。结果就是：世界书那几条照常生效（成就、状态格式的骨架），
-     而脚本注入的规则一条都没进过 prompt——心声格式、数值说明自然就没人执行。
-     现在统一落 IN_PROMPT(0)：老版本认、新版本认、不会被静默丢掉。 */
+  // ST 分别在系统提示词与聊天历史两条路径处理 0/2 和 1。
   const PROMPT_POS_BEFORE = 2;
   const PROMPT_POS_IN_PROMPT = 0;
+  const PROMPT_POS_IN_CHAT = 1;
   let _injectReport = { at: 0, items: [], total: 0 };
 
   function normalizePromptPos(position) {
-    /* 只有显式要「放到主提示词前面」的才保留 2，其余（含历史遗留的 4 / 1）一律落 IN_PROMPT。 */
+    // 保留其他功能原有的系统区位置。
     return Number(position) === PROMPT_POS_BEFORE ? PROMPT_POS_BEFORE : PROMPT_POS_IN_PROMPT;
   }
 
@@ -39,7 +30,7 @@
       const len = String(value || '').length;
       const items = _injectReport.items.filter(function(it) { return it.key !== key; });
       if (len > 0) items.push({ key: String(key), chars: len, pos: pos, depth: depth });
-      _injectReport = { at: Date.now(), items: items, total: items.reduce(function(a, b) { return a + b.chars; }, 0) };
+      _injectReport = { ..._injectReport, at: Date.now(), items: items, total: items.reduce(function(a, b) { return a + b.chars; }, 0) };
     } catch (e) {}
   }
 
@@ -67,7 +58,8 @@
   }
 
   function callSetPrompt(key, value, position, depth, scan) {
-    const pos = normalizePromptPos(position);
+    const pos = key === PROMPT_KEY + '_voice' && position === PROMPT_POS_IN_CHAT
+      ? PROMPT_POS_IN_CHAT : normalizePromptPos(position);
     const dep = Math.max(0, Number(depth) || 0);
     try { if (typeof mainWin.setExtensionPrompt === 'function') { mainWin.setExtensionPrompt(key, value, pos, dep, scan, 0); noteInjection(key, value, pos, dep); appendRoundInjectedText(value); return true; } } catch (e) {}
     try { if (typeof window.setExtensionPrompt === 'function') { window.setExtensionPrompt(key, value, pos, dep, scan, 0); noteInjection(key, value, pos, dep); appendRoundInjectedText(value); return true; } } catch (e) {}
@@ -86,25 +78,95 @@
     } catch (e) { return 0; }
   }
 
-  /* 最后一条：等价于预设里「depth 0 的系统条目」。
-     extension_prompts 只往系统提示区放（IN_PROMPT），想让它贴着最后一句玩家发言，
-     只能在 prompt 已经拼好、请求还没发出去的那一刻，往 chat 数组尾部追加一条 system 消息。
-     酒馆自己的 depth 0 注入也是这么落位的，所以不会被当成异常请求。 */
-  function injectTailIntoFinalChat(chatData, note) {
-    try {
-      const text = String(note || '').trim();
-      if (!text) return false;
-      const chat = chatData && chatData.chat;
-      if (!Array.isArray(chat) || !chat.length) return false;
-      /* 只在「最后一条是玩家发言」时贴：后台静默生成 / 续写 / 旁白这类请求的
-         末尾不是 user，贴上去只会干扰它要的格式。 */
-      const tail = chat[chat.length - 1];
-      if (!tail || String(tail.role || '') !== 'user') return false;
-      const probe = text.slice(0, 24);
-      for (let i = chat.length - 1; i >= 0 && i >= chat.length - 3; i--) {
-        if (String((chat[i] && chat[i].content) || '').indexOf(probe) >= 0) return false;
+  function moonContentText(m) {
+    const c = m && m.content;
+    if (typeof c === 'string') return c;
+    return Array.isArray(c) ? c.map(function(part) { return part?.text || ''; }).join('\n') : '';
+  }
+
+  // 扩展提示的登记、组装后的请求和模型回包是三个不同环节。只把检查结果记入回执。
+  function verifyMoonPrompt(turn, packet, field) {
+    if (!turn?.note || !packet || packet.dryRun || !isMoonChatCurrent(turn.scope)) return false;
+    const prompt = packet[field];
+    const chat = Array.isArray(prompt);
+    if (chat ? !prompt.length || prompt===getSTCtx()?.chat : typeof prompt!=='string' || !prompt.trim()) return false;
+    const userOnly = /^(?:openai\/)?o1/i.test(packet.model || '');
+    const relevant = function(m) {
+      return m && (m.role==='system' || m.role==='developer' || (userOnly && m.role==='user'));
+    };
+    let index = chat ? prompt.length : 0;
+    while(index && prompt[index-1]?.role==='assistant') index--;
+    const compact = function(str){return String(str || '').replace(/\s+/g,'');};
+    const template = compact(turn.note);
+    const includesNote = function(s) {
+      return s.includes(MOON_NOTE_MARK) && compact(s).includes(template);
+    };
+    const check = function(test) {
+      return chat ? prompt.some(function(m){return relevant(m) && test(moonContentText(m));}) : test(packet[field]);
+    };
+    const has = function(mark){return check(function(s){return s.includes(mark);});};
+    const missing = [];
+    if (turn.director && turn.view?.revision===moonDirectorRevision && moonBooksCurrent(turn.view.bookKey) && moonDirectorEnabled() && !has(MOON_DIRECTOR_MARK)) missing.push(turn.director);
+    if (turn.evidence && !has(MOON_PROFILE_MARK)) missing.push(turn.evidence);
+    let intact = check(includesNote);
+    // 若预设把完整提醒挪到了长历史之前，将独立的提醒移到预填之前；不改玩家原话或前缀。
+    if (chat && intact) {
+      const old = prompt.findIndex(function(m){return relevant(m) && typeof m.content==='string' && m.content.trim()===turn.note;});
+      if(old>=0 && old<index-1) {
+        const row = prompt.splice(old,1)[0];
+        prompt.splice(index-1,0,row);
+        turn.reordered=true;
+      } else if(old===-1 && !prompt.slice(Math.max(0,index-2),index).some(function(m){return relevant(m) && includesNote(moonContentText(m));})) {
+        // 合并系统段不能整段挪动。只剪出我们自己的原文，保留其它插件的内容和顺序。
+        const i=prompt.findIndex(function(m){return m?.role==='system' && typeof m.content==='string' && m.content.includes(turn.note);});
+        if(i>=0){
+          prompt[i]={...prompt[i],content:prompt[i].content.replace(turn.note,'').trim()};
+          turn.reordered=true;
+          intact=false;
+        }
       }
-      chat.push({ role: 'system', content: text, injected: true });
-      return true;
-    } catch (e) { return false; }
+    }
+    if (!intact) missing.push(turn.note);
+    if (missing.length) {
+      const text = missing.join('\n\n');
+      if (chat) {
+        // 严格交替角色的模型沿用宿主已转换的 user 角色。
+        const position = intact && index>0 && relevant(prompt[index-1]) && includesNote(moonContentText(prompt[index-1])) ? index-1 : index;
+        prompt.splice(position,0,{role:userOnly?'user':'system',content:text});
+      } else packet[field]=text+'\n\n'+prompt;
+      turn.repaired=true;
+    }
+    turn.checked=check(includesNote);
+    turn.stage=field==='messages'?'发送前':chat?'组装后':'文本请求';
+    _injectReport.checked=turn.checked;
+    _injectReport.repaired=!!turn.repaired;
+    saveInjectReport();
+    return turn.checked;
+  }
+
+  function moonCaptureReply(latest, active) {
+    const turn=active?.request;
+    const receipt={
+      stage:turn?.stage || '', checked:!!turn?.checked, repaired:!!turn?.repaired,
+      reordered:!!turn?.reordered, streamRecovered:false,
+      expected:turn?.expect || [], needsBoot:!!turn?.boot
+    };
+    // 回包只在本轮内存中传递。某些输出正则在 MESSAGE_RECEIVED 之前已删掉状态块。
+    let body=String(latest.msg.mes || '');
+    const stream=active?.streamTail;
+    if (stream && !extractAllJudgeTags(body).length && !extractAllBootstrapTags(body).length) {
+      const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
+      let last=null,m;
+      while((m=re.exec(stream))) last=m;
+      if(last && !stream.slice(last.index+last[0].length).replace(/<ruled>[\s\S]*?<\/ruled>/gi,'').replace(/^[\s`]*s?[\s`]*$/i,'').trim()) {
+        const block=parseMoonPhaseBlocks(last[0]);
+        if(block.judges.length || block.bootstraps.length){
+          body=stripMoonOrphanBlocksFromText(body).text+'\n'+last[0];
+          receipt.streamRecovered=true;
+        }
+      }
+    }
+    receipt.hasHeader=MOON_BLOCK_DETECT_RE.test(body);
+    receipt.hasJudgeField=/(?:判定|好感判定)[*`_\s]*[=＝:：|｜]/.test(body);
+    return {body,receipt};
   }

@@ -120,12 +120,10 @@ function reverseTickTasks(statData, changedChars) {
     const d = Number(c.delta) || 0;
     if (d > 0) eDelta += d;
   });
-  let anyActive = false;
   ['role', 'player'].forEach(function(who) {
     const st = who === 'player' ? getPlayerState() : getRoleState();
     const t = st.task;
     if (!t || t.status !== 'active') return;
-    anyActive = true;
     if (t.target.kind === 'turns') t.progress = rvNum(t.progress, 0) + 1;
     else if (t.target.kind === 'e' && eDelta > 0) t.progress = Math.round((rvNum(t.progress, 0) + eDelta) * 10) / 10;
     t.remaining = Math.max(0, rvNum(t.remaining, 0) - 1);
@@ -140,21 +138,6 @@ function reverseTickTasks(statData, changedChars) {
     }
     out[who] = who === 'player' ? getPlayerState().task : getRoleState().task;
   });
-  /* 任务期间暂停随机事件：除了拦截 processEventSystem，再把「强制日常期」顶住，
-     双保险 —— 老存档 / 拦截没装上时，事件也不会插进任务里。 */
-  if (anyActive) {
-    try {
-      const data = statData || readMvuLatest();
-      const chars = (data && data.stat_data && data.stat_data.角色) || {};
-      Object.keys(chars).forEach(function(name) {
-        const ch = chars[name];
-        if (!ch || !ch._quota) return;
-        if (!ch._quota._eventState) ch._quota._eventState = {};
-        const es = ch._quota._eventState;
-        es.强制日常期 = Math.max(1, rvNum(es.强制日常期, 0));
-      });
-    } catch (e) {}
-  }
   return out;
 }
 function reverseCompleteTask(owner) {

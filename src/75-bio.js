@@ -71,25 +71,78 @@
       return null;
     } catch (e) { return null; }
   }
-  function collectCurrentPlayerPersona() {
-    const ctx = getSTCtx();
-    const identity = getChatPlayerIdentity();
-    let name = ''; let persona = '';
-    try { name = identity.nickname || (ctx && (ctx.name1 || ctx.name)) || ''; } catch (e) {}
-    function _pickString(v) { if (!v) return ''; if (typeof v === 'string') return v; if (typeof v === 'object') return String(v.description || v.persona || v.value || ''); return ''; }
+  // ST 的 personas[头像] 往往只有名字。只读当前身份，绝不枚举别的人设或通用设置框。
+  function moonCardFields(ctx) {
     try {
-      if (ctx) {
-        if (!persona && ctx.personas && ctx.user_avatar) { const cand = _pickString(ctx.personas[ctx.user_avatar]); if (cand && cand.trim()) persona = cand; }
-        if (!persona && ctx.personas && typeof ctx.personas === 'object') { for (const k in ctx.personas) { const cand = _pickString(ctx.personas[k]); if (cand && cand.trim()) { persona = cand; break; } } }
-        if (!persona && ctx.powerUser) { const cand = _pickString(ctx.powerUser.persona) || _pickString(ctx.powerUser.persona_description); if (cand && cand.trim()) persona = cand; }
-        if (!persona) { const cand = _pickString(ctx.persona); if (cand && cand.trim()) persona = cand; }
-        if (!persona && ctx.power_user) { const cand = _pickString(ctx.power_user.persona) || _pickString(ctx.power_user.persona_description); if (cand && cand.trim()) persona = cand; }
-      }
-      if (!persona && mainWin.power_user) { const cand = _pickString(mainWin.power_user.persona) || _pickString(mainWin.power_user.persona_description); if (cand && cand.trim()) persona = cand; }
-      if (!persona) { try { const el = mainDoc.getElementById('persona_description'); if (el && el.value) persona = String(el.value); } catch (e) {} }
-      if (!persona) { try { const boxes = mainDoc.querySelectorAll('#persona_management textarea, #user-settings-block textarea, .persona_description textarea'); for (let i = 0; i < boxes.length; i++) { const v = String(boxes[i].value || '').trim(); if (v) { persona = v; break; } } } catch (e) {} }
+      if (ctx && typeof ctx.getCharacterCardFields === 'function') return ctx.getCharacterCardFields() || {};
     } catch (e) {}
-    return { name: name || '(未命名玩家)', persona: String(persona || '').trim() };
+    return {};
+  }
+
+  function collectCurrentPlayerPersona(ctx, fields) {
+    ctx = ctx || getSTCtx() || {};
+    fields = fields || moonCardFields(ctx);
+    const name = getChatPlayerIdentity().nickname || ctx.name1 || ctx.name || '(未命名玩家)';
+    function description(v) {
+      if (v && typeof v === 'object') v = v.description || v.persona || v.value;
+      return typeof v === 'string' ? v.trim() : '';
+    }
+    const sources = [ctx.powerUserSettings, ctx.powerUser, ctx.power_user, mainWin.power_user].filter(Boolean);
+    const avatar = ctx.userAvatar || ctx.user_avatar || mainWin.user_avatar;
+    const active = avatar && ctx.personas && ctx.personas[avatar];
+    let persona = description(fields.persona);
+    for (const source of sources) {
+      if (!persona) persona = description(source.persona_description);
+    }
+    for (const source of [ctx, ...sources]) {
+      if (!persona && avatar && source.persona_descriptions) persona = description(source.persona_descriptions[avatar]);
+    }
+    if (!persona && typeof active === 'object') persona = description(active);
+    if (!persona) persona = description(ctx.persona);
+    for (const source of sources) {
+      if (!persona) persona = description(source.persona);
+    }
+    if (!persona) {
+      try { persona = description(mainDoc.getElementById('persona_description')?.value); } catch (e) {}
+    }
+    // 个别老版助手把描述字符串直接放在当前头像下。排除只有昵称的值。
+    if (!persona && typeof active === 'string' && active.trim() !== ctx.name1 && active.trim() !== name) persona = active.trim();
+    const position = sources.find(function(source) { return source.persona_description_position != null; });
+    return { name: name, persona: persona, disabled: !!position && Number(position.persona_description_position) === 9 };
+  }
+
+  function readMoonOpeningProfiles() {
+    const ctx = getSTCtx() || {};
+    const fields = moonCardFields(ctx);
+    const player = collectCurrentPlayerPersona(ctx, fields);
+    const ch = (ctx.characters && ctx.characterId != null && ctx.characters[ctx.characterId]) || {};
+    const data = ch.data || {};
+    const field = function(key, alias) {
+      return String(fields[alias || key] || ch[key] || data[key] || '').trim();
+    };
+    const selected = getEnabledUserBio();
+    const bio = String(selected?.versions?.current?.content || '').trim();
+    return {
+      playerName: player.name, stPersona: player.disabled ? '' : player.persona, bio: bio,
+      cardName: field('name') || String(ctx.name2 || ''), cardDesc: field('description'),
+      cardPersonality: field('personality'), scenario: field('scenario'),
+      opening: field('first_mes', 'firstMessage'), creatorNotes: field('creator_notes', 'creatorNotes')
+    };
+  }
+
+  // 两份长人设各留自己的额度。关系背景经常写在文末。
+  function moonProfileExcerpt(value, limit) {
+    const text = String(value || '').trim();
+    if (text.length <= limit) return text;
+    const head = Math.floor(limit * 0.6);
+    return text.slice(0, head) + '…（节选）…' + text.slice(head - limit);
+  }
+
+  function moonPlayerText(profile, limit) {
+    const p = profile;
+    if (!p.bio || !p.stPersona || p.bio === p.stPersona) return moonProfileExcerpt(p.bio || p.stPersona, limit);
+    return '本聊天小抄（冲突时优先）\n' + moonProfileExcerpt(p.bio, Math.floor(limit / 2))
+      + '\nST Persona\n' + moonProfileExcerpt(p.stPersona, Math.ceil(limit / 2));
   }
 
   function injectUserBio() {
@@ -104,7 +157,7 @@
       if (identity.nickname) lines.push('玩家在本聊天使用的昵称：' + identity.nickname + '。称呼玩家时优先使用此名；此昵称仅属于当前聊天，不得带入同角色卡的其他聊天。');
       if (content) {
         lines.push('当前聊天已选中「玩家角色小抄」。{{user}} 的演绎以本聊天选中的小抄为准。');
-        lines.push('忽略 SillyTavern Persona 面板中的 {{user}} 设定（如有）。');
+        lines.push('ST Persona 可补充与小抄不冲突的身份与经历。');
         lines.push('如遇任何冲突，一律以本聊天小抄为准。');
         lines.push('（注：角色卡、世界书、预设等其他设定照常生效。）');
         lines.push(''); lines.push(content);

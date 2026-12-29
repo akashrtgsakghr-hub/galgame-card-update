@@ -9,43 +9,184 @@
     return null;
   }
 
-  // 从世界书条目里解析时间线事件（老玩家的兼容通道，内置仓库为空时才靠它）
+  /* 只读当前卡明示绑定的主书和附加书。群聊中以本次发言卡为准，
+     没有发言卡时不猜。不能用当前激活条目或全局书单补齐绑定。 */
+  function moonBookApi(ctx, key) {
+    for (const host of [window, mainWin, ctx]) {
+      try {
+        if (typeof host[key] === 'function') return host[key].bind(host);
+        if (typeof host.TavernHelper?.[key] === 'function') return host.TavernHelper[key].bind(host.TavernHelper);
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function moonCardBindingSnapshot() {
+    const ctx = getSTCtx();
+    const id = ctx?.characterId;
+    const ch = id != null && id !== '' && ctx.characters?.[id];
+    if (!ch || typeof ch !== 'object') return null;
+    const avatar = String(ch.avatar || '');
+    const file = avatar.replace(/\.[^/.]+$/, '');
+    const clean = function(n) { return typeof n === 'string' ? n.trim() : ''; };
+    const cardWorld = ch.data?.extensions?.world ?? ch.extensions?.world;
+    let primary = clean(cardWorld);
+    let failed = false, pending = null, binding = null;
+    // 新旧酒馆助手的公开接口都是同步的。兼容把返回值包成 Promise 的宿主。
+    for (const method of ['getCharWorldbookNames', 'getCharLorebooks']) {
+      const read = moonBookApi(ctx, method);
+      if (!read) continue;
+      try {
+        const got = method === 'getCharWorldbookNames' ? read('current') : read({ name: 'current', type: 'all' });
+        if (typeof got?.then === 'function') {
+          pending = Promise.resolve(got).catch(function() { return null; });
+          break;
+        }
+        if (got && ('primary' in got || 'additional' in got)) { binding = got; break; }
+        failed = true;
+      } catch (e) { failed = true; }
+    }
+    if (cardWorld == null && !binding && !pending) {
+      const legacy = moonBookApi(ctx, 'getCurrentCharPrimaryLorebook');
+      if (legacy) {
+        try { primary = clean(legacy()); } catch (e) { failed = true; }
+      }
+    }
+    // ST 的 charLore 使用不含扩展名的头像文件名，不能按可能重名的显示名称匹配。
+    let extra = null;
+    if (file && !Array.isArray(binding?.additional)) {
+      for (const wi of [ctx.world_info, ctx.worldInfo, ctx.powerUserSettings?.world_info, mainWin.world_info, window.world_info]) {
+        if (!Array.isArray(wi?.charLore)) continue;
+        const record = wi.charLore.find(function(row) { return row && row.name === file; });
+        extra = Array.isArray(record?.extraBooks) ? record.extraBooks : [];
+        break;
+      }
+    }
+    function namesOf(value) {
+      const first = clean(value?.primary);
+      if (cardWorld != null && first && primary !== first) return null; // 两份上下文尚未对齐
+      const others = Array.isArray(value?.additional) ? value.additional : extra || [];
+      return Array.from(new Set([primary || first, ...others.map(clean)].filter(Boolean)));
+    }
+    const names = namesOf(binding);
+    const key = JSON.stringify([String(id), avatar, ch.name || '', names]);
+    return { ctx, key, names, namesOf, pending, unavailable: failed && !binding && !pending && !extra };
+  }
+
+  function moonBoundCardKey() {
+    return moonCardBindingSnapshot()?.key || '';
+  }
+
+  async function moonReadBoundBooks(scope, includeDisabled = false) {
+    const stale = { names: [], entries: [], unavailable: true };
+    if (!isMoonChatCurrent(scope)) return stale;
+    const source = moonCardBindingSnapshot();
+    if (!source || !source.names) return stale;
+    const current = function() { return isMoonChatCurrent(scope) && source.key === moonBoundCardKey(); };
+    const result = { names: source.names, entries: [], unavailable: source.unavailable };
+    if (source.pending) {
+      const binding = await source.pending;
+      if (!current()) return stale;
+      if (!binding) result.unavailable = true;
+      else result.names = source.namesOf(binding);
+      if (!result.names) return stale;
+    }
+    if (!result.names.length) return result;
+    const ctx = source.ctx;
+    const readers = [
+      typeof ctx.loadWorldInfo === 'function' ? ctx.loadWorldInfo.bind(ctx) : moonBookApi(ctx, 'loadWorldInfo'),
+      moonBookApi(ctx, 'getWorldbook'), moonBookApi(ctx, 'getLorebookEntries')
+    ].filter(Boolean);
+    for (const bookName of result.names) {
+      let rows = null;
+      for (const read of readers) {
+        if (!current()) return stale;
+        try {
+          const data = await read(bookName);
+          if (Array.isArray(data)) rows = data;
+          else if (data?.entries && typeof data.entries === 'object') rows = data.entries;
+        } catch (e) {}
+        if (!current()) return stale;
+        if (rows) break;
+      }
+      if (!rows) { result.unavailable = true; continue; }
+      for (const [index, row] of Object.entries(rows)) {
+        if (!row || typeof row !== 'object' || row.extra?.tavern_helper) continue;
+        const enabled = row.disable !== true && row.disabled !== true && row.enabled !== false;
+        if (!enabled && !includeDisabled) continue;
+        const title = String(row.comment || row.name || row.title || '').trim();
+        if (title === '酒馆助手绑定数据（勿删）') continue;
+        const content = String(row.content ?? row.value ?? '');
+        const raw = row.strategy?.keys ?? row.key ?? row.keys ?? [];
+        const keys = (Array.isArray(raw) ? raw : String(raw).split(/[,，、;；\n]/)).map(function(k) {
+          return String(k).trim();
+        }).filter(Boolean);
+        result.entries.push({
+          bookName, title, content, uid: row.uid ?? row.id ?? index, enabled, keys,
+          constant: row.constant === true || row.strategy?.type === 'constant' || row.type === 'constant'
+        });
+      }
+    }
+    return current() ? result : stale;
+  }
+  // 日期条目只从当前卡的绑定书加载。保留玩家自己的本地时间表，不把扫描结果写进卡的共享仓库。
+  function moonTimelineDate(raw) {
+    const text = String(raw || '').trim();
+    const iso = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:(?:T|\s+)(\d{1,2}):(\d{2}))?$/);
+    if (iso) return iso[1] + '年' + iso[2] + '月' + iso[3] + '日 ' + (iso[4] || '00') + ':' + (iso[5] || '00');
+    return /^\d{4}年\s*\d{1,2}月\s*\d{1,2}日$/.test(text) ? text + ' 00:00' : text;
+  }
+  function moonTimelineTitleMatch(entry, tag, keywords) {
+    const title = String(entry.title || '').trim();
+    if (/^\[(?:Mode-|Initvar\])/i.test(title)) return false;
+    if ((tag && title.startsWith(tag)) || /^\[(?:World)?Timeline\]/i.test(title)) return true;
+    return keywords.some(function(k) {
+      return !!k && (title.includes(k) || (entry.keys || []).some(function(w) { return String(w).includes(k); }));
+    });
+  }
   function _parseWorldbookTimelineEvents(entries) {
     const events = [];
     if (!Array.isArray(entries)) return events;
-    const tag = getTimelineTag();
-    const isTarget = function(title) {
-      if (tag) return title.indexOf(tag) === 0;
-      return title.indexOf('[Timeline]') === 0;
-    };
+    const tag = getTimelineTag(), keywords=getTimelineKeywords();
+    const cache = moonTimelineCache;
+    const fingerprint = JSON.stringify([tag,keywords]);
+    if (cache?.entries===entries && cache.fingerprint===fingerprint && cache.parsed) return cache.parsed;
     for (const e of entries) {
-      const title = String(e.title || '');
-      if (!isTarget(title)) continue;
-      const content = String(e.content || '');
-      // 单条目多事件：按「时间：xxx」块分割
-      const blocks = content.split(/\n(?=时间\s*[:：])/).map(function(x) { return x.trim(); }).filter(Boolean);
-      const list = blocks.length ? blocks : [content];
-      for (const blk of list) {
-        const mt = blk.match(/时间\s*[:：]\s*([^\n]+)/);
-        const mc = blk.match(/内容\s*[:：]\s*([\s\S]+)/);
-        const timeStr = mt ? mt[1].trim() : '';
-        const desc = mc ? mc[1].trim() : blk.trim();
-        if (!timeStr) continue;
-        const isMajor = /（重大）|\(重大\)/.test(desc) || /重大/.test(title);
-        const name = desc.slice(0, 40) || title.replace(/^\[Timeline\]\s*/, '');
-        events.push({ name: name, time: timeStr, isMajor: isMajor, raw: blk });
+      if (!e || e.enabled === false || e.bookEnabled === false || !moonTimelineTitleMatch(e,tag,keywords)) continue;
+      const title = String(e.title || '').trim();
+      const push = function(time, desc, major, raw, explicitName) {
+        const date = moonTimelineDate(time);
+        if (!parseGameTime(date)) return;
+        const text = String(desc || '').replace(/\s+/g, ' ').trim();
+        const header = text.match(/^【([^】]+)】/);
+        const short = String(explicitName || header?.[1] || text || title.replace(/^\[(?:World)?Timeline\]\s*/i, ''))
+          .replace(/（重大）|\(重大\)|\[重大\]/g, '').trim().slice(0, 80);
+        if (!short) return;
+        events.push({name:short, time:date, isMajor:!!major || /（重大）|\(重大\)|\[重大\]/.test(text) || /重大/.test(title),
+          detail:text === short ? '' : text.slice(0,600), raw, bookName:e.bookName, uid:e.uid});
+      };
+      const content = String(e.content || '').trim();
+      if (/^\s*[\[{]/.test(content)) {
+        const data = extractJson(content);
+        const arr = Array.isArray(data) ? data : (Array.isArray(data?.events) ? data.events : data?.time || data?.时间 ? [data] : null);
+        if (arr) {
+          for (const item of arr) if (item && typeof item === 'object') {
+            push(item.time || item.时间, item.content || item.desc || item.内容, item.isMajor === true || /重大|关键/.test(item.type || item.类型 || ''), content, item.name || item.title || item.名称);
+          }
+          continue;
+        }
       }
-      // 兜底：多条目模式每个条目只对应一个事件，时间从正文首行抓
-      if (list.length === 1 && events.length && events[events.length - 1].time === '') {
-        const mt = content.match(TL_TIME_RE);
-        if (mt) events[events.length - 1].time = mt[0];
+      for (const raw of content.split(/\r?\n(?=\s*(?:时间|日期)\s*[:：])/)) {
+        const block = raw.trim();
+        if (!block) continue;
+        const first = block.split(/\r?\n/,1)[0].trim();
+        const time = block.match(/^(?:时间|日期)\s*[:：]\s*([^\n]+)/m)?.[1]?.trim() || first.match(TL_TIME_RE)?.[0] || first;
+        const desc = block.match(/(?:内容|事件)\s*[:：]\s*([\s\S]+)/)?.[1] || block.slice(first.length).trim();
+        push(time, desc, false, raw);
       }
     }
-    events.sort(function(a, b) {
-      const da = parseGameTime(a.time), db = parseGameTime(b.time);
-      if (da && db) return da.getTime() - db.getTime();
-      return 0;
-    });
+    events.sort(function(a,b) { return parseGameTime(a.time) - parseGameTime(b.time); });
+    if(cache?.entries===entries){cache.parsed=events;cache.fingerprint=fingerprint;}
     return events;
   }
 
@@ -58,6 +199,7 @@
     try {
       const ctx = getSTCtx();
       const ch = (ctx && ctx.characters && ctx.characters[ctx.characterId]) || {};
+      if (moonId(ctx?.groupId)) return 'g:' + ctx.groupId;
       const id = ch.avatar || ch.name || (ctx && ctx.name2) || '';
       return 'c:' + String(id || 'default');
     } catch (e) { return 'c:default'; }
@@ -79,7 +221,7 @@
       time: String(o.time || '').trim(),
       isMajor: o.isMajor === true || /重大|关键/.test(String(o.type || '')),
       done: o.done === true,
-      source: String(o.source || 'local')
+      source: String(o.source || 'local'), detail: String(o.detail || '').slice(0,600)
     };
   }
 
@@ -139,14 +281,6 @@
 
   function clearTimelineStore() { saveTimelineStore([]); }
 
-  function markTimelineDoneByName(name) {
-    if (!name) return;
-    const list = loadTimelineStore();
-    let hit = false;
-    list.forEach(function(e) { if (e.name === name) { e.done = true; hit = true; } });
-    if (hit) saveTimelineStore(list);
-  }
-
   // 把「时间：xxx / 内容：yyy」文本或 JSON 数组解析成标准事件
   function parseTimelineText(text) {
     const raw = String(text || '').trim();
@@ -157,7 +291,7 @@
         if (!it || typeof it !== 'object') return null;
         return normalizeTimelineItem({
           name: it.name || it.title || it.comment || it.内容 || '',
-          time: it.time || it.时间 || '',
+          time: moonTimelineDate(it.time || it.时间 || ''), detail: it.desc || it.content || '',
           type: it.type || it.类型 || '',
           isMajor: it.isMajor === true || /重大|关键/.test(String(it.type || it.类型 || it.content || ''))
         });
@@ -177,7 +311,7 @@
       desc = desc.replace(/（重大）|\(重大\)|\[重大\]/g, '').trim();
       const mName = desc.match(/【([^】]+)】/);
       const name = (mName ? mName[1] : desc).slice(0, 60) || '未命名事件';
-      list.push(normalizeTimelineItem({ name: name, time: timeStr, isMajor: isMajor }));
+      list.push(normalizeTimelineItem({ name, time:moonTimelineDate(timeStr), isMajor, detail:mName ? desc : '' }));
     });
     return list;
   }
@@ -187,15 +321,17 @@
     const merged = [];
     const seen = {};
     loadTimelineStore().forEach(function(it) {
-      const key = it.name + '@' + it.time;
-      seen[key] = 1;
-      merged.push({ name: it.name, time: it.time, isMajor: !!it.isMajor, done: !!it.done, id: it.id, source: 'local', raw: it.name });
-    });
-    _parseWorldbookTimelineEvents(entries).forEach(function(e) {
-      const key = e.name + '@' + e.time;
+      if (it.source === 'bootstrap') return;
+      const key = moonTlIdentity(it);
       if (seen[key]) return;
       seen[key] = 1;
-      merged.push({ name: e.name, time: e.time, isMajor: e.isMajor, done: false, source: 'book', raw: e.raw });
+      merged.push({...it,source:'local',raw:it.name});
+    });
+    _parseWorldbookTimelineEvents(entries).forEach(function(e) {
+      const key = moonTlIdentity(e);
+      if (seen[key]) return;
+      seen[key] = 1;
+      merged.push({...e,done:false,source:'book'});
     });
     merged.sort(function(a, b) {
       const da = parseGameTime(a.time), db = parseGameTime(b.time);
@@ -209,33 +345,6 @@
   function timelineActiveEvents(entries) {
     try { if (getSettings().timelineEnabled === false) return []; } catch (e) {}
     return getTimelineEvents(entries);
-  }
-
-  function scanTimelineCandidates(entries) {
-    const out = [];
-    if (!Array.isArray(entries)) return out;
-    const tlTag = getTimelineTag();
-    let hasMulti = false;
-    for (const e of entries) {
-      const title = String(e.title || '');
-      if (title.indexOf('[Timeline]') === 0) { hasMulti = true; break; }
-    }
-    if (hasMulti) out.push({ type: 'ours-multi', label: '当前：多条目模式（多个 [Timeline] 条目）' });
-    for (const e of entries) {
-      const title = String(e.title || '');
-      if (title.indexOf('[Timeline]') === 0 || title.indexOf('[Initvar]') === 0) continue;
-      const content = String(e.content || '');
-      if (TL_TIME_RE.test(content) && /事件|发生|时间线|剧情/.test(content)) {
-        out.push({ type: 'convert', label: '可转写：' + (title || '(无标题)'), entry: e });
-      }
-    }
-    if (tlTag) {
-      for (const e of entries) {
-        const title = String(e.title || '');
-        if (title.indexOf(tlTag) === 0) { out.push({ type: 'ours-single', tag: tlTag, label: '当前：单条目模式（' + tlTag + '）', entry: e }); break; }
-      }
-    }
-    return out;
   }
 
   // 收集对话历史上下文（给 AI 用）

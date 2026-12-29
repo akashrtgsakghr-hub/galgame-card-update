@@ -151,10 +151,6 @@
             delete ch._quota._debuff.踩雷冷却中;
           }
           if (!ch._quota) ch._quota = {};
-          if (!ch._quota._eventState) {
-            ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-          }
-          if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
           if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
           if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
           if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
@@ -331,6 +327,7 @@
 
   function cloneCharWithResetQuota(src, now, noReset) {
     const clone = JSON.parse(JSON.stringify(src));
+    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (noReset) return clone;
     if (!clone._quota || typeof clone._quota !== 'object') clone._quota = {};
     const q = clone._quota;
@@ -342,8 +339,6 @@
     q.玩家冷却至 = now;
     q.表白期冷却至 = '';
     q._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
-    q._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-    q._timelineCompleted = [];
     if (q._playerConfession === undefined) q._playerConfession = false;
     if (q._firstMeetDone === undefined) q._firstMeetDone = false;
     return clone;

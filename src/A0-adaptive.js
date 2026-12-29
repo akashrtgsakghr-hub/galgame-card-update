@@ -224,8 +224,7 @@
      初始档案写进回复里，脚本收走它、建/填档，再从正文里删掉。
      状态按聊天存，换聊天不会串；pending 期间每一轮都注入，直到收到档案。 */
   const BOOTSTRAP_STATE_KEY = 'moon_bootstrap_state_v1';
-  const BOOTSTRAP_MAX_ROUNDS = 3;          // 连着 3 轮没写档案就回落，不再一直占 prompt
-  const BOOTSTRAP_FALLBACK_CAP = 8;        // 回落时初见骰封顶：最多「陌生人偏有好感」
+  const BOOTSTRAP_HINT_ROUND = 3;
 
   function readBootstrapState() {
     let s = null;
@@ -309,8 +308,7 @@
       if (st.pending) return true;
       const tableEmpty = isCharsTableEmpty(statData.角色);
       if (!tableEmpty) return false;
-      /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
-      if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
+      // 迁移标记和楼层数不能证明当前还有真实档案。
       const names = resolveBootstrapNames(true);
       /* 单人卡没有卡名就不挂；多人卡名单可以为空 —— 由主 AI 自己判断谁是人。 */
       if (!names.length && getCardMode() !== 'multi') return false;
@@ -320,83 +318,29 @@
     } catch (e) { return false; }
   }
 
-  /* 每一轮生成前常驻注入（只要开启「自动建档」）：
-     不替 AI 筛人。直接告诉主 AI：本轮自己判断有没有新的真实人物角色登场——
-     有就按 [MoonPhase] 档案块输出（脚本收走入库），没有就跳过、什么都别写。
-     每一轮都注入同一段，所以后面新人物一登场就会输出，不用等下一轮重判。 */
-  function injectBootstrapPrompt() {
+  function injectBootstrapPrompt(plan, evidence) {
     const key = PROMPT_KEY + '_bootstrap';
     try {
-      if (getSettings().autoBootstrap === false) { callSetPrompt(key, '', 0, 1, false); return false; }
-      armBootstrapIfNeeded('inject');
-      const st = readBootstrapState();
-      const pendingNames = st.pending ? st.names.filter(Boolean) : [];
-      const existingDone = [];
-      let worldTimeNow = '', worldPlaceNow = '';
-      try {
-        const d = readMvuLatest();
-        const cs = (d && d.stat_data && d.stat_data.角色) || {};
-        const w = (d && d.stat_data && d.stat_data.世界) || {};
-        worldTimeNow = String(w.时间 || '').trim();
-        worldPlaceNow = String(w.地点 || '').trim();
-        Object.keys(cs).forEach(function (k) {
-          const c = cs[k];
-          if (c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true)) {
-            existingDone.push(k);
-          }
-        });
-      } catch (e) {}
-      let blockedNames = [];
-      try { if (typeof moonBlockedNames === 'function') blockedNames = moonBlockedNames(); } catch (e) {}
-      const multi = getCardMode() === 'multi' || pendingNames.length > 1;
-      const sampleName = pendingNames[0] || '新角色名';
-
-      const lines = [];
-      lines.push('═══════════════════════════════════');
-      lines.push(multi ? '【月相系统 · 人物档案（多人卡：由你判断谁是人）】' : '【月相系统 · 人物档案（由你判断谁是人）】');
-      lines.push('· 当前已建档角色（不要重复建档）：' + (existingDone.length ? existingDone.join('、') : '（暂无）') + '。');
-      if (blockedNames.length) lines.push('· 玩家已排除（绝对不建档）：' + blockedNames.join('、') + '。');
-      if (pendingNames.length) lines.push('· 待建档 / 新登场：' + pendingNames.join('、') + '。');
-      lines.push('');
-      lines.push('【第 0 步 · 先判本轮有没有新人物登场】');
-      lines.push('看本轮剧情、已激活的世界书与角色卡：有没有【还没建档、有正式名字、真实参与本轮互动】的人物角色？');
-      lines.push('· 没有新人物 → 直接跳过下面全部步骤，什么建档内容都不要写（不要输出 建档=）。');
-      lines.push('· 有新人物 → 在正文末尾按下方格式输出档案块；脚本会自动收走，玩家看不到。');
-      lines.push('');
-      lines.push('【什么人算人物，什么不算（宁缺毋滥）】');
-      lines.push('· 算：真实出场的角色，有正式名字，本轮有台词 / 动作 / 明确互动。');
-      lines.push('· 不算（绝不建档）：地点、组织、势力、物品、技能、设定、系统、规则、时间线、章节名；多人卡/作品卡标题（如「[文豪野犬] 如我所书」这类剧本名或合集名）；');
-      lines.push('  属性 / 数值 / 情绪词（如「心绪」「初稿」「好感度」「阶段值」）；提示词词条；玩家本人 / {{user}}；无名路人与群演。');
-      lines.push('');
-      lines.push('【静默输出格式（仅确实有新人物时才写）】');
-      if (!existingDone.length) {
-        lines.push('正文末尾统一放进 [MoonPhase]...[/MoonPhase]（不要用尖括号、不要写进代码块）：');
-        if (worldTimeNow || worldPlaceNow) {
-          lines.push('（当前世界基准：世界.时间=' + (worldTimeNow || '未记录') + '｜世界.地点=' + (worldPlaceNow || '未记录') + '，同一场景每轮只推进几分钟。）');
-        }
-        lines.push('[MoonPhase]');
-        lines.push('世界.时间=<延续当前世界时间，每轮只推几分钟>');
-        lines.push('世界.地点=<本轮结束时的地点>');
-        lines.push('[角色|' + sampleName + ']');
-        lines.push('在场=是');
-        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
-        lines.push('[/MoonPhase]');
-      } else {
-        lines.push('将以下新人段落**直接并入本轮同一个 [MoonPhase]...[/MoonPhase] 块内**（不要另开第二个 [MoonPhase] 块）：');
-        lines.push('[角色|' + sampleName + ']');
-        lines.push('在场=是');
-        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
+      if (!plan || !plan.needsBoot) { callSetPrompt(key, '', 0, 1, false); return false; }
+      const lines = ['【月相系统 · 人物档案】'];
+      if (evidence) lines.push(evidence);
+      lines.push('按本聊天的档案名单判断是否建档。已经在历史中出场的人，若本轮有互动且尚未建档，仍须在本轮建档。');
+      lines.push('已建档（不可重建）：' + (plan.done.join('、') || '暂无') + '。');
+      if (plan.pending.length) lines.push('待建档：' + plan.pending.join('、') + '。');
+      if (plan.blocked.length) lines.push('永久排除：' + plan.blocked.join('、') + '。');
+      if (!plan.done.length && plan.world.时间 && !String(plan.world.时间).startsWith('2000年01月01日')) {
+        lines.push('当前世界时间：' + plan.world.时间 + '。地点：' + (plan.world.地点 || '未记录') + '。');
       }
-      lines.push('（仅兼容兜底单行 [建档|角色名|好感度|肉体值|情绪|心声|依据]，常规请一律写进 [MoonPhase] 块内）');
-      lines.push('· 多名新人物：同一个 [MoonPhase] 块里每人一段 [角色|角色名] + 建档=，一个角色一段。');
-      lines.push('· 角色名用本名，禁用「角色名称」「角色1」等占位词；一个角色只建一次。');
-      lines.push('· 建档字段顺序：好感度|肉体值|情绪(单个emoji)|心声(第一人称15~25字)|依据(≤40字，引原文)。');
-      lines.push('· 重要：新人物首次建档当轮只写 建档=（可带 在场=是），不要在同一轮给这个新人再写 判定=，避免建档初始分与本轮加分叠加双算；从下一轮起再正常写 判定=。');
-      lines.push('');
+      lines.push(plan.multi
+        ? '多人卡只给本轮实际参与的有名人物建档，使用正名，每人一段。'
+        : '单人卡仅给本轮参与互动的卡主建档，使用卡主全名。');
+      lines.push('不要给玩家、仅被提及的人、剧本标题、无名路人、地点、物品、设定条目或属性建档。');
+      lines.push('在唯一的 [MoonPhase] 状态块中分行写 [角色|正名]、在场=是、建档=初始好感数字|初始肉体数字|情绪emoji|第一人称心声15~25字|关系依据40字内。');
+      lines.push('首次只写建档，不重复判定。已有档案的在场者照常写判定。无人需建档时只省略建档行，整个状态块每轮必写。');
       lines.push('【核心铁律 · 因果顺序不可倒置（只认已经发生的事实）】');
       lines.push('先核查事实 → 剥离性格与单次情绪干扰 → 先定关系档位 → 通过终检闸门 → 最后落笔初始数字。');
       lines.push('严禁先拍高分再凑理由；推理只在内部完成，不要写进正文，也不要为建档改剧情。');
-      lines.push('证据优先级：玩家人设 > 本轮已激活世界书 > 角色卡与开场白 > 已有对话。');
+      lines.push('先核对玩家人设、角色卡描述与性格、已激活世界书，再结合开场白和聊天中已发生的经历。设定中的既有关系不能因最近几轮没提及而被抹去。');
       lines.push('');
       lines.push('【仅给本轮新人物确定初始数值，已有档案按当前感情厚度延续】');
       lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10）。');
@@ -418,13 +362,13 @@
 
   /* 收主 AI 写出来的 [建档|…]：建/填档 + 从正文删掉 + 解除挂起。
      数值在这一步落定，之后一律由判定标签推进，不再走初见骰。 */
-  async function applyBootstrapTagsFromLatest() {
+  async function applyBootstrapTagsFromLatest(created,sample) {
     try {
       const scope = captureMoonChat();
       if (typeof extractAllBootstrapTags !== 'function') return 0;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
-      const raw = String(found.msg.mes);
+      const raw = sample?.body ?? String(found.msg.mes);
       const hasMoonBoot = (typeof parseMoonPhaseBlocks === 'function') && parseMoonPhaseBlocks(raw).bootstraps.length > 0;
       if (!hasMoonBoot && !/建档\s*[|｜\u4e28\u2223]/.test(raw)) return 0;
       const tags = extractAllBootstrapTags(raw);
@@ -438,6 +382,7 @@
       const fresh = buildAutoBootstrapEntry(now);
       const hadCharsBefore = !isCharsTableEmpty(statData.角色);
       const made = [];
+      const multi = getCardMode()==='multi';
       for (let i = 0; i < tags.length; i++) {
         const t = tags[i];
         if (!t || !t.charName) continue;
@@ -447,13 +392,13 @@
           try { console.log('[月相] 忽略非人物建档名：' + t.charName); } catch (e) {}
           continue;
         }
-        const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, t.charName) || t.charName) : t.charName);
+        const n = _findCharKey(statData.角色, t.charName, multi) || t.charName;
         /* 玩家勾过「永久不再建档」的人，直接跳过 */
         try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(n)) continue; } catch (e) {}
         let entry = statData.角色[n];
         /* 防覆盖保护：已经正式建好档案的角色（既非空骨架、也不处于「待主 AI 建档」状态），
            绝不允许后续某轮的误写 建档= 覆盖掉已有好感度与肉体值。 */
-        if (entry && typeof entry === 'object' && !isCharSkeleton(entry) && !(entry._quota && entry._quota._开局待判定 === true)) {
+        if (isMoonArchiveReady(entry)) {
           try { console.log('[月相] 跳过已建档角色的重复建档标签：' + n); } catch (e) {}
           continue;
         }
@@ -486,6 +431,11 @@
         entry._quota._开局待判定 = false;
         entry._quota._autoBootstrapped = true;
         entry._quota._开局来源 = '主 AI 建档';
+        if (t.voice) {
+          entry._quota._心声同步楼层 = String(found.idx);
+          entry._quota._心声同步状态 = '已收到';
+          entry._quota._心声同步时间 = Date.now();
+        }
         entry._quota._开局依据 = String(t.basis || '').slice(0, 80);
         made.push(n);
       }
@@ -494,23 +444,25 @@
       /* 从正文里删掉：这些行只给脚本看 */
       let cleaned = raw.replace(new RegExp(BOOTSTRAP_TAG_GLOBAL_RE.source, 'gi'), '');
       cleaned = cleaned.replace(/<p>\s*<\/p>/gi, '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').trim();
-      found.msg.mes = cleaned;
+      if (!sample?.receipt?.streamRecovered && found.msg.mes===raw) found.msg.mes = cleaned;
 
       /* 迁移标记必须写在落盘之前：写在 writeMvuLatest 之后等于只改了内存，
          下次读回来还是旧值，于是「已经建过档」的判断一直为假。 */
       statData[MIGRATED_FLAG] = true;
       const ok = await writeMvuLatest(statData);
-      if (!ok || !isMoonChatCurrent(scope)) return made.length;
+      if (!ok || !isMoonChatCurrent(scope)) return 0;
+      if (created) created.push(...made);
+      afterMoonChat(scope,function(){maybeAutoScanTimeline(null);},1600);
       /* 只解掉「这一轮真的建好了」的人：多人卡一次要给四五个角色写档案，
          模型漏写一两个很常见。以前收到任意一条就整体解除挂起，
          剩下的角色就再也不会被提醒了 —— 名单要按剩余的重写，下一轮继续追。 */
       try {
         const st = readBootstrapState();
         const stillMissing = st.names.filter(function (n) {
-          const hit = (typeof _findCharKey === 'function') ? _findCharKey(statData.角色, n) : '';
+          const hit = _findCharKey(statData.角色, n, multi);
           if (!hit) return true;
           const ch = statData.角色[hit];
-          return !ch || isCharSkeleton(ch) || (ch._quota && ch._quota._开局待判定 === true);
+          return !isMoonArchiveReady(ch);
         });
         if (stillMissing.length) {
           writeBootstrapState({ pending: true, names: stillMissing, rounds: st.rounds, at: st.at || Date.now() });
@@ -526,61 +478,20 @@
     } catch (e) { return 0; }
   }
 
-  /* 每轮回复后调一次：收到档案就收尾；没收到就记一轮，够了就回落 */
-  async function tickBootstrapAfterReply() {
+  /* 漏写时继续提醒。不能仅因超时就把零分骨架变成正式档案，之后再拒收真实建档。 */
+  async function tickBootstrapAfterReply(created,sample) {
+    if (getSettings().autoBootstrap === false) return 0;
     const scope = captureMoonChat();
-    let got = 0;
-    try { got = await applyBootstrapTagsFromLatest(); } catch (e) { got = 0; }
+    const got = await applyBootstrapTagsFromLatest(created,sample);
     if (got > 0 || !isMoonChatCurrent(scope)) return got;
     const st = readBootstrapState();
     if (!st.pending) return 0;
-    writeBootstrapState({ pending: true, names: st.names, rounds: st.rounds + 1, at: st.at || Date.now() });
-    try { await bootstrapFallbackIfStuck(); } catch (e) {}
-    return 0;
-  }
-
-  /* 挂起太久没等到档案：回落到「0 值骨架 + 初见骰（封顶 8）」，别让玩家一直空着 */
-  async function bootstrapFallbackIfStuck() {
-    const scope = captureMoonChat();
-    const st = readBootstrapState();
-    if (!st.pending) return false;
-    if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
-    const pendingNames = (st.names || []).slice();
-    clearBootstrapPending();
-    try {
-      const data = readMvuLatest();
-      const sd = data && data.stat_data;
-      if (sd && sd.角色 && pendingNames.length) {
-        let touched = false;
-        for (let i = 0; i < pendingNames.length; i++) {
-          const k = (typeof _findCharKey === 'function') ? (_findCharKey(sd.角色, pendingNames[i]) || pendingNames[i]) : pendingNames[i];
-          const ch = sd.角色[k];
-          if (ch && ch._quota && ch._quota._开局待判定 === true) {
-            ch._quota._开局待判定 = false;
-            ch._quota._开局来源 = '超时兜底';
-            touched = true;
-          }
-        }
-        if (touched) await writeMvuLatest(sd);
-      }
-    } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return false;
-    /* 单人卡：主 AI 连着几轮没写档案 → 回落到 0 值骨架（之后初见骰等首次涨好感）。
-       多人卡且没有任何待建档名单：不按世界书标题猜人名，直接提示手动兜底。 */
-    if (getCardMode() === 'multi' && !pendingNames.length) {
-      try {
-        const hintKey = 'moon_multi_bootstrap_hint_v1';
-        if (readChatFeatureValue(hintKey, false) !== true) {
-          writeChatFeatureValue(hintKey, true);
-          toast('AI 没写出人物档案：可以到 面板 → 一键建档案 → 世界书建档 手动挑人', 'info');
-        }
-      } catch (e) {}
-      return true;
+    st.rounds++;
+    writeBootstrapState(st);
+    if (st.rounds === BOOTSTRAP_HINT_ROUND) {
+      toast('暂未收到有效建档，后续回合会继续提示。也可在面板里使用「一键建档」。', 'info');
     }
-    try { await autoBootstrapCharacter('fallback'); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return false;
-    try { clearBootstrapPending(); } catch (e) {}
-    return true;
+    return 0;
   }
 
   function buildAutoBootstrapEntry(worldTime) {
@@ -603,8 +514,6 @@
         /* 刚建出来的档还没吃过初见骰。标记挂在这里，建档当场就会结算一次；
            万一那次写入失败或人还没到场，下一轮点名时还能补上，不会永久错过。 */
         _初见待结算: true,
-        _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-        _timelineCompleted: [],
         _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
       }
     };
@@ -626,7 +535,7 @@
   }
 
   /* reason: 'first-reply'（对面第一次回复后触发）| 'chat-open'（打开已有聊天时补建） */
-  async function autoBootstrapCharacter(reason) {
+  async function autoBootstrapCharacter(reason,sample) {
     try {
       const scope = captureMoonChat();
       if (isAdaptiveFlowRunning) {
@@ -657,7 +566,7 @@
       const names = [];
       const cardName = getAutoBootstrapCardName();
       const latestTagMsg = getLatestAiMessage();
-      const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
+      const latestText = sample?.body ?? (latestTagMsg ? String(latestTagMsg.msg.mes || '') : '');
       /* 只认 AI 自己在结构化标签里写出来的角色名（[角色|…] / [判定|…] / [心声|…]）。
          不再扫世界书标题 / 关键词、也不再猜「名字：台词」的说话人 ——
          那些靠字形和格式的猜法会把「心绪」「初稿」「旧城区地图」这类词条当成角色。
@@ -685,6 +594,10 @@
         if (typeof isNonPersonBootstrapName === 'function' && isNonPersonBootstrapName(v)) return;
         /* 玩家勾过「永久不再建档」的人，无论从哪条路进来都不建 */
         try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(v)) return; } catch (e) {}
+        if (mode==='multi' && !tableEmpty && !Object.prototype.hasOwnProperty.call(statData.角色,v)) {
+          const token=_normCharKey(v);
+          if (token && Object.keys(statData.角色).some(function(k){return _normCharKey(k).includes(token);})) return;
+        }
         if (names.indexOf(v) < 0) names.push(v);
       };
       if (!tableEmpty) {
@@ -703,7 +616,7 @@
       if (!names.length) {
         /* 多人卡空表、这一轮谁都没点到名：不能瞎建，但也不能让玩家一直找不到入口。
            每个聊天只提示一次，点面板里的「世界书建档」就能挑人。 */
-        if (mode === 'multi' && tableEmpty) {
+        if (mode === 'multi' && tableEmpty && !Object.keys(explicitBootNames).length) {
           try {
             const hintKey = 'moon_multi_bootstrap_hint_v1';
             if (readChatFeatureValue(hintKey, false) !== true) {
@@ -748,7 +661,7 @@
          这里只建 0 值骨架（让状态卡有东西显示），并且不掷初见骰 ——
          否则陌生人又会被初见骰顶进「熟人」。 */
       let awaitingBootstrap = false;
-      if (tableEmpty && reason !== 'fallback') {
+      if (tableEmpty) {
         try { awaitingBootstrap = armBootstrapIfNeeded(reason === 'silent' ? 'silent' : reason); } catch (e) {}
       }
 
@@ -789,7 +702,7 @@
         made.push(n);
       }
       if (!made.length) return null;
-      if (!tableEmpty) {
+      if (!tableEmpty || mode === 'multi') {
         try { awaitingBootstrap = armBootstrapNewcomers(made); } catch (e) {}
       }
       statData[MIGRATED_FLAG] = true;
@@ -1000,8 +913,6 @@
     if (!ch._quota) ch._quota = {};
     ch._quota.自适应开局已完成 = true;
     syncBootstrapFirstMeet(ch, values.已有关系, values.初见延后);
-    if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-    if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
     if (!isMoonChatCurrent(scope)) return;
     if (ok) {
@@ -1046,8 +957,6 @@
           表白期已通过: values.表白期已通过 || false, 表白期冷却至: '',
           自适应开局已完成: true,
           _playerConfession: false,
-          _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-          _timelineCompleted: values.已触发时间线事件名 || [],
           _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
         }
       };
@@ -1066,11 +975,10 @@
       ch._quota.表白期排除 = values.表白期排除 || false;
       ch._quota.自适应开局已完成 = true;
       if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
-      if (!ch._quota._eventState) {
-        ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-      }
-      ch._quota._timelineCompleted = values.已触发时间线事件名 || [];
       if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
+    }
+    if (Array.isArray(values.已触发时间线事件名)) {
+      statData.世界._timelineCompleted = Array.from(new Set([...moonTimelineHistory(statData), ...values.已触发时间线事件名]));
     }
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
@@ -1082,26 +990,17 @@
   /* ───────────────────────────────────────────────────────── */
   async function runMultiCardAdaptiveFirstPass(provider, manualNames) {
     const scope = captureMoonChat();
-    const ctxData = collectChatHistoryContext(10000);
-    const hasHistory = ctxData.chat && ctxData.chat.length >= 30;
-    let charInfo = ''; let charFirstMes = ''; let charScenario = '';
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.characters && ctx.characterId != null) {
-        const ch = ctx.characters[ctx.characterId];
-        if (ch) {
-          charInfo = ['角色卡名称：' + (ch.name || '(未命名)'), '简介：' + (ch.description || '(无)').slice(0, 1200), '性格：' + (ch.personality || '(无)').slice(0, 600)].join('\n');
-          charScenario = (ch.scenario || '').slice(0, 800);
-          charFirstMes = (ch.first_mes || '').slice(0, 2000);
-        }
-      }
-    } catch (e) {}
-    if (!charInfo) charInfo = '(无法读取角色卡信息)';
+    const ctxData = collectOpeningContext('', 10000);
+    const hasHistory = ctxData.chatHistory.length >= 30;
+    let charInfo = ['角色卡名称：' + ctxData.charName, '简介：' + moonProfileExcerpt(ctxData.charDesc, 1500),
+      '性格：' + moonProfileExcerpt(ctxData.charPersonality, 600)].join('\n');
+    let charScenario = moonProfileExcerpt(ctxData.charScenario, 800);
+    let charFirstMes = moonProfileExcerpt(ctxData.charFirstMes, 2000);
     /* ── 多人卡也走两段式：先梳理人物设定，再用摘要判数值 ───────────── */
     showLoadingDialog('正在梳理人物设定…');
     try {
       const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、用户人设、开场白（以及对话历史）拆成结构化摘要。只做抽取和归纳，不评价、不写数值、不编造没写的东西。';
-      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
+      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chatHistory : '(无对话历史)');
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
       if (!isMoonChatCurrent(scope)) return;
       const st2 = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
@@ -1128,7 +1027,7 @@
     if (charFirstMes) userPrompt += '【开场白】\n' + charFirstMes + '\n\n';
     userPrompt += '【玩家设定】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n';
     if (manualNames) userPrompt += '【玩家指定角色】\n' + manualNames + '\n\n';
-    if (hasHistory) userPrompt += '【对话历史】\n' + ctxData.chat + '\n\n请分析对话，识别出场角色，输出 JSON 数组。';
+    if (hasHistory) userPrompt += '【对话历史】\n' + ctxData.chatHistory + '\n\n请分析对话，识别出场角色，输出 JSON 数组。';
     else userPrompt += '【对话历史】\n(无对话历史)\n\n请根据角色卡+开场白+玩家设定，识别出场角色，输出 JSON 数组。';
     showLoadingDialog(hasHistory ? 'AI 正在扫描对话历史...' : 'AI 正在分析开场白...');
     let reply = '';
@@ -1232,8 +1131,6 @@
         ch._quota.自适应开局已完成 = true;
         ch._quota._开局待判定 = false;
         ch._quota._playerConfession = ch._quota._playerConfession === undefined ? false : ch._quota._playerConfession;
-        if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-        if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
         if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
         /* 重建 / 重新认人时把关系底子一起刷新：先验是「当前这段关系怎么来的」，
            留着上一轮的旧值会让演出比人设还旧。 */
@@ -1260,8 +1157,6 @@
                初见是给真·陌生人用的：拿 1d20 决定「十几年兄妹」的起始值没有意义，
                而且同一段关系建两次会给出两个完全不同的数（实测 18 和 75）。
                判定给了 0 分也不补骰 —— 0 分是「这个人对他没感觉」，不是「还没见过」。 */
-            _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-            _timelineCompleted: [],
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
           }
         };

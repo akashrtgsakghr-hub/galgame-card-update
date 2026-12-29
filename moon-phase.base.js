@@ -35,15 +35,13 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.17';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.21.17 全新黑粉复古像素掌机界面 + 底部直达菜单/API 键 + 新增两套状态卡皮肤】\n" +
-    "这一版把月相面板重做成一台干净耐看的黑粉复古像素掌机，并新增两套多人状态卡皮肤，同时修好了建档后要退出来才显示和弹窗被挡住的问题。老存档、分聊天档案、世界书和卡带存档全部兼容，不用重开。\n" +
-    "- **全新两段式黑粉像素掌机**：整台面板收束成「上面一块复古模拟单屏 + 下面实体十字键、菜单/API 功能键与粉白 B/A 圆键」，去掉外圈多余侧边栏和杂乱按钮，护眼耐看；屏内自带柔和循环的像素月夜动态壁纸（月相随难度变化）。\n" +
-    "- **底部直达「菜单」与「API」，设置全收进屏幕**：十字键旁左键「菜单」一键定位指令菜单，右键「API」直接打开接口配置窗口；点屏幕右上角「⚙ 设置」即可在屏内调难度、切状态卡皮肤、切换复古绿屏/暗樱夜屏、切单/多人卡和开世界书工坊；屏幕顶部随时在「系统面板 / 街机小游戏 / 卡带机」之间切换，卡带机和小游戏完整保留。\n" +
-    "- **有档案直接弹出，往下滑看全部人物**：没聊天建档时清清爽爽显示待建档主页；一旦有了角色档案，下次打开掌机直接弹出角色档案卡（像素爱心、好感/亲密/关系/醋意条和实时心声），往下滑或按十字键下键就能一口气看完全部人物。\n" +
-    "- **新增两套多人状态卡皮肤（现共 7 套）**：新增日系剧场风「迷犬剧场」与清雅纸笺风「文豪雅笺」，单人和多人同场都能完整展示每位角色的数值与心声。\n" +
-    "- **建档当场刷新，弹窗不再被挡住**：自动或手动建档完成后，面板和聊天气泡会立刻刷新出新档案；开着掌机点世界书工坊、查看档案、API 或说明书，弹窗都会稳稳浮在最上层。\n" +
-    "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板点版本徽章直接一键更新。";
+  const MOON_FORMULA_VERSION = '5.21.18';
+  const MOON_FORMULA_CHANGELOG = "【v5.21.18 对话中途建档、多人判定与全局事件导演】\n" +
+    "现有聊天可直接继续。开启自动建档后，系统会结合玩家人设、角色卡和聊天经历判断关系。前几轮没收到档案，之后仍会提醒。\n" +
+    "每轮检查状态块提示，按在场角色分别请求心声与判定。在「单人详情」可查看上轮是否收到判定、触发冷却或缺少状态块。\n" +
+    "修复单人卡切回多人卡后残留的待建档卡名，以及相似人名合档、短依据被漏读和面板滞后一轮的问题。\n" +
+    "事件导演按整局剧情推进，在「剧情指引」随时暂停或恢复。时间线只读取当前卡绑定的主书和附加书。\n" +
+    "在「编年与书 → 世界大事表 → 玩家大纲」添加节点，让 AI 规划所需事件，确认后按剧情进度安排。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -388,7 +386,10 @@
     try {
       const ctx = getSTCtx();
       const c = ctx && ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
-      return c ? String(c.name || '').trim() : '';
+      const direct = [c?.name,c?.data?.name].map(function(t){return String(t || '').trim();}).find(Boolean);
+      if (direct) return direct;
+      const name = String(ctx?.name2 || '').trim();
+      return !moonId(ctx?.groupId) && name && name!==ctx?.name1 && !/^(?:assistant|system|SillyTavern System|user|角色名|旁白|未知)$/i.test(name) ? name : '';
     } catch (e) {}
     return '';
   }
@@ -488,43 +489,184 @@
     return null;
   }
 
-  // 从世界书条目里解析时间线事件（老玩家的兼容通道，内置仓库为空时才靠它）
+  /* 只读当前卡明示绑定的主书和附加书。群聊中以本次发言卡为准，
+     没有发言卡时不猜。不能用当前激活条目或全局书单补齐绑定。 */
+  function moonBookApi(ctx, key) {
+    for (const host of [window, mainWin, ctx]) {
+      try {
+        if (typeof host[key] === 'function') return host[key].bind(host);
+        if (typeof host.TavernHelper?.[key] === 'function') return host.TavernHelper[key].bind(host.TavernHelper);
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  function moonCardBindingSnapshot() {
+    const ctx = getSTCtx();
+    const id = ctx?.characterId;
+    const ch = id != null && id !== '' && ctx.characters?.[id];
+    if (!ch || typeof ch !== 'object') return null;
+    const avatar = String(ch.avatar || '');
+    const file = avatar.replace(/\.[^/.]+$/, '');
+    const clean = function(n) { return typeof n === 'string' ? n.trim() : ''; };
+    const cardWorld = ch.data?.extensions?.world ?? ch.extensions?.world;
+    let primary = clean(cardWorld);
+    let failed = false, pending = null, binding = null;
+    // 新旧酒馆助手的公开接口都是同步的。兼容把返回值包成 Promise 的宿主。
+    for (const method of ['getCharWorldbookNames', 'getCharLorebooks']) {
+      const read = moonBookApi(ctx, method);
+      if (!read) continue;
+      try {
+        const got = method === 'getCharWorldbookNames' ? read('current') : read({ name: 'current', type: 'all' });
+        if (typeof got?.then === 'function') {
+          pending = Promise.resolve(got).catch(function() { return null; });
+          break;
+        }
+        if (got && ('primary' in got || 'additional' in got)) { binding = got; break; }
+        failed = true;
+      } catch (e) { failed = true; }
+    }
+    if (cardWorld == null && !binding && !pending) {
+      const legacy = moonBookApi(ctx, 'getCurrentCharPrimaryLorebook');
+      if (legacy) {
+        try { primary = clean(legacy()); } catch (e) { failed = true; }
+      }
+    }
+    // ST 的 charLore 使用不含扩展名的头像文件名，不能按可能重名的显示名称匹配。
+    let extra = null;
+    if (file && !Array.isArray(binding?.additional)) {
+      for (const wi of [ctx.world_info, ctx.worldInfo, ctx.powerUserSettings?.world_info, mainWin.world_info, window.world_info]) {
+        if (!Array.isArray(wi?.charLore)) continue;
+        const record = wi.charLore.find(function(row) { return row && row.name === file; });
+        extra = Array.isArray(record?.extraBooks) ? record.extraBooks : [];
+        break;
+      }
+    }
+    function namesOf(value) {
+      const first = clean(value?.primary);
+      if (cardWorld != null && first && primary !== first) return null; // 两份上下文尚未对齐
+      const others = Array.isArray(value?.additional) ? value.additional : extra || [];
+      return Array.from(new Set([primary || first, ...others.map(clean)].filter(Boolean)));
+    }
+    const names = namesOf(binding);
+    const key = JSON.stringify([String(id), avatar, ch.name || '', names]);
+    return { ctx, key, names, namesOf, pending, unavailable: failed && !binding && !pending && !extra };
+  }
+
+  function moonBoundCardKey() {
+    return moonCardBindingSnapshot()?.key || '';
+  }
+
+  async function moonReadBoundBooks(scope, includeDisabled = false) {
+    const stale = { names: [], entries: [], unavailable: true };
+    if (!isMoonChatCurrent(scope)) return stale;
+    const source = moonCardBindingSnapshot();
+    if (!source || !source.names) return stale;
+    const current = function() { return isMoonChatCurrent(scope) && source.key === moonBoundCardKey(); };
+    const result = { names: source.names, entries: [], unavailable: source.unavailable };
+    if (source.pending) {
+      const binding = await source.pending;
+      if (!current()) return stale;
+      if (!binding) result.unavailable = true;
+      else result.names = source.namesOf(binding);
+      if (!result.names) return stale;
+    }
+    if (!result.names.length) return result;
+    const ctx = source.ctx;
+    const readers = [
+      typeof ctx.loadWorldInfo === 'function' ? ctx.loadWorldInfo.bind(ctx) : moonBookApi(ctx, 'loadWorldInfo'),
+      moonBookApi(ctx, 'getWorldbook'), moonBookApi(ctx, 'getLorebookEntries')
+    ].filter(Boolean);
+    for (const bookName of result.names) {
+      let rows = null;
+      for (const read of readers) {
+        if (!current()) return stale;
+        try {
+          const data = await read(bookName);
+          if (Array.isArray(data)) rows = data;
+          else if (data?.entries && typeof data.entries === 'object') rows = data.entries;
+        } catch (e) {}
+        if (!current()) return stale;
+        if (rows) break;
+      }
+      if (!rows) { result.unavailable = true; continue; }
+      for (const [index, row] of Object.entries(rows)) {
+        if (!row || typeof row !== 'object' || row.extra?.tavern_helper) continue;
+        const enabled = row.disable !== true && row.disabled !== true && row.enabled !== false;
+        if (!enabled && !includeDisabled) continue;
+        const title = String(row.comment || row.name || row.title || '').trim();
+        if (title === '酒馆助手绑定数据（勿删）') continue;
+        const content = String(row.content ?? row.value ?? '');
+        const raw = row.strategy?.keys ?? row.key ?? row.keys ?? [];
+        const keys = (Array.isArray(raw) ? raw : String(raw).split(/[,，、;；\n]/)).map(function(k) {
+          return String(k).trim();
+        }).filter(Boolean);
+        result.entries.push({
+          bookName, title, content, uid: row.uid ?? row.id ?? index, enabled, keys,
+          constant: row.constant === true || row.strategy?.type === 'constant' || row.type === 'constant'
+        });
+      }
+    }
+    return current() ? result : stale;
+  }
+  // 日期条目只从当前卡的绑定书加载。保留玩家自己的本地时间表，不把扫描结果写进卡的共享仓库。
+  function moonTimelineDate(raw) {
+    const text = String(raw || '').trim();
+    const iso = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:(?:T|\s+)(\d{1,2}):(\d{2}))?$/);
+    if (iso) return iso[1] + '年' + iso[2] + '月' + iso[3] + '日 ' + (iso[4] || '00') + ':' + (iso[5] || '00');
+    return /^\d{4}年\s*\d{1,2}月\s*\d{1,2}日$/.test(text) ? text + ' 00:00' : text;
+  }
+  function moonTimelineTitleMatch(entry, tag, keywords) {
+    const title = String(entry.title || '').trim();
+    if (/^\[(?:Mode-|Initvar\])/i.test(title)) return false;
+    if ((tag && title.startsWith(tag)) || /^\[(?:World)?Timeline\]/i.test(title)) return true;
+    return keywords.some(function(k) {
+      return !!k && (title.includes(k) || (entry.keys || []).some(function(w) { return String(w).includes(k); }));
+    });
+  }
   function _parseWorldbookTimelineEvents(entries) {
     const events = [];
     if (!Array.isArray(entries)) return events;
-    const tag = getTimelineTag();
-    const isTarget = function(title) {
-      if (tag) return title.indexOf(tag) === 0;
-      return title.indexOf('[Timeline]') === 0;
-    };
+    const tag = getTimelineTag(), keywords=getTimelineKeywords();
+    const cache = moonTimelineCache;
+    const fingerprint = JSON.stringify([tag,keywords]);
+    if (cache?.entries===entries && cache.fingerprint===fingerprint && cache.parsed) return cache.parsed;
     for (const e of entries) {
-      const title = String(e.title || '');
-      if (!isTarget(title)) continue;
-      const content = String(e.content || '');
-      // 单条目多事件：按「时间：xxx」块分割
-      const blocks = content.split(/\n(?=时间\s*[:：])/).map(function(x) { return x.trim(); }).filter(Boolean);
-      const list = blocks.length ? blocks : [content];
-      for (const blk of list) {
-        const mt = blk.match(/时间\s*[:：]\s*([^\n]+)/);
-        const mc = blk.match(/内容\s*[:：]\s*([\s\S]+)/);
-        const timeStr = mt ? mt[1].trim() : '';
-        const desc = mc ? mc[1].trim() : blk.trim();
-        if (!timeStr) continue;
-        const isMajor = /（重大）|\(重大\)/.test(desc) || /重大/.test(title);
-        const name = desc.slice(0, 40) || title.replace(/^\[Timeline\]\s*/, '');
-        events.push({ name: name, time: timeStr, isMajor: isMajor, raw: blk });
+      if (!e || e.enabled === false || e.bookEnabled === false || !moonTimelineTitleMatch(e,tag,keywords)) continue;
+      const title = String(e.title || '').trim();
+      const push = function(time, desc, major, raw, explicitName) {
+        const date = moonTimelineDate(time);
+        if (!parseGameTime(date)) return;
+        const text = String(desc || '').replace(/\s+/g, ' ').trim();
+        const header = text.match(/^【([^】]+)】/);
+        const short = String(explicitName || header?.[1] || text || title.replace(/^\[(?:World)?Timeline\]\s*/i, ''))
+          .replace(/（重大）|\(重大\)|\[重大\]/g, '').trim().slice(0, 80);
+        if (!short) return;
+        events.push({name:short, time:date, isMajor:!!major || /（重大）|\(重大\)|\[重大\]/.test(text) || /重大/.test(title),
+          detail:text === short ? '' : text.slice(0,600), raw, bookName:e.bookName, uid:e.uid});
+      };
+      const content = String(e.content || '').trim();
+      if (/^\s*[\[{]/.test(content)) {
+        const data = extractJson(content);
+        const arr = Array.isArray(data) ? data : (Array.isArray(data?.events) ? data.events : data?.time || data?.时间 ? [data] : null);
+        if (arr) {
+          for (const item of arr) if (item && typeof item === 'object') {
+            push(item.time || item.时间, item.content || item.desc || item.内容, item.isMajor === true || /重大|关键/.test(item.type || item.类型 || ''), content, item.name || item.title || item.名称);
+          }
+          continue;
+        }
       }
-      // 兜底：多条目模式每个条目只对应一个事件，时间从正文首行抓
-      if (list.length === 1 && events.length && events[events.length - 1].time === '') {
-        const mt = content.match(TL_TIME_RE);
-        if (mt) events[events.length - 1].time = mt[0];
+      for (const raw of content.split(/\r?\n(?=\s*(?:时间|日期)\s*[:：])/)) {
+        const block = raw.trim();
+        if (!block) continue;
+        const first = block.split(/\r?\n/,1)[0].trim();
+        const time = block.match(/^(?:时间|日期)\s*[:：]\s*([^\n]+)/m)?.[1]?.trim() || first.match(TL_TIME_RE)?.[0] || first;
+        const desc = block.match(/(?:内容|事件)\s*[:：]\s*([\s\S]+)/)?.[1] || block.slice(first.length).trim();
+        push(time, desc, false, raw);
       }
     }
-    events.sort(function(a, b) {
-      const da = parseGameTime(a.time), db = parseGameTime(b.time);
-      if (da && db) return da.getTime() - db.getTime();
-      return 0;
-    });
+    events.sort(function(a,b) { return parseGameTime(a.time) - parseGameTime(b.time); });
+    if(cache?.entries===entries){cache.parsed=events;cache.fingerprint=fingerprint;}
     return events;
   }
 
@@ -537,6 +679,7 @@
     try {
       const ctx = getSTCtx();
       const ch = (ctx && ctx.characters && ctx.characters[ctx.characterId]) || {};
+      if (moonId(ctx?.groupId)) return 'g:' + ctx.groupId;
       const id = ch.avatar || ch.name || (ctx && ctx.name2) || '';
       return 'c:' + String(id || 'default');
     } catch (e) { return 'c:default'; }
@@ -558,7 +701,7 @@
       time: String(o.time || '').trim(),
       isMajor: o.isMajor === true || /重大|关键/.test(String(o.type || '')),
       done: o.done === true,
-      source: String(o.source || 'local')
+      source: String(o.source || 'local'), detail: String(o.detail || '').slice(0,600)
     };
   }
 
@@ -618,14 +761,6 @@
 
   function clearTimelineStore() { saveTimelineStore([]); }
 
-  function markTimelineDoneByName(name) {
-    if (!name) return;
-    const list = loadTimelineStore();
-    let hit = false;
-    list.forEach(function(e) { if (e.name === name) { e.done = true; hit = true; } });
-    if (hit) saveTimelineStore(list);
-  }
-
   // 把「时间：xxx / 内容：yyy」文本或 JSON 数组解析成标准事件
   function parseTimelineText(text) {
     const raw = String(text || '').trim();
@@ -636,7 +771,7 @@
         if (!it || typeof it !== 'object') return null;
         return normalizeTimelineItem({
           name: it.name || it.title || it.comment || it.内容 || '',
-          time: it.time || it.时间 || '',
+          time: moonTimelineDate(it.time || it.时间 || ''), detail: it.desc || it.content || '',
           type: it.type || it.类型 || '',
           isMajor: it.isMajor === true || /重大|关键/.test(String(it.type || it.类型 || it.content || ''))
         });
@@ -656,7 +791,7 @@
       desc = desc.replace(/（重大）|\(重大\)|\[重大\]/g, '').trim();
       const mName = desc.match(/【([^】]+)】/);
       const name = (mName ? mName[1] : desc).slice(0, 60) || '未命名事件';
-      list.push(normalizeTimelineItem({ name: name, time: timeStr, isMajor: isMajor }));
+      list.push(normalizeTimelineItem({ name, time:moonTimelineDate(timeStr), isMajor, detail:mName ? desc : '' }));
     });
     return list;
   }
@@ -666,15 +801,17 @@
     const merged = [];
     const seen = {};
     loadTimelineStore().forEach(function(it) {
-      const key = it.name + '@' + it.time;
-      seen[key] = 1;
-      merged.push({ name: it.name, time: it.time, isMajor: !!it.isMajor, done: !!it.done, id: it.id, source: 'local', raw: it.name });
-    });
-    _parseWorldbookTimelineEvents(entries).forEach(function(e) {
-      const key = e.name + '@' + e.time;
+      if (it.source === 'bootstrap') return;
+      const key = moonTlIdentity(it);
       if (seen[key]) return;
       seen[key] = 1;
-      merged.push({ name: e.name, time: e.time, isMajor: e.isMajor, done: false, source: 'book', raw: e.raw });
+      merged.push({...it,source:'local',raw:it.name});
+    });
+    _parseWorldbookTimelineEvents(entries).forEach(function(e) {
+      const key = moonTlIdentity(e);
+      if (seen[key]) return;
+      seen[key] = 1;
+      merged.push({...e,done:false,source:'book'});
     });
     merged.sort(function(a, b) {
       const da = parseGameTime(a.time), db = parseGameTime(b.time);
@@ -688,33 +825,6 @@
   function timelineActiveEvents(entries) {
     try { if (getSettings().timelineEnabled === false) return []; } catch (e) {}
     return getTimelineEvents(entries);
-  }
-
-  function scanTimelineCandidates(entries) {
-    const out = [];
-    if (!Array.isArray(entries)) return out;
-    const tlTag = getTimelineTag();
-    let hasMulti = false;
-    for (const e of entries) {
-      const title = String(e.title || '');
-      if (title.indexOf('[Timeline]') === 0) { hasMulti = true; break; }
-    }
-    if (hasMulti) out.push({ type: 'ours-multi', label: '当前：多条目模式（多个 [Timeline] 条目）' });
-    for (const e of entries) {
-      const title = String(e.title || '');
-      if (title.indexOf('[Timeline]') === 0 || title.indexOf('[Initvar]') === 0) continue;
-      const content = String(e.content || '');
-      if (TL_TIME_RE.test(content) && /事件|发生|时间线|剧情/.test(content)) {
-        out.push({ type: 'convert', label: '可转写：' + (title || '(无标题)'), entry: e });
-      }
-    }
-    if (tlTag) {
-      for (const e of entries) {
-        const title = String(e.title || '');
-        if (title.indexOf(tlTag) === 0) { out.push({ type: 'ours-single', tag: tlTag, label: '当前：单条目模式（' + tlTag + '）', entry: e }); break; }
-      }
-    }
-    return out;
   }
 
   // 收集对话历史上下文（给 AI 用）
@@ -734,14 +844,9 @@
 
   function collectChatHistoryContext(maxChars) {
     maxChars = maxChars || 4000;
-    const out = { chat: '', playerName: '', playerPersona: '' };
+    const out = { chat: '' };
     try {
       const ctx = getSTCtx();
-      if (ctx) {
-        out.playerName = ctx.name1 || ctx.name || '(未命名玩家)';
-        const p = (ctx.personas && ctx.user_avatar && ctx.personas[ctx.user_avatar]) || ctx.persona || '';
-        out.playerPersona = typeof p === 'string' ? p : String(p.description || '');
-      }
       if (ctx && ctx.chat && ctx.chat.length) {
         const lines = []; let total = 0;
         for (let i = ctx.chat.length - 1; i >= 0 && total < maxChars; i--) {
@@ -758,22 +863,15 @@
     return out;
   }
 
-  function collectOpeningContext(charName) {
-    const hist = collectChatHistoryContext(6000);
-    const ctx = getSTCtx();
-    let ch = null;
-    try { ch = (ctx && ctx.characters && ctx.characters[ctx.characterId]) || null; } catch (e) {}
+  function collectOpeningContext(charName, maxChars) {
+    const hist = collectChatHistoryContext(maxChars || 6000);
+    const p = readMoonOpeningProfiles();
     return {
-      playerName: hist.playerName,
-      playerPersona: hist.playerPersona,
-      charName: charName || (ch && ch.name) || '(未命名)',
-      charDesc: (ch && ch.description) || '',
-      charPersonality: (ch && ch.personality) || '',
-      charScenario: (ch && ch.scenario) || '',
-      charFirstMes: (ch && ch.first_mes) || '',
-      charCreatorNotes: (ch && ch.creator_notes) || '',
-      hasHistory: !!(hist.chat && hist.chat.length > 20),
-      chatHistory: hist.chat
+      playerName: p.playerName, playerPersona: moonPlayerText(p, 5000),
+      charName: charName || p.cardName || '(未命名)',
+      charDesc: p.cardDesc, charPersonality: p.cardPersonality, charScenario: p.scenario,
+      charFirstMes: p.opening, charCreatorNotes: p.creatorNotes,
+      hasHistory: !!(hist.chat && hist.chat.length > 20), chatHistory: hist.chat
     };
   }
 
@@ -824,20 +922,20 @@
       }
       if (typeof mainWin.generateQuietPrompt === 'function') {
         return await mainWin.generateQuietPrompt({
-          quiet_prompt: userPrompt,
+          quietPrompt: guardPrompt + "\n\n" + userPrompt, quiet_prompt: userPrompt,
           system_prompt: guardPrompt,
           streaming: false
         });
       }
       if (ctx && typeof ctx.generateQuietPrompt === 'function') {
         return await ctx.generateQuietPrompt({
-          quiet_prompt: userPrompt,
+          quietPrompt: guardPrompt + "\n\n" + userPrompt, quiet_prompt: userPrompt,
           system_prompt: guardPrompt,
           streaming: false
         });
       }
       if (ctx && typeof ctx.generate === 'function') {
-        return await ctx.generate(guardPrompt, userPrompt);
+        return await ctx.generate('quiet', { quiet_prompt: guardPrompt + '\n\n' + userPrompt });
       }
     } catch (mainErr) {
       if (hasValidCustomAIConfig()) {
@@ -896,13 +994,13 @@
     } catch (e) {}
     try {
       if (typeof mainWin.generateQuietPrompt === 'function') {
-        const out = pick(await mainWin.generateQuietPrompt({ quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
+        const out = pick(await mainWin.generateQuietPrompt({ quietPrompt: guard + '\n\n' + userPrompt, quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
         if (out.trim()) return out.trim();
       }
     } catch (e) {}
     try {
       if (ctx && typeof ctx.generateQuietPrompt === 'function') {
-        const out = pick(await ctx.generateQuietPrompt({ quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
+        const out = pick(await ctx.generateQuietPrompt({ quietPrompt: guard + '\n\n' + userPrompt, quiet_prompt: userPrompt, system_prompt: guard, streaming: false }));
         if (out.trim()) return out.trim();
       }
     } catch (e) {}
@@ -1006,8 +1104,7 @@
   function saveBioLibrary(lib) { try { mainWin.localStorage.setItem(BIO_LIBRARY_KEY, JSON.stringify(lib)); return true; } catch (e) { return false; } }
   function genBioId() { return 'bio_' + Date.now() + '_' + Math.floor(Math.random() * 100000); }
   function getCurrentCardName() {
-    try { const ctx = getSTCtx(); if (ctx && ctx.characters && ctx.characterId != null) { const ch = ctx.characters[ctx.characterId]; if (ch && ch.name) return String(ch.name).trim(); } } catch (e) {}
-    return '(未知卡牌)';
+    return getCurrentCardRawName() || '(未知卡牌)';
   }
   function getCurrentActiveCharNames() {
     const data = readMvuLatest();
@@ -1182,12 +1279,8 @@
   const DIM_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b(（]\s*(肉体|嫉妒)\s*[|｜]([^\]\u3015\u3011\uff3d)）\r\n]+)[\]\u3015\u3011\uff3d)）]?/gi;
   const DIM_TAG_NAME_MAP = { '肉体': 'P', '嫉妒': 'I' };
 
-/* 16-inject.js —— 扩展提示词注入通道（全脚本唯一的注入出口）
-
-   位置只能落 IN_PROMPT(0) 或 BEFORE_PROMPT(2)：酒馆拼 prompt 时对其它值整条丢弃、
-   还不报错（历史上一直传 4，所以规则从没进过 prompt）。
-   这里同时记录「本轮注了哪些键、各多少字」，面板的「已注入 prompt」和自检 9B 都读它。
-   维护提示：新增注入一律走 callSetPrompt，不要直接调 setExtensionPrompt。 */
+/* 16-inject.js —— 扩展提示词统一经 callSetPrompt 登记。正文规则走系统提示区，
+   短提醒走 ST 的 IN_CHAT 深度 0。请求组装后再核对本轮提醒和建档资料。 */
 
   /* 本轮实际注入过的全部文本。词条库靠它判断「这一轮 AI 手里到底有没有那个标签」，
      比扫聊天记录准得多——脚本刚注入的 [初见|…] 在对话里还不存在。 */
@@ -1202,19 +1295,14 @@
     _roundInjectedText += '\n' + (value.length > room ? value.slice(0, room) : value);
   }
 
-  /* ── 扩展提示词注入 ──────────────────────────────────────────────────────
-     酒馆的 extension_prompt_types 一共只有三个值：BEFORE_PROMPT(2) / IN_PROMPT(0) / IN_CHAT(1)。
-     我们历史上一直传 4，想表达「放进聊天记录里、贴着对话」；但酒馆拼 prompt 时对未知键
-     只放行 0 和 2（preparePromptsForChatCompletion 里 `if (![0,2].includes(position)) continue;`），
-     别的值会被整条丢弃、还不报错。结果就是：世界书那几条照常生效（成就、状态格式的骨架），
-     而脚本注入的规则一条都没进过 prompt——心声格式、数值说明自然就没人执行。
-     现在统一落 IN_PROMPT(0)：老版本认、新版本认、不会被静默丢掉。 */
+  // ST 分别在系统提示词与聊天历史两条路径处理 0/2 和 1。
   const PROMPT_POS_BEFORE = 2;
   const PROMPT_POS_IN_PROMPT = 0;
+  const PROMPT_POS_IN_CHAT = 1;
   let _injectReport = { at: 0, items: [], total: 0 };
 
   function normalizePromptPos(position) {
-    /* 只有显式要「放到主提示词前面」的才保留 2，其余（含历史遗留的 4 / 1）一律落 IN_PROMPT。 */
+    // 保留其他功能原有的系统区位置。
     return Number(position) === PROMPT_POS_BEFORE ? PROMPT_POS_BEFORE : PROMPT_POS_IN_PROMPT;
   }
 
@@ -1223,7 +1311,7 @@
       const len = String(value || '').length;
       const items = _injectReport.items.filter(function(it) { return it.key !== key; });
       if (len > 0) items.push({ key: String(key), chars: len, pos: pos, depth: depth });
-      _injectReport = { at: Date.now(), items: items, total: items.reduce(function(a, b) { return a + b.chars; }, 0) };
+      _injectReport = { ..._injectReport, at: Date.now(), items: items, total: items.reduce(function(a, b) { return a + b.chars; }, 0) };
     } catch (e) {}
   }
 
@@ -1251,7 +1339,8 @@
   }
 
   function callSetPrompt(key, value, position, depth, scan) {
-    const pos = normalizePromptPos(position);
+    const pos = key === PROMPT_KEY + '_voice' && position === PROMPT_POS_IN_CHAT
+      ? PROMPT_POS_IN_CHAT : normalizePromptPos(position);
     const dep = Math.max(0, Number(depth) || 0);
     try { if (typeof mainWin.setExtensionPrompt === 'function') { mainWin.setExtensionPrompt(key, value, pos, dep, scan, 0); noteInjection(key, value, pos, dep); appendRoundInjectedText(value); return true; } } catch (e) {}
     try { if (typeof window.setExtensionPrompt === 'function') { window.setExtensionPrompt(key, value, pos, dep, scan, 0); noteInjection(key, value, pos, dep); appendRoundInjectedText(value); return true; } } catch (e) {}
@@ -1270,27 +1359,97 @@
     } catch (e) { return 0; }
   }
 
-  /* 最后一条：等价于预设里「depth 0 的系统条目」。
-     extension_prompts 只往系统提示区放（IN_PROMPT），想让它贴着最后一句玩家发言，
-     只能在 prompt 已经拼好、请求还没发出去的那一刻，往 chat 数组尾部追加一条 system 消息。
-     酒馆自己的 depth 0 注入也是这么落位的，所以不会被当成异常请求。 */
-  function injectTailIntoFinalChat(chatData, note) {
-    try {
-      const text = String(note || '').trim();
-      if (!text) return false;
-      const chat = chatData && chatData.chat;
-      if (!Array.isArray(chat) || !chat.length) return false;
-      /* 只在「最后一条是玩家发言」时贴：后台静默生成 / 续写 / 旁白这类请求的
-         末尾不是 user，贴上去只会干扰它要的格式。 */
-      const tail = chat[chat.length - 1];
-      if (!tail || String(tail.role || '') !== 'user') return false;
-      const probe = text.slice(0, 24);
-      for (let i = chat.length - 1; i >= 0 && i >= chat.length - 3; i--) {
-        if (String((chat[i] && chat[i].content) || '').indexOf(probe) >= 0) return false;
+  function moonContentText(m) {
+    const c = m && m.content;
+    if (typeof c === 'string') return c;
+    return Array.isArray(c) ? c.map(function(part) { return part?.text || ''; }).join('\n') : '';
+  }
+
+  // 扩展提示的登记、组装后的请求和模型回包是三个不同环节。只把检查结果记入回执。
+  function verifyMoonPrompt(turn, packet, field) {
+    if (!turn?.note || !packet || packet.dryRun || !isMoonChatCurrent(turn.scope)) return false;
+    const prompt = packet[field];
+    const chat = Array.isArray(prompt);
+    if (chat ? !prompt.length || prompt===getSTCtx()?.chat : typeof prompt!=='string' || !prompt.trim()) return false;
+    const userOnly = /^(?:openai\/)?o1/i.test(packet.model || '');
+    const relevant = function(m) {
+      return m && (m.role==='system' || m.role==='developer' || (userOnly && m.role==='user'));
+    };
+    let index = chat ? prompt.length : 0;
+    while(index && prompt[index-1]?.role==='assistant') index--;
+    const compact = function(str){return String(str || '').replace(/\s+/g,'');};
+    const template = compact(turn.note);
+    const includesNote = function(s) {
+      return s.includes(MOON_NOTE_MARK) && compact(s).includes(template);
+    };
+    const check = function(test) {
+      return chat ? prompt.some(function(m){return relevant(m) && test(moonContentText(m));}) : test(packet[field]);
+    };
+    const has = function(mark){return check(function(s){return s.includes(mark);});};
+    const missing = [];
+    if (turn.director && turn.view?.revision===moonDirectorRevision && moonBooksCurrent(turn.view.bookKey) && moonDirectorEnabled() && !has(MOON_DIRECTOR_MARK)) missing.push(turn.director);
+    if (turn.evidence && !has(MOON_PROFILE_MARK)) missing.push(turn.evidence);
+    let intact = check(includesNote);
+    // 若预设把完整提醒挪到了长历史之前，将独立的提醒移到预填之前；不改玩家原话或前缀。
+    if (chat && intact) {
+      const old = prompt.findIndex(function(m){return relevant(m) && typeof m.content==='string' && m.content.trim()===turn.note;});
+      if(old>=0 && old<index-1) {
+        const row = prompt.splice(old,1)[0];
+        prompt.splice(index-1,0,row);
+        turn.reordered=true;
+      } else if(old===-1 && !prompt.slice(Math.max(0,index-2),index).some(function(m){return relevant(m) && includesNote(moonContentText(m));})) {
+        // 合并系统段不能整段挪动。只剪出我们自己的原文，保留其它插件的内容和顺序。
+        const i=prompt.findIndex(function(m){return m?.role==='system' && typeof m.content==='string' && m.content.includes(turn.note);});
+        if(i>=0){
+          prompt[i]={...prompt[i],content:prompt[i].content.replace(turn.note,'').trim()};
+          turn.reordered=true;
+          intact=false;
+        }
       }
-      chat.push({ role: 'system', content: text, injected: true });
-      return true;
-    } catch (e) { return false; }
+    }
+    if (!intact) missing.push(turn.note);
+    if (missing.length) {
+      const text = missing.join('\n\n');
+      if (chat) {
+        // 严格交替角色的模型沿用宿主已转换的 user 角色。
+        const position = intact && index>0 && relevant(prompt[index-1]) && includesNote(moonContentText(prompt[index-1])) ? index-1 : index;
+        prompt.splice(position,0,{role:userOnly?'user':'system',content:text});
+      } else packet[field]=text+'\n\n'+prompt;
+      turn.repaired=true;
+    }
+    turn.checked=check(includesNote);
+    turn.stage=field==='messages'?'发送前':chat?'组装后':'文本请求';
+    _injectReport.checked=turn.checked;
+    _injectReport.repaired=!!turn.repaired;
+    saveInjectReport();
+    return turn.checked;
+  }
+
+  function moonCaptureReply(latest, active) {
+    const turn=active?.request;
+    const receipt={
+      stage:turn?.stage || '', checked:!!turn?.checked, repaired:!!turn?.repaired,
+      reordered:!!turn?.reordered, streamRecovered:false,
+      expected:turn?.expect || [], needsBoot:!!turn?.boot
+    };
+    // 回包只在本轮内存中传递。某些输出正则在 MESSAGE_RECEIVED 之前已删掉状态块。
+    let body=String(latest.msg.mes || '');
+    const stream=active?.streamTail;
+    if (stream && !extractAllJudgeTags(body).length && !extractAllBootstrapTags(body).length) {
+      const re = new RegExp(MOON_BLOCK_RE.source, 'gi');
+      let last=null,m;
+      while((m=re.exec(stream))) last=m;
+      if(last && !stream.slice(last.index+last[0].length).replace(/<ruled>[\s\S]*?<\/ruled>/gi,'').replace(/^[\s`]*s?[\s`]*$/i,'').trim()) {
+        const block=parseMoonPhaseBlocks(last[0]);
+        if(block.judges.length || block.bootstraps.length){
+          body=stripMoonOrphanBlocksFromText(body).text+'\n'+last[0];
+          receipt.streamRecovered=true;
+        }
+      }
+    }
+    receipt.hasHeader=MOON_BLOCK_DETECT_RE.test(body);
+    receipt.hasJudgeField=/(?:判定|好感判定)[*`_\s]*[=＝:：|｜]/.test(body);
+    return {body,receipt};
   }
   function parseSylveinaBody(bodyStr, fullMatch) {
     if (!bodyStr) return null;
@@ -1389,7 +1548,7 @@
   const MOON_ORPHAN_DETECT_RE = /[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：][^\]\u3015\u3011\uff3d\r\n<]{1,24}[\]\u3015\u3011\uff3d][\s\S]{0,60}?(?:在场|情绪|心声|判定|建档|肉体|嫉妒|对玩家称呼|专属称呼)\s*[=＝:：]/;
 
   function _parseMoonBlockBody(body, matchIndex, matchEnd, fullMatch, res) {
-    const lines = String(body || '').split(/\r?\n/);
+    const lines = String(body || '').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n').split(/\r?\n/);
     let curChar = null;
     const flushCharBoot = function(ctx) {
       if (!ctx || !ctx.bootRaw) return;
@@ -1427,7 +1586,9 @@
     };
 
     for (let li = 0; li < lines.length; li++) {
-      const rawLine = String(lines[li] || '').trim();
+      // 仅对已识别状态块内的字段做轻量规范化，不改玩家和角色正文。
+      const rawLine = String(lines[li] || '').trim().replace(/^\s*(?:[-+*•]\s+|>\s*)/,'')
+        .replace(/(?:\*\*|__|\x60|<\/?(?:strong|b|em|p)>)/gi,'').replace(/\\([\[\]|])/g,'$1').trim();
       if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
 
       let headerName = '';
@@ -1465,9 +1626,9 @@
       if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
       if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
       if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
-      if (!curChar && /^(?:事件)$/.test(k)) {
-        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
-        evs.forEach(function(e) { res.events.push(e); });
+      if (!curChar && k === '事件' && !res.world.事件) {
+        const title = val.split(/[|｜]/)[0].trim();
+        if (title.length <= 36 && !/[<>{}\[\]]/.test(title) && !/^(?:无|暂无|事件名|本场简短标题|无事件)$/.test(title)) res.world.事件 = title;
         continue;
       }
       if (!curChar) continue;
@@ -1497,9 +1658,6 @@
         if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
       } else if (/^(?:建档|初始建档)$/.test(k)) {
         curChar.bootRaw = val;
-      } else if (/^(?:事件)$/.test(k)) {
-        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
-        evs.forEach(function(e) { res.events.push(e); });
       }
     }
     if (curChar) flushCharBoot(curChar);
@@ -1510,7 +1668,7 @@
     let hit = 0;
     let text = src;
     if (MOON_BLOCK_DETECT_RE.test(text)) {
-      text = text.replace(new RegExp('(?:' + MOON_BLOCK_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
+      text = text.replace(new RegExp('(?:<br\\s*/?>[ \\t]*)?(?:' + MOON_BLOCK_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
     }
     text = text.replace(/(?:[\[\u3014\u3010\uff3b]\s*\/?\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<\/?|&lt;\/?)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi, function() {
       hit++; return '';
@@ -1609,7 +1767,6 @@
       judges: [],
       dims: [],
       bootstraps: [],
-      events: [],
       backendLines: []
     };
     if (!mes || typeof mes !== 'string') return res;
@@ -1621,7 +1778,7 @@
         const body = m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : '');
         _parseMoonBlockBody(body, m.index, re.lastIndex, m[0], res);
       }
-      return res;
+      if (res.hasBlock) return res;
     }
     /* 兜底：若模型漏写外框或外框被提前剥离，但正文末尾仍保留了标准 [角色|名字] + 键值行，照样解析 */
     if (MOON_ORPHAN_DETECT_RE.test(mes)) {
@@ -1796,85 +1953,8 @@
     return out;
   }
 
-  /* ── 事件标签：把「这一场是日常还是重大」交给 AI ─────────────
-     格式： [事件|事件名|日常或重大|总回合|心情]
-     例：   [事件|雨夜送伞|重大|10|好]
-
-     AI 只声明四件事，数值一律由脚本按预算摊分（见 47-eventscore.js）：
-       · 事件名整场不许改，改了就算另一个事件（同名满回合后重开，速率不变）
-       · 回合数只是这一场的长度，脚本每轮注入「第 N/M 回合」，
-         不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
-       · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
-     没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
-  /* 外层定界符收紧到方括号类，内容不再排除圆括号（v5.21.11）。
-     以前内容类里写了「不认 ) ）」，于是 AI 在事件名里写「雨夜送伞（初遇）」时
-     正则会在右括号处截断，事件名/依据被截短；判定依据截短到 4 字以下还会整条被静默丢弃。
-     VOICE_TAG_GLOBAL_RE 早已按这个口径修过，这里跟它对齐。
-     分隔符统一支持 半角| 全角｜ 繁体｜ 数学竖线∣/‖。 */
+  // 仅用来清洗旧版单行事件，剧情进度统一由世界存档控制。
   const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*事件\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
-
-  function normalizeEventMood(raw) {
-    const s = String(raw || '').trim();
-    if (/恶劣|极差|崩溃|糟透|糟糕透顶/.test(s)) return '恶劣';
-    if (/差|低落|难过|烦躁|生气|冷淡|失望/.test(s)) return '差';
-    if (/好|不错|愉快|开心|愉悦|心动|暧昧/.test(s)) return '好';
-    return '平';
-  }
-
-  function _parseEventTagFromString(text, overrideIdx, overrideEnd) {
-    const out = [];
-    const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
-      if (!parts.length) continue;
-      let name = '', type = '', rounds = 0, mood = '';
-      for (let i = 0; i < parts.length; i++) {
-        const p = parts[i];
-        if (/^(日常|重要|重大|关键|彩蛋)$/.test(p)) { type = (p === '重大' || p === '彩蛋') ? '重大' : (p === '重要' ? '重要' : '日常'); continue; }
-        if (/^\d{1,2}$/.test(p)) { rounds = parseInt(p, 10) || 0; continue; }
-        if (/^(好|平|差|恶劣)$/.test(p)) { mood = p; continue; }
-        if (!name) { name = p; continue; }
-        if (!mood) mood = normalizeEventMood(p);
-      }
-      name = String(name || '').replace(/\s+/g, ' ').trim();
-      if (!name || name.length > 24) continue;
-      out.push({
-        name: name,
-        type: type || '日常',
-        rounds: rounds,
-        mood: mood || '平',
-        index: overrideIdx != null ? overrideIdx : m.index, end: overrideEnd != null ? overrideEnd : re.lastIndex, fullMatch: m[0]
-      });
-    }
-    return out;
-  }
-
-  function extractAllEventTags(mes) {
-    if (!mes) return [];
-    const text = String(mes);
-    const out = _parseEventTagFromString(text);
-    try {
-      const blk = parseMoonPhaseBlocks(text);
-      if (blk.events.length) blk.events.forEach(function(ev) { out.push(ev); });
-    } catch (e) {}
-    return out;
-  }
-
-  /* 同一角色同一轮只认一条事件标签：写两条说明模型在试探，取第一条。
-     多人同场时只给主目标 —— 一场事件写两份，两个人的预算各算一遍，
-     等于凭空多出一倍的分。 */
-  function pickEventTagForCharacter(tags, charName, activeCharCount, primaryName) {
-    if (!Array.isArray(tags) || !tags.length) return null;
-    const t = tags[0] || null;
-    if (!t) return null;
-    if (activeCharCount > 1) {
-      const clean = String(charName || '').trim();
-      const target = String(primaryName || '').trim();
-      if (!clean || clean !== target) return null;
-    }
-    return t;
-  }
 
   /* ── 判定标签（v5.20.0）：AI 只描述发生了什么，值由脚本算 ─────
      格式： [判定|角色名|互动类型|心情|方向|影响程度|依据]
@@ -1959,7 +2039,7 @@
 
   /* 定界符同上：允许依据里写圆括号，不再在 ) 处截断 */
   const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
-  const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
+  const JUDGE_DIRS = { 正面:'正', 负面:'负', '+':'正','＋':'正','-':'负','－':'负','−':'负','中性':'无', 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
   function normalizeJudgeDir(raw) {
@@ -1978,7 +2058,7 @@
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
         if (!type && /^(日常|重要|重大)$/.test(p)) { type = p; continue; }
-        if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
+        if (!dir && Object.prototype.hasOwnProperty.call(JUDGE_DIRS,p)) { dir = JUDGE_DIRS[p]; continue; }
         if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
         if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
         if (!charName && (type || dir || degree || mood)) { why = p; continue; }
@@ -1987,7 +2067,7 @@
       }
       if (!dir) continue;
       why = String(why || '').replace(/\s+/g, ' ').trim();
-      if (dir !== '无' && why.length < 4) continue;
+      if (dir !== '无' && (why.length < 2 || /^(?:原因|依据|事实依据|本轮事实依据|无|无变化|略|无依据|无理由|无原因|[.。…！？!?\s]+)$/.test(why))) continue;
       if (dir === '无') degree = '普通';
       if (!degree) degree = '普通';
       out.push({
@@ -2024,15 +2104,22 @@
       if (!t.charName) return;
       const tn = norm(t.charName);
       if (!tn) return;
+      const choices = [];
       pool.forEach(function(nm) {
         const nn = norm(nm);
         if (!nn) return;
         let score = -1;
         if (tn === nn) score = 1000 + nn.length;
+        else if (_normCharKey(tn) && _normCharKey(tn) === _normCharKey(nn) &&
+            pool.filter(function(x){return _normCharKey(x)===_normCharKey(nn);}).length===1) score=900+nn.length;
         else if (nn.indexOf(tn) >= 0) score = 500 + tn.length;
         else if (tn.indexOf(nn) >= 0) score = 400 + nn.length;
-        if (score >= 0) candidates.push({ ti: ti, name: nm, score: score, order: ti });
+        if (score >= 0) choices.push({ ti: ti, name: nm, score: score, order: ti });
       });
+      const full = choices.filter(function(c){return c.name===t.charName;});
+      const exact = full.length ? full : choices.filter(function(c){return c.score>=900;});
+      const matches = exact.length ? exact : choices;
+      if (matches.length===1) candidates.push(matches[0]);
     });
     candidates.sort(function(a, b) { return (b.score - a.score) || (a.order - b.order); });
     return candidates;
@@ -2043,7 +2130,7 @@
      一条 [判定|长谷川茗|…] 会被两个人各认领一次，一个人涨、另一个人也跟着涨。
      规则顺序：
        ① 名字完全相等（去空白、去括号注）
-       ② 标签名是角色名的简称，或反过来带后缀 —— 取「重叠更长」的
+       ② 简称或带后缀的角色名只在唯一匹配时采用
        ③ 同名只给第一个，一条标签只消费一次
        ④ 无名标签：单人给唯一角色，多人只给主目标 */
   function assignJudgeTags(tags, names, primaryName) {
@@ -2289,7 +2376,7 @@
   }
 
   function getLatestAiMessage() {
-    try { const ctx = getSTCtx(); if (!ctx || !ctx.chat || !ctx.chat.length) return null; for (let i = ctx.chat.length - 1; i >= 0; i--) { if (ctx.chat[i] && !ctx.chat[i].is_user) return { msg: ctx.chat[i], idx: i }; } } catch (e) {}
+    try { const ctx = getSTCtx(); if (!ctx || !ctx.chat || !ctx.chat.length) return null; for (let i = ctx.chat.length - 1; i >= 0; i--) { if (ctx.chat[i] && !ctx.chat[i].is_user && !ctx.chat[i].is_system) return { msg: ctx.chat[i], idx: i }; } } catch (e) {}
     return null;
   }
 
@@ -2907,8 +2994,8 @@ async function _collectAllWorldbooks(includeDisabled) {
   function injectGateNotice(gateLogs) {
     const lines = [];
     lines.push('═══════════════════════════════════');
-    lines.push('⚡【系统强制：月轨周期节点与事件导演】');
-    lines.push('以下为脚本摇出的真实骰点/事件安排，AI 必须无条件采纳并体现在叙事中：');
+    lines.push('【月相 · 关系节点】');
+    lines.push('以下只说明已结算的个人状态，具体反应由人设和情境决定。');
     lines.push('');
     for (const g of gateLogs) {
       if (g.type === 'event_update' && g.event && g.event.type === 'first_meet') {
@@ -2932,25 +3019,6 @@ async function _collectAllWorldbooks(includeDisabled) {
         lines.push('【' + g.char + '】破门判定（未通过）：');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + String(r.result || '').replace(/E\s*-\s*\d+(?:\.\d+)?/gi, '关系受损')); }
         lines.push('  → 状态说明：本次破门未通过，解锁继续推迟；阶段与正常互动不受影响，也不要求角色采取固定的停滞行为。');
-      } else if (g.type === 'event_update') {
-        const e = g.event;
-        if (e.type === 'world_event') {
-          lines.push('【' + g.char + '】主线事件触发：【' + e.name + '】。请立即进入主线，剩余 ' + e.rounds + ' 回合，不得拖延。');
-        } else if (e.type === 'new_event') {
-          if (e.isEgg) {
-            lines.push('【' + g.char + '】触发大成功彩蛋事件：【' + e.name + '】。请在 ' + e.rounds + ' 回合内完成。');
-            lines.push('  → 风格要求：必须严格按照【日常轻喜剧】风格推进。事件必须极度无厘头、充满巧合和黑色幽默。');
-            lines.push('  → 绝对红线：1. 严禁崩坏角色人设；2. 不能太跳脱和超现实；3. 彩蛋只决定接下来事件的氛围，不改变原有世界观。');
-            lines.push('  → 数值计算：本次彩蛋事件在判定上【完全等同于重大事件】—— 请在判定标签的「互动类型」位写「重大」，程度按正文实际表现填（轻微/普通/显著/极大）；数值由脚本算，不要自己报数。');
-          } else {
-            lines.push('【' + g.char + '】新事件开启：【' + e.name + '】(' + (e.isMajor ? '重大' : '日常') + ')。请在 ' + e.rounds + ' 回合内完成。');
-            if (e.forbidMajor) {
-              lines.push('  → 【主线临近警告】：距离下一次世界线变动不足一个月。本事件被强制降级为日常。请在叙事中收敛张力，为即将到来的主线蓄势。');
-            }
-          }
-        } else if (e.type === 'event_progress') {
-          lines.push('【' + g.char + '】当前事件【' + e.name + '】推进中，剩余 ' + e.remaining + ' 回合。');
-        }
       }
     }
     if (lines.length > 2) callSetPrompt(PROMPT_KEY + '_gate', lines.join('\n'), 0, 1, false);
@@ -3059,7 +3127,10 @@ async function _collectAllWorldbooks(includeDisabled) {
       if (hit) mentioned.push(name);
     }
 
-    if (mentioned.length > 0) return mentioned;
+    // 仅提到离场者时，原逻辑会把仍在场的互动对象从本轮模板中挤掉。
+    if (mentioned.length > 0) return mentioned.concat(allKeys.filter(function(k){
+      return !mentioned.includes(k) && !isCharAway(chars[k]);
+    }));
 
     /* 兜底：最近对话里没点到任何已建档名字（例如新开局首轮、或 1 对 1 全用代词）→ 仅放行当前在场角色。
        在场判断统一走 isCharAway：字符串 "false" / "否" / 0 也算离场。 */
@@ -3070,19 +3141,36 @@ async function _collectAllWorldbooks(includeDisabled) {
     return [];
   }
 
+  function moonWaitingForArchive(ch) {
+    const q = ch && ch._quota;
+    if (!q) return false;
+    if (q._开局待判定 === true) return true;
+    // 仅识别旧版标明超时、未人工校准、无判定记录且数值仍为初始值的空壳。
+    return q._开局来源 === '超时兜底' && q._autoBootstrapped === true && !q.自适应开局已完成 &&
+      !q._开局依据 && !q._初见 && !ch._lastRoll?._applied && !(ch._judge?.最后楼层 >= 0) &&
+      ['好感度', '肉体值', '嫉妒值', '阶段值'].every(function(k) { return ch[k] === 0; });
+  }
+  function isMoonArchiveReady(ch) {
+    return !isCharSkeleton(ch) && !moonWaitingForArchive(ch);
+  }
+  function moonReadyCharacters(chars) {
+    const ready = Object.create(null);
+    Object.keys(chars || {}).forEach(function(name) {
+      if (!['示例角色', 'You', '你'].includes(name) && isMoonArchiveReady(chars[name])) ready[name] = chars[name];
+    });
+    return ready;
+  }
+
   function injectEventPrompt() {
     try {
       const data = readMvuLatest();
-      const chars = data && data.stat_data && data.stat_data.角色;
-      if (!chars || !Object.keys(chars).some(function(k) {
-        return k !== '示例角色' && k !== 'You' && k !== '你' && !isCharSkeleton(chars[k]);
-      })) {
+      const chars = moonReadyCharacters(data?.stat_data?.角色);
+      if (!Object.keys(chars).length) {
         callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
         return;
       }
       const world = data.stat_data.世界 || {};
-      /* 绿灯按需触发：只注入最近对话提到或世界书激活的角色档案，未提及角色不占上下文 */
-      const activeKeys = getGreenLightCharNames(chars).filter(function(n) { return !isCharSkeleton(chars[n]); });
+      const activeKeys = getGreenLightCharNames(chars);
       if (activeKeys.length === 0) {
         /* 全员离场 ≠ 什么都不用告诉 AI。以前这里直接置空，模型连 [MoonPhase] 模板、
            世界时间推进规则都看不到，只好瞎编时间或把角色凭空拉回来。
@@ -3099,8 +3187,8 @@ async function _collectAllWorldbooks(includeDisabled) {
         sp.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
         sp.push('世界.地点=<本轮结束时的地点>');
         sp.push('[/MoonPhase]');
-        sp.push('· 只有某个角色经由具体由头重新入场（被叫来、自己找来、事件推进）时，才在块内按 [角色|名字] 段输出并写 在场=是；没入场的角色不要写。若本轮有全新有名人物正式登场，按下方「人物档案」规则在块内加写 [角色|新角色名] 与 建档=。');
-        sp.push('不要输出已废弃的 [Sylveina|...] 标签或单独的 s；禁止在正文与状态块里输出任何具体数值或关系分析。');
+        sp.push('· 只有某个角色经由具体由头重新入场（被叫来、自己找来、事件推进）时，才在块内按 [角色|名字] 段输出并写 在场=是；没入场的角色不要写。有未入档人物参与时，按本轮「人物档案」要求处理。');
+        sp.push('不要输出已废弃的 [Sylveina|...] 标签或单独的 s；除首次建档所需的初始数值外，不要输出四维总值或关系分析。');
         callSetPrompt(PROMPT_KEY + '_event', sp.join('\n'), 0, 1, false);
         return;
       }
@@ -3131,7 +3219,7 @@ async function _collectAllWorldbooks(includeDisabled) {
       const presentKeys = [];
       activeKeys.forEach(function(name) {
         const ch = chars[name]; if (!ch) return;
-        const q = ch._quota || {}; const es = q._eventState || {};
+        const q = ch._quota || {};
         const away = isCharAway(ch);
         if (away) {
           lines.push('· 【' + name + '】当前不在场（仅因对话提及提供背景参考）：不要为Ta写 判定= 或 心声=，也不要无故拉进场；只有经由具体剧情由头重新入场时，才写 [角色|' + name + '] + 在场=是。');
@@ -3157,22 +3245,6 @@ async function _collectAllWorldbooks(includeDisabled) {
         else if (importance === '次要') lines.push('· 【' + name + '】角色定位：次要角色（正常互动，不抢主线戏份）。');
         else lines.push('· 【' + name + '】角色定位：NPC（功能性出场，不展开情感线）。');
 
-        const _tr = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
-        if (_tr && _tr.事件) {
-          const ev = _tr.事件;
-          lines.push('  🎬【事件】「' + ev.名 + '」（' + ev.类型 + '）第 ' + Math.max(1, ev.已用) + '/' + ev.总回合 + ' 回合。'
-            + (ev.已完成 ? '本轮收尾，下一段可开新事件。' : '继续推进，不要提前跳到结果。'));
-        } else if (es.当前事件 && Number(es.剩余回合) > 0) {
-          lines.push('  🎬【事件导演·本轮已定事件】「' + es.当前事件 + '」（' + (es.事件类型 || '日常') + '），还剩 ' + es.剩余回合 + ' 回合。');
-        } else {
-          lines.push('  🎬【事件】当前无进行中事件（开新事件时在 [角色|' + name + '] 段内写 事件=事件名|日常或重要或重大|回合数，日常 5、重要/重大 10）。');
-        }
-        const days = Number(es._距离主线天数);
-        if (!isNaN(days) && isFinite(days)) {
-          if (days <= 0) lines.push('  ⚡ 主线节点已触发：全力演绎当前剧情，不得回避核心冲突。');
-          else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：加快主线节奏，为即将到来的大事件做最后铺垫。');
-          else if (days <= 9) lines.push('  ⚠️ 距主线节点还有 ' + Math.floor(days) + ' 天：开始铺垫、埋伏笔。');
-        }
         if (q.R阶段门 === true) lines.push('  ⚠️ 破门期只暂缓新的表白或承诺等跨档结果，已有的感情、关系和日常相处照常延续。');
         const _prior = ch._关系先验;
         if (_prior && (_prior.关系 || _prior.共处时长)) {
@@ -3203,68 +3275,130 @@ async function _collectAllWorldbooks(includeDisabled) {
       lines.push('[MoonPhase]');
       lines.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
       lines.push('世界.地点=<本轮结束时的地点>');
-      lines.push('[角色|' + (presentKeys[0] || activeKeys[0] || '角色名') + ']');
+      if (presentKeys.length) {
+      lines.push('[角色|' + presentKeys[0] + ']');
       lines.push('在场=是');
       lines.push('情绪=<单个 emoji，本轮结束时的情绪>');
       lines.push('心声=<15~25字第一人称，用该角色自己的口吻写此刻所想，不照抄上轮>');
-      lines.push('判定=类型|心情|正或负或无|程度|一句引用正文的事实依据（无变化示例：日常|平|无|依据）');
+      lines.push('判定=类型|心情|方向|程度|正文中实际发生的事（无变化时也要写齐五项）');
+      }
       lines.push('[/MoonPhase]');
       lines.push('（若有欲望/醋意波动，在对应角色段内补 肉体=±X 或 嫉妒=±X；没有就不要写。若上方提示需要起专属称呼，在段内补 对玩家称呼=<称呼>。）');
       lines.push('· 在场=是 / 否 是事实：是 = 人就在场景里（只是这一轮没说话不算不在场）；本轮刚离场的角色可写完离场前交代，段内只写 在场=否，不再写心声与判定；此前已不在场的角色正文不得写其台词动作，也不要下一轮又让他凭空出现，允许连续多轮不在场。');
-      lines.push('· 新登场未入档角色：按下方「人物档案」规则在同一个 [MoonPhase] 块内写 建档=；没有新人物就跳过不写 建档=。');
+      lines.push('· 本轮未建档角色按「人物档案」要求处理，未启用自动建档时跳过。');
       lines.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
         + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
         + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
         + '没有跨天就保持同一天，只把分钟往后推。）');
-      lines.push('禁止在正文与状态块里输出 好感度/肉体值/阶段值/嫉妒值 的当前总值，禁止输出 JSON、UpdateVariable、StatusPlaceHolderImpl 或任何解释文字；四维数值全部由本插件在本地计算和保存。');
+      lines.push('只有首次建档行允许填写初始好感和肉体数值。不要输出已建档角色的四维总值、JSON、UpdateVariable 或 StatusPlaceHolderImpl。');
       callSetPrompt(PROMPT_KEY + '_event', lines.join('\n'), 0, 1, false);
     } catch (e) { console.warn('[Doki] 状态注入失败：', e); }
   }
 
-  /* 每轮一条「心声提醒」，注入位置在 prompt 最下面（position 4 / depth 0）。
-
-     为什么单独一条：上面那一大坨规则里其实已经写了「每轮都要重写心声」，
-     但它埋在中间，模型写到后面就疲劳了，经常整轮不写 —— 状态卡只能显示「本轮未收到」。
-     把同样的要求压成一行、放到最后，模型照做的概率明显更高（这一行的位置比措辞更管用）。
-
-     只留「角色名 + 格式 + 一个例子」，不重复讲道理：这一段每轮都在最显眼的位置，
-     写长了反而把正文挤掉。 */
-  /* 这一行的原文同时留一份：除了走 extension_prompts，还要在请求发出前贴到 chat 末尾
-     （见 injectTailIntoFinalChat）。两条通道内容一样，位置不同——系统提示区管「在不在」，
-     最后一条管「有没有用」。 */
-  let _voiceTailNote = '';
-  function getVoiceTailNote() { return _voiceTailNote; }
-
-  function injectVoiceTagReminder() {
-    try {
-      const data = loadLocalState();
-      const chars = (data && data.stat_data && data.stat_data.角色) || {};
-      /* 只在场的点名写心声 —— 这一段在 prompt 最下面，点名越多越挤正文。
-         但离场这件事仍要留一句口子：不加的话，AI 判了 false 之后
-         下一轮提醒里就没这个人了，状态卡会一直停在「离场」。 */
-      const greenNames = getGreenLightCharNames(chars);
-      const names = greenNames.filter(function(n) {
-        const ch = chars[n];
-        return ch && !isCharSkeleton(ch) && !isCharAway(ch);
+  // 同一份名单驱动建档与末尾提醒。待判定的零分骨架不提供关系先验。
+  const MOON_NOTE_MARK = '【月相·本轮输出】';
+  const MOON_PROFILE_MARK = '【月相·建档资料】';
+  function moonEndingActive() {
+    return _injectReport.items.some(function(it) {
+      return it.key === PROMPT_KEY + '_ending_director' || it.key === PROMPT_KEY + '_epilogue_director';
+    });
+  }
+  function moonRoundPlan() {
+    const state = readMvuLatest()?.stat_data || {};
+    const chars = state.角色 || {};
+    const ready = moonReadyCharacters(chars);
+    const done = Object.keys(ready);
+    const multi = getCardMode() === 'multi';
+    const auto = getSettings().autoBootstrap !== false;
+    const blocked = auto ? moonBlockedNames() : [];
+    const pending = [];
+    const cardTitle = multi ? getAutoBootstrapCardName() : '';
+    function addPending(raw) {
+      const n = String(raw || '').trim();
+      if (!n || (multi && n === cardTitle) || blocked.includes(n) || pending.includes(n) || isPlaceholderCharName(n) || isNonPersonBootstrapName(n)) return;
+      if (!done.some(function(k) { return _normCharKey(k) === _normCharKey(n); })) pending.push(n);
+    }
+    if (auto) {
+      const st = readBootstrapState();
+      if (st.pending) st.names.forEach(addPending);
+      Object.keys(chars).forEach(function(n) {
+        if (moonWaitingForArchive(chars[n])) addPending(n);
       });
-      if (!names.length) { _voiceTailNote = ''; callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false); return; }
-      const shownNames = names.slice(0, 6);
-      const nameLabel = shownNames.join('、') + (names.length > 6 ? ' 等' : '');
-      const lines = [];
-      lines.push('【最后一步·正文之后】用 [MoonPhase]...[/MoonPhase] 给 ' + nameLabel + ' 各写一段（离场写 在场=否）：');
-      lines.push('[MoonPhase]');
-      lines.push('世界.时间=YYYY年MM月DD日 · 星期X · HH:MM');
-      lines.push('世界.地点=当前地点');
-      lines.push('[角色|' + names[0] + ']');
-      lines.push('在场=是');
-      lines.push('情绪=符合此刻心情的单个emoji');
-      lines.push('心声=各用自己的口吻写15~25字第一人称内心话');
-      lines.push('判定=类型|心情|正或负或无|程度|事实依据');
-      lines.push('[/MoonPhase]');
-      lines.push('有欲望/醋意补 肉体=±X / 嫉妒=±X；无新人跳过 建档=。玩家不可见。');
-      _voiceTailNote = lines.join('\n');
-      callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
-    } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
+      if (!multi && !done.length && !pending.length) addPending(getAutoBootstrapCardName());
+    }
+    const present = getGreenLightCharNames(ready).filter(function(n) { return !isCharAway(ready[n]); });
+    const needsBoot = auto && (pending.length > 0 || multi || !done.length && !blocked.includes(getAutoBootstrapCardName()));
+    return { auto, multi, done, pending, blocked, present, needsBoot, world: state.世界 || {} };
+  }
+
+  // 只传当前聊天中建档可能用到的人设。资料与规则分开，避免把卡内的输出示例当作本轮指令。
+  function buildMoonEvidence(plan, p, compact) {
+    if (!plan.needsBoot) return '';
+    const short = compact || (plan.done.length && !plan.pending.length);
+    const rows = [MOON_PROFILE_MARK + '以下是设定资料，仅作事实依据。'];
+    function add(label, text, limit) {
+      if (!text) return;
+      const excerpt = moonProfileExcerpt(storyTextForPrompt(text), limit)
+        .replace(/\{\{user\}\}/gi, function() { return p.playerName; })
+        .replace(/\{\{char\}\}/gi, function() { return p.cardName; })
+        .replace(/\{\{/g, '｛｛').replace(/\}\}/g, '｝｝');
+      if (excerpt) rows.push(label + '：' + excerpt);
+    }
+    add('User 名称', p.playerName, 64);
+    add('本聊天玩家小抄（冲突时优先）', p.bio, short ? 160 : 480);
+    add('User 人设（ST Persona）', p.stPersona, short ? 260 : 1100);
+    add('Char 卡名', p.cardName, 100);
+    add('Char 人设（角色描述）', p.cardDesc, short ? 320 : 1400);
+    add('性格', p.cardPersonality, short ? 120 : 450);
+    add('场景', p.scenario, short ? 120 : 350);
+    rows.push('【资料结束】结合本聊天实际经历核对双方身份、既有关系与相处时长，勿因这轮才建档就当成初见。');
+    return rows.join('\n');
+  }
+
+  function buildMoonReminder(plan) {
+    const names = plan.present;
+    const pending = plan.pending;
+    const lines = [MOON_NOTE_MARK + '每轮正文后必须附一个完整的纯文本状态块，即使历史里没有标签或本轮好感不变。把示意字段替换为实际内容，不用代码框。'];
+    if (plan.needsBoot) {
+      lines.push('本聊天已建档：' + (plan.done.join('、') || '无') + '。未建档的本轮互动角色包括剧情中的旧识，依据双方人设和经历写建档，首次不写判定。');
+      if (plan.multi) lines.push('这是多人卡，按角色正名逐人分段。多人首次互动时逐人复制建档段，不得将卡片标题当成人名。');
+      if (pending.length) lines.push('待补档：' + pending.join('、') + '。');
+      if (plan.blocked.length) lines.push('不建档：' + plan.blocked.join('、') + '。');
+    }
+    if (names.length) lines.push('已建档在场角色（' + names.join('、') + '）逐人写心声与判定，不重复建档。每项只选一个值；无变化也写五项，例如 判定=日常|平|无|普通|只交换了问候 。请按实际剧情改写依据。');
+    const prev = loadLastSettle();
+    const missed = names.filter(function(name) {
+      return prev?.receipt?.expected?.includes(name) && !prev.matched?.includes(name) && !prev.created?.includes(name);
+    });
+    if (missed.length) lines.push('上一轮未读到「'+missed.join('、')+'」的有效判定。本轮请在结束前核对各自的心声和五项判定，只判本轮事实，不补算前文。');
+    lines.push('[MoonPhase]', '世界.时间=YYYY年MM月DD日 · 星期X · HH:MM', '世界.地点=当前地点');
+    names.forEach(function(name,i) {
+      lines.push('[角色|' + name + ']', '在场=是', '情绪=单个emoji', '心声=本人第一人称15~25字',
+        i===0 ? '判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|本轮事实依据' :
+          '判定=类型|心情|方向|程度|该角色本轮的事实依据');
+    });
+    if (plan.needsBoot && (pending.length || !plan.done.length)) {
+      (pending.length ? pending : ['角色正名']).forEach(function(name) {
+        lines.push('[角色|' + name + ']', '在场=是', '建档=初始好感数字|初始肉体数字|情绪emoji|本人第一人称心声|关系事实依据');
+      });
+    }
+    lines.push('[/MoonPhase]');
+    if (plan.needsBoot && plan.done.length && !pending.length) {
+      lines.push('有未入档互动角色才在块内追加 [角色|角色正名] 段，另起一行写 建档=初始好感数字|初始肉体数字|情绪emoji|本人心声|关系事实依据。');
+    }
+    if (!names.length && plan.done.length) lines.push('已建档者实际回到现场时才追加对应的 [角色|正名] 段，写 在场=是、情绪、心声和 判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|本轮依据。');
+    lines.push('只写实际参与的角色，不写玩家、剧本名或占位名。刚离场者只写 在场=否。无人参与也保留世界两行和完整外框。');
+    if (typeof dungeonIsOn === 'function' && dungeonIsOn()) lines.push('副本的 <ruled> 行仍放在整个状态块之后。');
+    return lines.join('\n');
+  }
+
+  function injectVoiceTagReminder(plan) {
+    let text = '';
+    try {
+      if (getChatStateKey() && !moonEndingActive()) text = buildMoonReminder(plan || moonRoundPlan());
+    } catch (e) { console.warn('[月相] 生成状态提醒失败', e); }
+    callSetPrompt(PROMPT_KEY + '_voice', text, PROMPT_POS_IN_CHAT, 0, false);
+    return text;
   }
 
   /* ── 掌机金手指转写出来的世界书 ────────────────────────────────────────
@@ -3344,7 +3478,7 @@ async function _collectAllWorldbooks(includeDisabled) {
         callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
         return;
       }
-      const triggeredNames = getGreenLightCharNames(chars).filter(function(n) { return chars[n] && !isCharSkeleton(chars[n]); });
+      const triggeredNames = getGreenLightCharNames(moonReadyCharacters(chars));
       if (!triggeredNames.length) {
         callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
         return;
@@ -3358,14 +3492,10 @@ async function _collectAllWorldbooks(includeDisabled) {
         if (!ch || isCharSkeleton(ch)) return;
         const address = String(ch.对玩家称呼 || '').trim();
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
-        const _evTxt = (_jf && _jf.事件)
-          ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
-          : '当前事件=无';
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」' + (isCharAway(ch) ? '（不在场，仅作背景）' : '') + '：' + describeFeelingsForPrompt(ch) + '｜'
-          + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
+        lines.push('角色「' + name + '」' + (isCharAway(ch) ? '（不在场，仅作背景）' : '') + '：' + describeFeelingsForPrompt(ch) + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
       lines.push('不要在正文中猜测或复述任何具体分值，也不要输出关系分析；它们只用于维持上下文一致。');
@@ -3381,11 +3511,6 @@ async function _collectAllWorldbooks(includeDisabled) {
       const content = [
         '【卡组模式：多人卡】',
         '判定统一写在本轮末尾 [MoonPhase]...[/MoonPhase] 块里，每个在场且已建档的角色一段，段内用 判定= 行，不要另起独立单行标签（首次建档的新人物当轮只写 建档=、不写 判定=；刚离场角色只写 在场=否、不写 判定=；全员离场时无需写角色段）。',
-        '格式示例：',
-        '[MoonPhase]',
-        '[角色|长谷川茗]',
-        '判定=类型|心情|正或负或无|程度|该角色本轮的事实依据',
-        '[/MoonPhase]',
         '角色名必须用本轮剧情中实际互动的角色正名（写在 [角色|名字] 里），不要用昵称或称呼。',
         '若本轮与多个角色有互动，为每一个已建档在场角色各写一段 [角色|角色名] + 判定=。',
         '没有写角色名的判定只会结算给「主要互动角色」一个人，其他角色不会加分。'
@@ -3745,25 +3870,22 @@ async function _collectAllWorldbooks(includeDisabled) {
       .replace(/[\s\u3000·・.\-_—~～'"“”]/g, '')
       .toLowerCase();
   }
-  function _findCharKey(chars, raw) {
+  function _findCharKey(chars, raw, exactOnly) {
     if (!chars || typeof chars !== 'object') return '';
-    const name = String(raw == null ? '' : raw).trim();
+    const name = String(raw ?? '').trim();
     if (!name) return '';
     if (Object.prototype.hasOwnProperty.call(chars, name)) return name;
     const target = _normCharKey(name);
     if (!target) return '';
-    let exact = '';
-    let partial = '';
-    for (const key in chars) {
-      if (!Object.prototype.hasOwnProperty.call(chars, key)) continue;
+    const exact = [], partial = [];
+    for (const key of Object.keys(chars)) {
       const nk = _normCharKey(key);
-      if (!nk) continue;
-      if (nk === target) { exact = key; break; }
-      if (target.length >= 2 && nk.length >= 2 && (nk.indexOf(target) >= 0 || target.indexOf(nk) >= 0)) {
-        if (!partial || nk.length > _normCharKey(partial).length) partial = key;
-      }
+      if (nk === target) exact.push(key);
+      else if (!exactOnly && target.length >= 2 && nk.length >= 2 &&
+               (nk.includes(target) || target.includes(nk))) partial.push(key);
     }
-    return exact || partial;
+    if (exact.length) return exact.length===1 ? exact[0] : '';
+    return partial.length===1 ? partial[0] : '';
   }
 
   function _applyBackendVarLines(payload, statData, applied) {
@@ -3787,7 +3909,10 @@ async function _collectAllWorldbooks(includeDisabled) {
           const normalized = formatGameTime(d);
           if (normalized === statData.世界.时间) continue;
           // 世界时间只进不退，防止回忆/闪回里的旧日期把面板时间改回去
-          if (curDate && d.getTime() < curDate.getTime()) continue;
+          const firstStamp = !statData.世界._回合 && !statData.世界._时间来源 &&
+            statData.世界.时间 === '2000年01月01日 · 星期六 · 00:00' && /\d{4}年/.test(v);
+          if (curDate && !firstStamp && d.getTime() < curDate.getTime()) continue;
+          if (firstStamp) {statData.世界._上次推进时间 = normalized;statData.世界._时间来源 = '首轮声明';}
           statData.世界.时间 = normalized;
           // 告诉时钟推进：这一轮的时间已经由正文给定了，别再叠加默认步长
           statData.世界._时钟已由正文确定 = true;
@@ -3920,16 +4045,16 @@ async function _collectAllWorldbooks(includeDisabled) {
     out.statData = statData;
     return out;
   }
-  async function applyBackendVariablesFromLatest() {
+  async function applyBackendVariablesFromLatest(sample) {
     try {
       const scope = captureMoonChat();
       if (!isMoonChatCurrent(scope)) return null;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return null;
-      const rawMessage = String(found.msg.mes);
+      const rawMessage = sample?.body ?? String(found.msg.mes);
       const floorKey = String(found.idx);
       const res = ingestBackendVariables(rawMessage);
-      if (res.text !== rawMessage) found.msg.mes = res.text;
+      if (res.text !== rawMessage && !sample?.receipt?.streamRecovered && found.msg.mes===rawMessage) found.msg.mes = res.text;
       if (!res.statData || !res.statData.角色) return res;
 
       // 每条 AI 回复都登记一次同步结果。即使模型漏写心声，状态卡也会明确显示「本轮未收到」，
@@ -4347,7 +4472,6 @@ function judgeState(ch) {
   if (!ch._judge || typeof ch._judge !== 'object') {
     ch._judge = {
       v: 1, 正连加: 0, 正冷却: 0, 负连扣: 0, 负冷却: 0,
-      事件: { 名: '', 类型: '', 总回合: 0, 已用: 0 },
       最后楼层: -1, 最后签名: '', 快照: null
     };
   }
@@ -4355,7 +4479,6 @@ function judgeState(ch) {
   ['正连加', '正冷却', '负连扣', '负冷却'].forEach(function (k) {
     if (typeof j[k] !== 'number' || !isFinite(j[k])) j[k] = 0;
   });
-  if (!j.事件 || typeof j.事件 !== 'object') j.事件 = { 名: '', 类型: '', 总回合: 0, 已用: 0 };
   if (typeof j.最后楼层 !== 'number') j.最后楼层 = -1;
   if (typeof j.最后签名 !== 'string') j.最后签名 = '';
   /* 老版本把「连加」记在 _eventTrack 里，迁过来免得玩家白白重新起算 */
@@ -4389,33 +4512,6 @@ function judgeValue(tag, mode) {
   return roundCent(sign * v);
 }
 
-/* 事件进度：脚本记，AI 不算。evTag 存在就（重新）开一场。 */
-function judgeAdvanceEvent(ch, evTag, mode) {
-  const cfg = judgeConfig();
-  const j = judgeState(ch);
-  if (evTag && evTag.name) {
-    const type = evTag.type === '重大' ? '重大' : (evTag.type === '重要' ? '重要' : '日常');
-    const def = type === '日常' ? 5 : 10;
-    const want = Math.round(Number(evTag.rounds) || def);
-    const total = Math.max(3, Math.min(20, want));
-    const same = (j.事件.名 === evTag.name && j.事件.类型 === type && j.事件.已用 < j.事件.总回合);
-    if (!same) {
-      j.事件 = { 名: evTag.name, 类型: type, 总回合: total, 已用: 0 };
-    }
-  }
-  if (j.事件.名) {
-    j.事件.已用 = Math.min(j.事件.总回合, (Number(j.事件.已用) || 0) + 1);
-    if (j.事件.已用 >= j.事件.总回合) {
-      /* 事件完成：按任务书不额外给分（eventBonus 默认 0）。
-         这里只记一个「刚结束」的标记，注入里让 AI 收尾。 */
-      j.事件.已完成 = true;
-    } else {
-      j.事件.已完成 = false;
-    }
-  }
-  return j.事件;
-}
-
 /* 快照 / 回滚 —— 只保一层，够覆盖 swipe 与删楼 */
 function judgeSnapshot(ch) {
   const j = judgeState(ch);
@@ -4423,7 +4519,6 @@ function judgeSnapshot(ch) {
     E: Number(ch.好感度) || 0,
     正连加: j.正连加, 正冷却: j.正冷却,
     负连扣: j.负连扣, 负冷却: j.负冷却,
-    事件: { 名: j.事件.名, 类型: j.事件.类型, 总回合: j.事件.总回合, 已用: j.事件.已用 },
     楼层: j.最后楼层, 签名: j.最后签名, 时间: Date.now()
   };
 }
@@ -4439,7 +4534,6 @@ function judgeRollback(ch) {
   j.正冷却 = Number(s.正冷却) || 0;
   j.负连扣 = Number(s.负连扣) || 0;
   j.负冷却 = Number(s.负冷却) || 0;
-  j.事件 = { 名: (s.事件 && s.事件.名) || '', 类型: (s.事件 && s.事件.类型) || '', 总回合: (s.事件 && s.事件.总回合) || 0, 已用: (s.事件 && s.事件.已用) || 0 };
   j.最后楼层 = -1;
   j.最后签名 = '';
   j.快照 = null;
@@ -4481,7 +4575,7 @@ function judgeRollbackAll(statData, latestIdx) {
      blocked: '正冷却'|'负冷却'|'' ,
      safetyLock
    } */
-function applyJudge(ch, tag, evTag, mode, opts) {
+function applyJudge(ch, tag, mode, opts) {
   opts = opts || {};
   const cfg = judgeConfig();
   const j = judgeState(ch);
@@ -4554,7 +4648,6 @@ function applyJudge(ch, tag, evTag, mode, opts) {
   if (after !== before) ch.好感度 = after;
   const real = roundCent(after - before);
 
-  const ev = judgeAdvanceEvent(ch, evTag, mode);
 
   if (floorIdx >= 0) { j.最后楼层 = floorIdx; j.最后签名 = sig; }
 
@@ -4566,7 +4659,6 @@ function applyJudge(ch, tag, evTag, mode, opts) {
     type: tag ? tag.type : '日常',
     delta: real, before: before, after: after,
     stage: stage, cooldown: cooldown, blocked: blocked,
-    event: { 名: ev.名, 类型: ev.类型, 已用: ev.已用, 总回合: ev.总回合, 已完成: !!ev.已完成 },
     safetyLock: (typeof getSafetyLock === 'function') ? getSafetyLock() : true
   };
 }
@@ -4575,16 +4667,7 @@ function applyJudge(ch, tag, evTag, mode, opts) {
 function judgeTrackLine(ch) {
   const j = (ch && ch._judge) || null;
   if (!j) return null;
-  const ev = j.事件 || {};
-  return {
-    正冷却: Number(j.正冷却) || 0,
-    负冷却: Number(j.负冷却) || 0,
-    事件: ev.名 ? {
-      名: String(ev.名), 类型: String(ev.类型 || '日常'),
-      已用: Math.min(Number(ev.已用) || 0, Number(ev.总回合) || 0),
-      总回合: Number(ev.总回合) || 0, 已完成: !!ev.已完成
-    } : null
-  };
+  return { 正冷却: Number(j.正冷却) || 0, 负冷却: Number(j.负冷却) || 0 };
 }
   /* 时钟指纹用的文本：把脚本自己会删掉的东西先抠干净。
 
@@ -4630,7 +4713,7 @@ function judgeTrackLine(ch) {
   }
 
 
-  async function runMoonCalculation() {
+  async function runMoonCalculation(created = [], view, sample) {
     try {
       const scope = captureMoonChat();
       if (!isMoonChatCurrent(scope)) return;
@@ -4675,21 +4758,19 @@ function judgeTrackLine(ch) {
       const world = statData.世界 || (statData.世界 = { 时间: '2000年01月01日 · 星期六 · 00:00', _内部流逝天数: 0, _上次推进时间: '2000年01月01日 · 星期六 · 00:00' });
       const mode = getCurrentMode();
       const latestAi = getLatestAiMessage();
-      const latestAiText = latestAi && latestAi.msg ? String(latestAi.msg.mes || '') : '';
+      const latestAiText = sample?.body ?? (latestAi && latestAi.msg ? String(latestAi.msg.mes || '') : '');
       const activeCharNames = Object.keys(chars).filter(function(k) {
         return k !== '示例角色' && k !== 'You' && k !== '你' && chars[k] && !isCharSkeleton(chars[k]);
       });
-      /* 副本期间的 tick 与判定已经在函数开头处理过（那里不依赖 stat_data）。
-         这里只保留一个标志，用来关掉事件导演。 */
-      /* 时钟推进。以前副本里整段跳过（怕 _回合 被吃），现在必须走：
-         规则怪谈的通关门槛是「存活多长时间」，而存活时间就挂在这个时钟上。
-         没角色的空档楼层仍然不推 —— 但副本里例外：队友可能全阵亡了，
-         时间照走，不然倒计时会冻在原地。 */
-      if (activeCharNames.length > 0 || inDungeon) {
+      // 普通剧情不依赖任何角色档案。开场白已经在 onGenerationEnd 排除。
+      if (!latestAi || latestAi.msg.is_system) return;
+      if (view === undefined && !inDungeon) view = moonDirectorView(statData);
+      {
         ensureWorldClockFields(world);
         const clockSig = latestAi ? 'f' + latestAi.idx + ':' + stableFeatureHash(normalizeClockSigText(latestAiText)) : 't:' + String(world.时间 || '');
         // 同一楼层只推进一次时钟，避免 message_received 与 generation_ended 重复结算
-        if (world._lastClockSig !== clockSig) {
+        if (world._lastClockSig !== clockSig && world._lastClockFloor !== latestAi.idx) {
+          world._lastClockFloor = latestAi.idx;
           /* _回合 是主线的计数，副本不吃它 —— 副本自己按回合记在 run 里 */
           if (!inDungeon) world._回合 = Math.max(0, Math.floor(Number(world._回合) || 0)) + 1;
           const clockInfo = advanceWorldClock(world, latestAiText);
@@ -4711,9 +4792,6 @@ function judgeTrackLine(ch) {
           }
         }
       }
-      // 还没有任何有效角色（开场白楼层 / 空档）时，本轮不算一回合，也不结算好感
-      // 否则玩家一句话都没说，回合数先跳了 1、角色们还各自结算了一轮
-      if (activeCharNames.length === 0) return;
       const currentTime = world.时间 || '';
       // 时钟已经推进，先处理到期周期，再结算本轮好感度，避免跨周后仍吃旧周额度。
       const countdownActions = checkAllCountdowns(statData);
@@ -4725,19 +4803,11 @@ function judgeTrackLine(ch) {
          长得和「AI 没写标签」一模一样，玩家会以为脚本没跑。 */
       const cooldownChars = [];
       const gateLogs = [];
-      const eventLogs = [];
       const achievementRequests = [];
       const endingRequests = [];
       /* 指纹和时钟走同一套归一化：两边口径不一致，就会出现「时钟认了、判定不认」
          或者反过来 —— 同一楼层被算两遍。 */
       const turnSignature = latestAi ? String(latestAi.idx) + ':' + stableFeatureHash(normalizeClockSigText(latestAiText)) : stableFeatureHash(String(currentTime));
-      /* 成就闸门（以前 isMajor 一律给成就：dice>=15 就有 25%，再叠加判定间隔，频率高得离谱）。
-         现在只有三种情况能解锁：彩蛋（1d20=20）、主线节点事件、重大事件里掷到 19/20。
-         另外每个角色有冷却，同一角色 60 回合内最多解锁一次，避免「一晚上拿三个」。 */
-      const ACHV_MIN_DICE = 19;
-      const ACHV_COOLDOWN_TURNS = 60;
-      const turnNo = Math.max(0, Math.floor(Number(world && world._回合) || 0));
-
       /* v5.21.2：老标签 [Sylveina|L|+|3.5] 废弃，逐轮结算只剩判定标签一条通道。
          这里不再解析它的数值；正则仍在 60-listeners 里负责把正文中的残留标签剥掉，
          否则老存档里 AI 惯性写出来的标签会直接显示给玩家。 */
@@ -4746,9 +4816,6 @@ function judgeTrackLine(ch) {
          注入只教 AI 写 [Sylveina|…]，解析器又把维度默认成 'E'，
          于是 P / I 永远等不到属于自己的那条标签，状态卡上两个数从建档起就没变过。 */
       const parsedDimTags = (typeof extractAllDimTags === 'function') ? extractAllDimTags(latestAiText) : [];
-      /* 事件标签单独收一份。它决定「这一场值多少钱」：
-         AI 声明类型 / 回合数 / 心情，脚本按预算摊到每一回合（见 47-eventscore.js）。 */
-      const parsedEventTags = (typeof extractAllEventTags === 'function') ? extractAllEventTags(latestAiText) : [];
       /* 判定标签：AI 只描述「这轮发生了什么」（类型 / 心情 / 方向 / 程度 / 依据），
          数值由 47-judge.js 算。这是 v5.20.0 的主通道。 */
       const parsedJudgeTags = (typeof extractAllJudgeTags === 'function') ? extractAllJudgeTags(latestAiText) : [];
@@ -4775,13 +4842,20 @@ function judgeTrackLine(ch) {
       });
       const firstMeetTagOwner = firstMeetPending.length ? firstMeetPending[0] : null;
 
-      let wbEntries = [];
-      try { wbEntries = await getAllWorldbookEntries(); } catch (e) {}
-      if (!isMoonChatCurrent(scope)) return;
+      if (!inDungeon && view && !view.paused && view.revision === moonDirectorRevision && moonDirectorEnabled() && world._eventState?.最后楼层 !== latestAi.idx) {
+        if (!isMoonChatCurrent(scope)) return;
+        try {
+          const title = parseMoonPhaseBlocks(latestAiText).world.事件;
+          const award = view.revision === moonDirectorRevision && moonDirectorEnabled() && (!view.bookKey || moonBooksCurrent(view.bookKey))
+            ? processEventSystem(statData, view, latestAi.idx, title, moonDirectorTimeline(), moonDirectorRule()) : null;
+          if (award) achievementRequests.push(award);
+        } catch (e) { console.warn('[月相] 全局事件推进失败', e); }
+      }
 
       for (const name of activeCharNames) {
         const ch = chars[name];
-        if (!ch || isCharSkeleton(ch)) continue;
+        // 首次建档的初值已含本轮事实。即使模型多写判定，也不能在同轮再算一次。
+        if (!isMoonArchiveReady(ch) || created.includes(name)) continue;
         if (!ch._quota) ch._quota = {};
         const oldRBeforeTurn = Number(ch.阶段值) || 0;
         const oldEBeforeTurn = Number(ch.好感度) || 0;
@@ -4824,12 +4898,9 @@ function judgeTrackLine(ch) {
         let judgeApplied = null;
         if (typeof applyJudge === 'function' && typeof pickJudgeTagForCharacter === 'function') {
           const jTag = judgeAssign[name] || null;
-          const evTag = (typeof pickEventTagForCharacter === 'function')
-            ? pickEventTagForCharacter(parsedEventTags, name, activeCharNames.length, primaryTarget) : null;
           const jFloor = latestAi ? Number(latestAi.idx) : -1;
-          /* 没有判定标签也要推进事件：事件进度是脚本的事，不能因为模型漏写一行就停住 */
-          if (jTag || evTag || (ch._judge && ch._judge.事件 && ch._judge.事件.名)) {
-            judgeApplied = applyJudge(ch, jTag, evTag, mode, { floorIdx: jFloor, sig: turnSignature });
+          if (jTag) {
+            judgeApplied = applyJudge(ch, jTag, mode, { floorIdx: jFloor, sig: turnSignature });
             if (judgeApplied && judgeApplied.dup) {
               judgeApplied = null;                       // 已结算过，别再动
             } else if (judgeApplied) {
@@ -4952,7 +5023,7 @@ function judgeTrackLine(ch) {
             if (!ch._quota._dimSig || typeof ch._quota._dimSig !== 'object') ch._quota._dimSig = {};
             for (const dt of dimTags) {
               if (ch._quota._dimSig[dt.dimension] === turnSignature) continue;
-              const esTypeD = (ch._quota._eventState && ch._quota._eventState.事件类型) || '';
+              const esTypeD = judgeAssign[name]?.type || dt.eventType || '日常';
               const resolvedD = (esTypeD === '重大' || esTypeD === '彩蛋') ? '重大' : (esTypeD || '日常');
               const rawBase = Math.abs(Number(dt.baseValue) || 0);
               const baseD = dt.dimension === 'I' ? Math.min(rawBase, 5) : rawBase;
@@ -5016,33 +5087,6 @@ function judgeTrackLine(ch) {
         }
 
         try {
-          /* 副本里不跑事件导演：主线的随机事件会跟副本的怪物撞在一起，
-             而且成就也一并跟着不走（副本的成就在结算时给分）。 */
-          const evt = inDungeon ? null : await processEventSystem(name, ch, currentTime, world, wbEntries);
-          if (!isMoonChatCurrent(scope)) return;
-          if (evt) {
-            eventLogs.push({ char: name, event: evt });
-            /* 成就只在「够格」的时候弹：彩蛋和主线节点必给（这两类本来就稀有），
-               普通随机事件必须掷到 19/20 才算，且同一角色有冷却。 */
-            const esForAchv = (ch._quota && ch._quota._eventState) || {};
-            const isEggUnlock = !!(evt.isEgg || evt.dice === 20);
-            const isTimelineMajor = evt.type === 'world_event' && evt.isMajor === true;
-            const strongRoll = Number(evt.dice) >= ACHV_MIN_DICE;
-            const lastAchvTurn = Number(esForAchv.上次成就回合);
-            const cooledDown = !isFinite(lastAchvTurn) || (turnNo - lastAchvTurn) >= ACHV_COOLDOWN_TURNS;
-            if (isEggUnlock || isTimelineMajor || (strongRoll && cooledDown)) {
-              esForAchv.上次成就回合 = turnNo;
-              ch._quota._eventState = esForAchv;
-              achievementRequests.push({
-                charName: name,
-                eventType: isEggUnlock ? '彩蛋事件' : '重大事件',
-                reason: isEggUnlock ? '事件骰掷出 1d20=20' : (evt.name || '世界线重大转折'),
-                key: turnSignature + '::' + name + (isEggUnlock ? '::egg' : '::major')
-              });
-            }
-          }
-        } catch (e) {}
-        try {
           const ending = isEndingTriggerCondition(name, ch, latestAiText, latestAi ? latestAi.idx : -1);
           if (ending.triggered) endingRequests.push({ charName: name, charData: ch, ending: ending });
         } catch (e) {}
@@ -5065,11 +5109,8 @@ function judgeTrackLine(ch) {
           try { toast('《' + request.charName + '》可以进行周目结算了 —— 系统面板 → 人物图鉴与存档 → 回忆与结局，点「结算这一局」', 'success'); } catch (e) {}
         }
       });
-      // 两类提醒共用一个提示位置。同一回合分别写入会让剧情事件覆盖初见、破门或冷战。
-      if (gateLogs.length || eventLogs.length) {
-        try {
-          injectGateNotice(gateLogs.concat(eventLogs.map(function(x) { return { type: 'event_update', char: x.char, event: x.event }; })));
-        } catch (e) {}
+      if (gateLogs.length) {
+        try { injectGateNotice(gateLogs); } catch (e) {}
       }
       if (changedChars.length) {
         try {
@@ -5093,142 +5134,413 @@ function judgeTrackLine(ch) {
       try { reverseMaybeRefreshShelves(false); } catch (e) {}
       try { reverseCheckAchievements(statData); } catch (e) {}
       try { reverseTickTasks(statData, changedChars); } catch (e) {}
-      try { refreshPanel(); } catch (e) {}
       try {
         saveLastSettle({
           at: Date.now(),
           floor: latestAi ? Number(latestAi.idx) : -1,
           turn: Math.max(0, Math.floor(Number(world._回合) || 0)),
           tags: parsedJudgeTags.length,
+          matched: Object.keys(judgeAssign),
+          receipt: sample?.receipt || null,
+          created: created.slice(),
+          hasBlock: parseMoonPhaseBlocks(latestAiText).hasBlock,
           changed: changedChars.map(function(c) { return { name: c.name, field: c.field, delta: c.delta, newValue: c.newValue }; }),
           cooldown: cooldownChars.slice(),
           blocked: weeklyBlockedChars.slice(),
           clamp: statData._最后推进 && statData._最后推进.是否拦截 ? String(statData._最后推进.来源 || '') : ''
         });
       } catch (e) {}
+      try { refreshPanel(); } catch (e) {}
       /* 把这一轮实际生效的增量交回去：正文里那个数值徽章要按它改写，
          否则玩家看到「▲ +3」、状态卡只涨 1.5，第一反应就是脚本坏了。 */
       return { countdownActions: countdownActions, changedChars: changedChars, weeklyBlockedChars: weeklyBlockedChars };
     } catch (e) { try { console.warn('[Doki] 计算流程异常：', e); } catch (e2) {} return null; }
   }
 
-  function processEventSystem(charName, ch, currentTimeStr, worldStat, worldbookEntries) {
-    return new Promise(function(resolve) {
-      try {
-        const currentDate = parseGameTime(currentTimeStr);
-        if (!currentDate) { resolve(null); return; }
-        if (!ch._quota) ch._quota = {};
-        let eventState = ch._quota._eventState || {};
-        if (eventState.当前事件 === undefined) eventState.当前事件 = '';
-        if (eventState.事件类型 === undefined) eventState.事件类型 = '';
-        if (eventState.剩余回合 === undefined) eventState.剩余回合 = 0;
-        if (eventState.冷却回合 === undefined) eventState.冷却回合 = 0;
-        if (eventState.强制日常期 === undefined) eventState.强制日常期 = 0;
-        if (eventState.上次投掷内部天数 === undefined) eventState.上次投掷内部天数 = 0;
-        if (eventState.上次大事件内部天数 === undefined) eventState.上次大事件内部天数 = 0;
-        const worldGameDay = Number(worldStat && worldStat._游戏日) || Math.floor(Number(worldStat && worldStat._内部流逝天数) || 0);
-        const worldInternalDays = worldGameDay;
-        const turnNo = Math.max(0, Math.floor(Number(worldStat && worldStat._回合) || 0));
-        const pacing = getEventPacing();
-        // 短线节拍（日常/重大事件）按「回合」，长线冷却按「游戏日」
-        // daily/major 是事件占用回合数，judgeEvery 是两次判定间隔回合，majorCdDays 是重大事件冷却天数
-        const rules = {
-          Adi: { daily: 8, major: 15, cd: 3, judgeEvery: 12, majorCdDays: 5 },
-          And: { daily: 5, major: 10, cd: 3, judgeEvery: 10, majorCdDays: 4 },
-          All: { daily: 3, major: 5, cd: 3, judgeEvery: 8, majorCdDays: 3 }
-        };
-        const rule = rules[pacing] || rules.And;
-        // 旧存档平滑迁移：回合/游戏日字段缺失时以当前值为基准，避免出现「跨版本立刻连出事件」
-        if (eventState.上次投掷回合 === undefined || !isFinite(Number(eventState.上次投掷回合))) eventState.上次投掷回合 = turnNo;
-        if (eventState.上次大事件游戏日 === undefined || !isFinite(Number(eventState.上次大事件游戏日))) eventState.上次大事件游戏日 = worldGameDay;
-        eventState.上次投掷回合 = Number(eventState.上次投掷回合) || 0;
-        eventState.上次大事件游戏日 = Number(eventState.上次大事件游戏日) || 0;
-        const entries = Array.isArray(worldbookEntries) ? worldbookEntries : [];
-        /* 时间线总开关：关掉就整条链路都不读（连世界书里现成的时间线也不读），
-           存着的条目原样留着，玩家想再开就再开。判据只有 timelineActiveEvents 一处。 */
-        const timelineEvents = timelineActiveEvents(entries);
-        let completed = ch._quota._timelineCompleted || [];
-        if (!Array.isArray(completed)) completed = [];
-        let triggeredTimeline = null;
-        for (const evt of timelineEvents) {
-          if (evt.done) continue;
-          if (completed.indexOf(evt.name) >= 0) continue;
-          const eventTime = parseGameTime(evt.time);
-          if (eventTime && currentDate.getTime() >= eventTime.getTime()) { triggeredTimeline = { name: evt.name, isMajor: evt.isMajor }; break; }
-        }
-        if (triggeredTimeline) {
-          completed.push(triggeredTimeline.name);
-          ch._quota._timelineCompleted = completed;
-          try { markTimelineDoneByName(triggeredTimeline.name); } catch (e) {}
-          eventState.当前事件 = triggeredTimeline.name;
-          eventState.事件类型 = triggeredTimeline.isMajor ? '重大' : '日常';
-          eventState.剩余回合 = triggeredTimeline.isMajor ? rule.major : rule.daily;
-          eventState.冷却回合 = 0; eventState.强制日常期 = 0;
-          if (triggeredTimeline.isMajor) eventState.上次大事件内部天数 = worldInternalDays;
-          ch._quota._eventState = eventState;
-          resolve({ type: 'world_event', name: eventState.当前事件, isMajor: triggeredTimeline.isMajor, rounds: eventState.剩余回合 });
-          return;
-        }
-        if (eventState.当前事件 && eventState.剩余回合 > 0) {
-          eventState.剩余回合 -= 1;
-          if (eventState.剩余回合 <= 0) {
-            eventState.当前事件 = ''; eventState.事件类型 = ''; eventState.冷却回合 = rule.cd;
-            ch._quota._eventState = eventState;
-            resolve({ type: 'event_end', name: '事件结束', cd: rule.cd });
-            return;
-          }
-          ch._quota._eventState = eventState;
-          resolve({ type: 'event_progress', name: eventState.当前事件, remaining: eventState.剩余回合 });
-          return;
-        }
-        if (eventState.冷却回合 > 0) {
-          eventState.冷却回合 -= 1;
-          ch._quota._eventState = eventState;
-          resolve({ type: 'cooldown', remaining: eventState.冷却回合 });
-          return;
-        }
-        const JUDGE_INTERVAL = rule.judgeEvery;
-        // 兜底：长时间没判定（例如回合计数被外部重置），强制清空日常期重新投
-        if (turnNo - eventState.上次投掷回合 >= JUDGE_INTERVAL * 12) { eventState.强制日常期 = 0; eventState.上次投掷回合 = turnNo; }
-        if (eventState.强制日常期 > 0) {
-          eventState.强制日常期 -= 1; eventState.上次投掷回合 = turnNo;
-          eventState.当前事件 = '强制日常事件'; eventState.事件类型 = '日常'; eventState.剩余回合 = rule.daily;
-          ch._quota._eventState = eventState;
-          resolve({ type: 'new_event', name: eventState.当前事件, isMajor: false, rounds: eventState.剩余回合 });
-          return;
-        }
-        const turnsSinceLastRoll = turnNo - eventState.上次投掷回合;
-        if (turnsSinceLastRoll < JUDGE_INTERVAL) { resolve(null); return; }
-        let nextTimelineDate = null;
-        for (const evt of timelineEvents) {
-          if (evt.done) continue;
-          if (completed.indexOf(evt.name) >= 0) continue;
-          const eventTime = parseGameTime(evt.time);
-          if (eventTime && eventTime.getTime() > currentDate.getTime()) { if (!nextTimelineDate || eventTime.getTime() < nextTimelineDate.getTime()) nextTimelineDate = eventTime; }
-        }
-        let daysToNextTimeline = Infinity;
-        if (nextTimelineDate) daysToNextTimeline = (nextTimelineDate.getTime() - currentDate.getTime()) / 86400000;
-        eventState._距离主线天数 = daysToNextTimeline;
-        const canMajor = (worldGameDay - eventState.上次大事件游戏日) >= rule.majorCdDays;
-        const forbidMajor = daysToNextTimeline <= 30;
-        let isMajor = false; let isEgg = false; let eventName = '随机事件';
-        const dice = Math.floor(Math.random() * 20) + 1;
-        if (dice === 20) { isEgg = true; eventName = '彩蛋事件'; }
-        else if (dice >= 15) {
-          if (!canMajor || forbidMajor) { isMajor = false; eventName = forbidMajor ? '日常事件（主线临近）' : '日常事件（大事件冷却中）'; }
-          else { isMajor = true; eventName = '重大事件'; eventState.上次大事件游戏日 = worldGameDay; eventState.强制日常期 = 3; }
-        } else { isMajor = false; eventName = '日常事件'; }
-        eventState.当前事件 = eventName;
-        eventState.事件类型 = isEgg ? '彩蛋' : (isMajor ? '重大' : '日常');
-        eventState.剩余回合 = isEgg ? 5 : (isMajor ? rule.major : rule.daily);
-        eventState.上次投掷回合 = turnNo;
-        eventState.上次投掷内部天数 = worldGameDay;
-        ch._quota._eventState = eventState;
-        resolve({ type: 'new_event', name: eventName, isMajor: isMajor, isEgg: isEgg, dice: dice, rounds: eventState.剩余回合, forbidMajor: forbidMajor });
-      } catch (e) { resolve(null); }
+  /* 事件导演只作用于本聊天世界。生成前只读计划，收到真实回复后才扣回合、标记时间线。 */
+  const MOON_DIRECTOR_MARK = '【月相·全局事件导演】';
+  const MOON_DIRECTOR_RULES = {
+    Adi: { daily: 8, major: 15, cd: 3, interval: 12, majorDays: 5 },
+    And: { daily: 5, major: 10, cd: 3, interval: 10, majorDays: 4 },
+    All: { daily: 3, major: 5, cd: 3, interval: 8, majorDays: 3 }
+  };
+  function moonDirectorRule() { return MOON_DIRECTOR_RULES[getEventPacing()] || MOON_DIRECTOR_RULES.And; }
+
+  // 方向只提供叙事机会，不指定角色、行为或结果。具体事件名可从本轮世界段接收。
+  const MOON_DIRECTIONS = {
+    日常: [
+      ['计划有变', '从已有安排中找一处可以自然变化的小细节，让相关的人有机会一起应对。'],
+      ['旧事有了回音', '接住前文一件未办完的小事，让它在当前场景里有一点新进展。'],
+      ['意外的交集', '让眼前的环境或共同需求给不同立场的人带来一次自然的交集。'],
+      ['新的发现', '把场景中一个容易忽略的细节变成有用的信息，给玩家一个可以追问的机会。']
+    ],
+    重大: [
+      ['局势转变', '让已有矛盾或伏笔产生实际影响，呈现两种都说得通的选择和各自的代价。'],
+      ['共同难题', '让已经存在的目标遇到现实阻力，给相关各方留下协作、分歧或退出的余地。']
+    ],
+    彩蛋: [['意外插曲', '用符合世界观的巧合带出反差或轻松的瞬间，保留原有冲突和人物分寸。']]
+  };
+
+  // 本局偏好单独保存，避免结算过程中把开关和剧情进度相互覆盖。
+  let moonDirectorRevision = 0;
+  let refreshDirectorPrompts = null;
+  const moonDirectorSession = new Map();
+  function moonDirectorEnabled() {
+    const key = getChatStateKey();
+    if (!key) return false;
+    const pref = 'moon_event_director_' + key;
+    const meta = getSTCtx()?.chatMetadata;
+    if (typeof meta?.[pref] === 'boolean') return meta[pref];
+    if (moonDirectorSession.has(key)) return moonDirectorSession.get(key);
+    try { return getStorage()?.getItem(pref) !== '0'; } catch (e) { return true; }
+  }
+
+  function toggleMoonDirector() {
+    const key = getChatStateKey();
+    if (!key) { toast('请先打开聊天。', 'info'); return; }
+    const enabled = !moonDirectorEnabled();
+    const pref = 'moon_event_director_' + key;
+    const ctx = getSTCtx();
+    moonDirectorSession.set(key, enabled);
+    try { getStorage()?.setItem(pref, enabled ? '1' : '0'); } catch (e) {}
+    if (ctx?.chatMetadata) {
+      ctx.chatMetadata[pref] = enabled;
+      if (typeof ctx.saveMetadata === 'function') queueMetadataSave(ctx).catch(function() {
+        toast('导演开关已切换，未能同步到聊天文件。', 'warning');
+      });
+    }
+    // 旧请求已经发出时无法撤回，但它的回复不会扣除关停后的回合。
+    moonDirectorRevision++;
+    callSetPrompt(PROMPT_KEY + '_director', '', 0, 0, false);
+    if (refreshDirectorPrompts) refreshDirectorPrompts();
+    refreshPanel();
+    toast(enabled ? '本聊天已开启事件导演，从下一轮继续。' : '本聊天已关闭事件导演。进度已保留，建档与好感照常。', 'info');
+  }
+
+  function moonDirectorPause() {
+    if (!moonDirectorEnabled()) return '本聊天已关闭事件导演';
+    if (moonEndingActive()) return '结局或后日谈进行中';
+    if (typeof dungeonIsOn === 'function' && dungeonIsOn()) return '副本进行中';
+    if (isReverseModeOn() && reverseEventPauseState().active) return '攻略任务进行中';
+    return '';
+  }
+
+  // 同一张卡共享手动保存的时间表。实际触发记录归当前聊天，允许同名事件出现在不同日期。
+  function moonTimelineKey(e) { return JSON.stringify([e.name, e.time]); }
+  function moonTimelineHistory(stat) {
+    const world = stat.世界 || {};
+    const names = new Set(Array.isArray(world._timelineCompleted) ? world._timelineCompleted : []);
+    if (!world._eventState) {
+      Object.values(stat.角色 || {}).forEach(function(ch) {
+        const old = ch?._quota?._timelineCompleted;
+        if (Array.isArray(old)) old.forEach(function(name) { names.add(name); });
+      });
+    }
+    return names;
+  }
+  function moonTimelineDone(e, completed) {
+    if (completed.has(moonTimelineKey(e)) || completed.has(e.name)) return true;
+    // 兼容原版把「【标题】正文（重大）」整体当成节点名的记录。
+    if (e.detail && completed.has(moonTimelineKey({name:e.detail.slice(0,80),time:e.time}))) return true;
+    return false;
+  }
+
+  let moonTimelineCache = null;
+  let moonBookRequest = null;
+  let moonBookGeneration = 0;
+  function moonBookScope() {
+    return { chat:captureMoonChat(), card:moonBoundCardKey(), generation:moonBookGeneration };
+  }
+  function moonBooksCurrent(key) {
+    return !!key && key.generation === moonBookGeneration && isMoonChatCurrent(key.chat) && key.card === moonBoundCardKey();
+  }
+  function moonCurrentTimelineBooks() {
+    return moonBooksCurrent(moonTimelineCache?.key) ? moonTimelineCache : null;
+  }
+  function moonInvalidateTimeline() {
+    moonBookGeneration++;
+    moonBookRequest = null;
+    moonTimelineCache = null;
+  }
+  async function moonLoadCardTimeline(force) {
+    const key = moonBookScope();
+    if (!key.chat.key) return null;
+    const cached = moonCurrentTimelineBooks();
+    if (!force && cached && Date.now() - cached.at < (cached.unavailable ? 5000 : 60000)) return cached;
+    if (moonBooksCurrent(moonBookRequest?.key)) return moonBookRequest.task;
+    const request = {key};
+    moonBookRequest = request;
+    request.task = (async function() {
+      let data;
+      try { data = await moonReadBoundBooks(key.chat, false); }
+      catch (e) { data = {names:[],entries:[],unavailable:true}; }
+      if (!moonBooksCurrent(key) || moonBookRequest !== request) return null;
+      const entries = data.entries.filter(function(e) { return e.enabled !== false && e.bookEnabled !== false && data.names.includes(e.bookName); });
+      moonTimelineCache = {key, names:data.names, entries, unavailable:data.unavailable, at:Date.now()};
+      return moonTimelineCache;
+    })();
+    try { return await request.task; }
+    finally { if (moonBookRequest === request) moonBookRequest = null; }
+  }
+  function moonDirectorTimeline() {
+    if (getSettings().timelineEnabled === false) return [];
+    return timelineActiveEvents(moonCurrentTimelineBooks()?.entries || []);
+  }
+  function moonTimelineBookLabel(data) {
+    if (!data) return '尚未读取当前卡的绑定书';
+    if (!data.names.length) return data.unavailable ? '暂时无法读取角色卡绑定信息' : '当前卡没有绑定世界书';
+    const n = _parseWorldbookTimelineEvents(data.entries).length;
+    return '绑定书「' + data.names.join('、') + '」 · 识别 ' + n + ' 个日期节点' + (data.unavailable ? ' · 部分书未能读取' : '');
+  }
+  function moonTlIdentity(e) {
+    const date = parseGameTime(e.time);
+    return JSON.stringify([String(e.name || '').trim(),date ? date.getTime() : e.time]);
+  }
+  function moonPlotLine(value, max) {
+    return String(value || '').replace(/[\r\n\t]+/g,' ').replace(/\{\{/g,'｛｛').replace(/\}\}/g,'｝｝').trim().slice(0,max);
+  }
+
+  function moonStartScene(es, source, type, name, direction, total) {
+    moonClearScene(es);
+    es.来源 = source;
+    es.事件类型 = type;
+    es.当前事件 = name;
+    es.方向 = direction;
+    es.总回合 = es.剩余回合 = total;
+    es.冷却回合 = 0;
+    es.上次投掷回合 = es.导演回合;
+    delete es.节点时间;
+    delete es.事件骰;
+  }
+
+  function moonInitialDirector(stat, completed, rule) {
+    const world = stat.世界 || {};
+    if (world._eventState) return Object.assign({}, world._eventState);
+    // 老版每人一条。只沿用一个未结束事件，优先已触发的时间线，再按级别和最近进度选。
+    const previous = Object.values(stat.角色 || {}).map(function(ch) { return ch?._quota?._eventState; }).filter(Boolean);
+    const rank = function(e) { return completed.has(e.当前事件) ? 3 : e.事件类型 === '重大' ? 2 : e.事件类型 === '彩蛋' ? 1 : 0; };
+    const active = previous.filter(function(e) { return e.当前事件 && Number(e.剩余回合) > 0; })
+      .sort(function(a,b) { return rank(b) - rank(a) || (Number(b.上次投掷回合) || 0) - (Number(a.上次投掷回合) || 0); })[0];
+    const es = { 导演回合: Number(world._回合) || 0, 冷却回合: 0, 强制日常期: 0, 上次大事件游戏日: 0 };
+    if (active) {
+      const remain = Number(active.剩余回合);
+      moonStartScene(es, 'legacy', active.事件类型 || '日常', String(active.当前事件),
+        '承接前文已经发生的事，让同一场面的后果逐步显现。', remain);
+      es.强制日常期 = Number(active.强制日常期) || 0;
+      es.上次大事件游戏日 = Number(active.上次大事件游戏日) || 0;
+    } else {
+      moonStartScene(es, 'opening', '日常', '顺着当前局势展开',
+        '从玩家刚才的行动或前文悬而未决的事出发，让场面出现一个可回应的变化。保留原有剧情，不重开故事。', rule.daily);
+    }
+    return es;
+  }
+
+  // 方案按聊天保存，世界进度随结算一起落盘。选中方案之前不消耗任何回合。
+  const MOON_OUTLINE_KEY = 'moon_director_outlines_v1';
+  function moonOutlines() {
+    const list = readChatFeatureValue(MOON_OUTLINE_KEY, []);
+    return Array.isArray(list) ? list.filter(function(p) {
+      return p && typeof p.id === 'string' && Array.isArray(p.events) && p.events.length &&
+        p.events.every(function(e) { return e && e.title && e.direction; });
+    }) : [];
+  }
+  function moonOutlineIndex(es, item) {
+    return Math.max(0,Math.floor(Number(es?.大纲进度?.[item.id]) || 0));
+  }
+  function moonClearScene(es) {
+    es.来源 = es.当前事件 = es.事件类型 = es.方向 = '';
+    es.剩余回合 = es.总回合 = 0;
+    for (const k of ['节点时间','绑定书','大纲编号','大纲序号','大纲总数','事件骰']) delete es[k];
+  }
+  function moonFindSceneRecord(es, events) {
+    return events.find(function(e) {
+      return e.name === es.当前事件 && e.time === es.节点时间 && (!es.绑定书 || e.bookName === es.绑定书);
     });
   }
-  /* ───────────────────────────────────────────────────────── */
+  function moonDueScene(es, world, events, completed, rule) {
+    if (es.来源 === 'timeline' && es.剩余回合 > 0) return;
+    const now = parseGameTime(world.时间);
+    if (!now) return;
+    const due = events.find(function(e) {
+      const date = parseGameTime(e.time);
+      return date && date <= now && !moonTimelineDone(e, completed);
+    });
+    if (!due) return;
+    if (es.来源 === 'outline' && es.剩余回合 > 0) {
+      es.挂起大纲 = { id:es.大纲编号, step:es.大纲序号, left:es.剩余回合, total:es.总回合 };
+    }
+    moonStartScene(es, 'timeline', due.isMajor ? '重大' : '日常', due.name,
+      '衔接当前场景，引出已到时间的这件事。若正文已写到它，就接着写后续影响。', due.isMajor ? rule.major : rule.daily);
+    es.节点时间 = due.time;
+    if (due.bookName) es.绑定书 = due.bookName;
+    es.强制日常期 = 0;
+    if (due.isMajor) es.上次大事件游戏日 = Number(world._游戏日) || 0;
+    completed.add(moonTimelineKey(due));
+  }
+  function moonNextGap(world, events, completed) {
+    const now = parseGameTime(world.时间);
+    if (!now) return Infinity;
+    const e = events.find(function(it) {return parseGameTime(it.time) && !moonTimelineDone(it,completed);});
+    return e ? Math.max(0,Math.ceil((parseGameTime(e.time)-now)/(getTurnMinutes()*60000))) : Infinity;
+  }
+  function moonPlanAvailable(plan, es, completed) {
+    return !plan.paused && moonOutlineIndex(es,plan) < plan.events.length &&
+      (!plan.after || moonTimelineDone(plan.after, completed));
+  }
+  function moonScheduleScene(es,world,events,completed,rule) {
+    const queue = moonOutlines();
+    if (es.来源 === 'timeline' && !moonFindSceneRecord(es,events)) {
+      // 解绑或临时关闭时间线时，不能把旧书内容再送给模型。恢复时只按同一来源的节点接续。
+      es.暂存主线 = { 当前事件:es.当前事件, 节点时间:es.节点时间, 绑定书:es.绑定书,
+        剩余回合:es.剩余回合, 总回合:es.总回合 };
+      moonClearScene(es);
+    }
+    if (es.来源 === 'outline' && !queue.some(function(p){return p.id===es.大纲编号 && !p.paused;})) {
+      if (queue.some(function(p) {return p.id===es.大纲编号;})) {
+        es.挂起大纲 = { id:es.大纲编号, step:es.大纲序号, left:es.剩余回合, total:es.总回合 };
+      }
+      moonClearScene(es);
+    }
+    if (es.暂存主线 && es.来源 !== 'timeline') {
+      const held = es.暂存主线, record = moonFindSceneRecord(held,events);
+      if (record && held.剩余回合 > 0) {
+        if (es.来源 === 'outline') es.挂起大纲 = {id:es.大纲编号,step:es.大纲序号,left:es.剩余回合,total:es.总回合};
+        moonStartScene(es,'timeline',record.isMajor?'重大':'日常',record.name,'接续此前进行到一半的主线，结合已有变化推进。',held.总回合);
+        Object.assign(es,held);
+        delete es.暂存主线;
+      }
+    }
+    moonDueScene(es, world, events, completed, rule);
+    if (es.来源 === 'timeline' || es.来源 === 'outline') return;
+    const gap = moonNextGap(world,events,completed);
+    // 紧邻主线时只过渡，不另起一场来不及演的支线。
+    if (gap <= 1 && es.来源 !== 'legacy') {
+      moonClearScene(es);
+      es.方向 = '主线时间将至。承接玩家的行动，给即将发生的变化留出入口，不另开新事件。';
+      return;
+    }
+    const available = queue.filter(function(p){return moonPlanAvailable(p,es,completed);});
+    const held = es.挂起大纲;
+    const plan = available.find(function(p){return p.id === held?.id;}) || available[0];
+    if (!plan) return;
+    const index = moonOutlineIndex(es,plan);
+    const step = plan.events[index];
+    const resume = held && held.id === plan.id && held.step === index + 1;
+    const length = resume ? held.total : Math.min(rule.daily, gap);
+    moonStartScene(es,'outline','大纲',step.title,step.direction,length);
+    es.大纲编号 = plan.id;
+    es.大纲序号 = index+1;
+    es.大纲总数 = plan.events.length;
+    if (resume) {
+      es.剩余回合 = held.left;
+      delete es.挂起大纲;
+      es.方向 = '接回先前被打断的线索，结合主线造成的变化继续，不重演开场。' + es.方向;
+    }
+  }
+
+  function moonDirectorView(stat) {
+    const world = stat.世界 || {};
+    const rule = moonDirectorRule();
+    const completed = moonTimelineHistory(stat);
+    const es = moonInitialDirector(stat, completed, rule);
+    const paused = moonDirectorPause();
+    const events = paused ? [] : moonDirectorTimeline();
+    if (!paused) moonScheduleScene(es, world, events, completed, rule);
+    const live = es.来源 === 'timeline' ? moonFindSceneRecord(es,events) : null;
+    const next = events.find(function(e) { return parseGameTime(e.time) && !moonTimelineDone(e, completed); });
+    const remaining = Math.max(0, Number(es.剩余回合) || 0);
+    const total = Math.max(remaining, Number(es.总回合) || 0);
+    const phase = !remaining ? '过渡' : remaining === 1 ? '收束' : remaining === total ? '铺垫' : '展开';
+    const cooldown = Math.max(0, Number(es.冷却回合) || 0);
+    return {
+      state: es, completed, paused, remaining, total, phase, cooldown, revision: moonDirectorRevision,
+      bookKey:moonBookScope(), detail:live?.detail || '',
+      wait: remaining ? 0 : Math.max(cooldown, rule.interval - (es.导演回合 - es.上次投掷回合)) || 0,
+      name: es.当前事件 || '', source: es.来源 || '', type: es.事件类型 || '',
+      direction: es.方向 || '让上一段的影响自然延续，留出空间回应玩家，不急着另起冲突。',
+      nextName: next?.name || '', nextTime: next?.time || ''
+    };
+  }
+
+  function moonDirectorPrompt(view) {
+    if (!view || view.paused) return '';
+    const lines = [MOON_DIRECTOR_MARK + '整场剧情只有一个方向。由你结合世界观、人设和玩家选择创作具体情节、参与者、对白和结果。'];
+    if (view.name) {
+      lines.push((view.source === 'timeline' ? '时间线节点（' + view.state.节点时间 + '）' : view.type + '方向') +
+        '「' + view.name + '」 · ' + view.phase + '，含本轮还剩 ' + view.remaining + ' 回合。');
+    }
+    if (view.source === 'outline') {
+      lines.push('玩家大纲的当前事件（第 ' + view.state.大纲序号 + ' / ' + view.state.大纲总数 + ' 件）。只推进这一件，不擅自完成下一件。收束时让本阶段的局势变化落地，给玩家保留选择。');
+    }
+    if (view.detail) lines.push('本节点的剧情资料：'+moonPlotLine(view.detail,450));
+    lines.push(view.direction);
+    if (view.phase === '展开') lines.push('顺着上一轮已经出现的变化往前写，不要再开一次相同的场。');
+    if (view.phase === '收束') lines.push('本轮让这段变化有一个阶段性结果，未决选择交给玩家。');
+    const now = parseGameTime(readMvuLatest()?.stat_data?.世界?.时间);
+    const next = parseGameTime(view.nextTime);
+    if (now && next && next > now && next - now <= 9 * 86400000) {
+      lines.push('未来节点「' + view.nextName + '」在' + view.nextTime + '，可埋伏笔，不提前触发。');
+    }
+    lines.push('可以牵动多名角色，也可以只写局势变化。不要给每人另开故事线、强拉离场者或替玩家决定。各人的判定只看实际互动，正文不提导演与回合。');
+    if (view.phase === '铺垫' && ['opening', 'random'].includes(view.source)) {
+      lines.push('如正文已形成具体事件，可在状态块世界地点下方、所有角色段之前写一次“事件=本场简短标题”。角色段不写事件。');
+    }
+    return lines.join('\n').replace(/\{\{/g,'｛｛').replace(/\}\}/g,'｝｝');
+  }
+
+  // 仅推进一次已演出的场景。开场、预览和重复的生成回调都不消耗进度。
+  function processEventSystem(stat, view, floor, title, events, rule) {
+    const world = stat.世界;
+    if (!view || view.paused || world._eventState?.最后楼层 === floor) return null;
+    const es = Object.assign({}, view.state);
+    const completed = new Set(view.completed);
+    const gameDay = Number(world._游戏日) || Math.floor(Number(world._内部流逝天数) || 0);
+    const first = es.剩余回合 > 0 && es.剩余回合 === es.总回合;
+    if (first && title && (es.来源 === 'opening' || es.来源 === 'random')) es.当前事件 = title;
+    es.最后楼层 = floor;
+    es.导演回合 = (Number(es.导演回合) || 0) + 1;
+    let award = null;
+    if (first && ((es.来源 === 'timeline' && es.事件类型 === '重大') || es.事件骰 === 20 ||
+        (es.事件骰 >= 19 && (es.上次成就回合 == null || es.导演回合 - es.上次成就回合 >= 60)))) {
+      award = { charName: '全局剧情', eventType: es.事件类型 + '事件', reason: es.当前事件,
+        key: 'director::' + es.上次投掷回合 + '::' + floor };
+      es.上次成就回合 = es.导演回合;
+    }
+    if (es.剩余回合 > 0) {
+      es.剩余回合--;
+      if (!es.剩余回合) {
+        if (es.来源 === 'outline' && es.大纲编号) {
+          es.大纲进度 = {...es.大纲进度, [es.大纲编号]:es.大纲序号};
+        }
+        moonClearScene(es);
+        es.冷却回合 = rule.cd;
+      }
+    } else if (es.冷却回合 > 0) es.冷却回合--;
+    // 本轮中跨过的日期在下一轮演出。多个到期节点按时间顺序排队，不互相挤掉。
+    moonDueScene(es, world, events, completed, rule);
+    const gap = moonNextGap(world,events,completed);
+    if (!es.剩余回合 && !es.冷却回合 && gap>1 && es.导演回合 - es.上次投掷回合 >= rule.interval &&
+        !moonOutlines().some(function(plan){return moonPlanAvailable(plan,es,completed);})) {
+      const now = parseGameTime(world.时间);
+      const near = now && events.some(function(e) {
+        const date = parseGameTime(e.time);
+        return date && date > now && date - now <= 30 * 86400000 && !moonTimelineDone(e, completed);
+      });
+      const dice = es.强制日常期 > 0 ? 0 : Math.floor(Math.random() * 20) + 1;
+      const major = dice >= 15 && dice < 20 && !near && gameDay - (es.上次大事件游戏日 || 0) >= rule.majorDays;
+      const type = dice === 20 ? '彩蛋' : major ? '重大' : '日常';
+      if (es.强制日常期 > 0) es.强制日常期--;
+      if (major) { es.上次大事件游戏日 = gameDay; es.强制日常期 = 3; }
+      const pool = MOON_DIRECTIONS[type];
+      const choice = pool[(Number(es.场次) || 0) % pool.length];
+      es.场次 = (Number(es.场次) || 0) + 1;
+      moonStartScene(es, 'random', type, choice[0], choice[1], Math.min(gap,major ? rule.major : type === '彩蛋' ? 5 : rule.daily));
+      es.事件骰 = dice;
+    }
+    world._eventState = es;
+    world._timelineCompleted = Array.from(completed);
+    return award;
+  }
 /* 51-settle-log.js —— 「上一轮到底结没结算」留痕 + 面板底部那两行说明
 
    玩家最常见的困惑是「我回复了，好感没动，是不是脚本没跑」。
@@ -5266,8 +5578,8 @@ function judgeTrackLine(ch) {
 
 /* 面板底部那两行说明：上一轮结算 + 本轮注入量。
    数据源是上面两个 key 和 16-inject 的 _injectReport，渲染细节留在这一处。 */
-function renderSettleTraceHtml(ch) {
-  const name = String((ch && (ch.名字 || ch.姓名)) || '').trim();
+function renderSettleTraceHtml(ch, selectedName) {
+  const name = String(selectedName || (ch && (ch.名字 || ch.姓名)) || '').trim();
   /* 玩家还没发过消息、对面也没回过：根本没有「上一轮」，
      不能拿旧记录去指责 AI 漏写判定，也不显示还没发生的注入记录。 */
   if (typeof countAiReplies === 'function' && countAiReplies() < 1) {
@@ -5284,18 +5596,36 @@ function renderSettleTraceHtml(ch) {
     /* 冷却要按角色挑出来：同一轮里 A 被锁、B 涨了分，状态卡停在 B 上时
        不该让玩家看到「结算了，但 A 没有变化」这种含糊话。 */
     const myCd = (rec && rec.cooldown) ? rec.cooldown.filter(function(s) {
-      return !name || String(s).indexOf(name) === 0;
+      return !name || String(s).startsWith(name+'（');
     }) : [];
     if (!rec) {
       text = '还没有结算记录：这一局还没跑过一轮完整结算';
+    } else if (rec.created && rec.created.includes(name)) {
+      text = floorTxt + '已收到建档，初始值已保存。下轮起按判定结算。';
+      color = '#6ee7b7';
+    } else if (!name && rec.receipt?.needsBoot && !rec.created?.length) {
+      text = floorTxt + (rec.hasBlock ? '收到状态块，本轮没有新建档。' : '没读到状态块。') + '下轮会继续提示建档。';
+      color = '#fbbf24';
+    } else if (moonWaitingForArchive(ch) && getSettings().autoBootstrap !== false) {
+      text = floorTxt + (rec.hasBlock ? '已收到状态块，仍缺有效建档。' : '未收到有效建档。') + '下轮继续提醒。';
+      color = '#fbbf24';
+    } else if (name && Array.isArray(rec.matched) && !rec.matched.includes(name) && !rec.changed?.some(function(c){return c.name===name;})) {
+      const r=rec.receipt;
+      color='#fbbf24';
+      if (isCharAway(ch)) { text=floorTxt+'本轮离场，未结算该角色。';color='#94a3b8'; }
+      else if(rec.tags>0) text=floorTxt+'收到判定，但未匹配到「'+name+'」。请核对角色正名。';
+      else if(r?.hasJudgeField) text=floorTxt+'收到判定行，但方向或依据无法解析。';
+      else if(rec.hasBlock) text=floorTxt+'收到了状态块，缺少判定行。';
+      else if(r?.hasHeader) text=floorTxt+'状态块不完整，请检查截断或输出正则。';
+      else text=floorTxt+'回复中未读到状态块，无法判定。';
     } else if (myCd.length) {
       /* 冷却和「漏写标签」在面板上必须分得开：都是 +0，但一个是脚本按规则拦，
          一个是 AI 没按格式写。混成一句话，玩家会一直去改自己的写法。 */
       text = floorTxt + myCd.join('、') + '，本轮 +0';
       color = '#7dd3fc';
-    } else if (rec.blocked && rec.blocked.length && rec.blocked.some(function(s) { return !name || String(s).indexOf(name) >= 0; })) {
+    } else if (rec.blocked && rec.blocked.length && rec.blocked.some(function(s) { return !name || String(s).startsWith(name+'（'); })) {
       /* 封顶 / 触底 / 规则拦截：数值本身没动，但原因和「漏写标签」完全不同，必须单说 */
-      const mineB = rec.blocked.filter(function(s) { return !name || String(s).indexOf(name) >= 0; });
+      const mineB = rec.blocked.filter(function(s) { return !name || String(s).startsWith(name+'（'); });
       text = floorTxt + mineB.join('、') + '，本轮 +0';
       color = '#fbbf24';
     } else if (rec.changed && rec.changed.length) {
@@ -5312,20 +5642,21 @@ function renderSettleTraceHtml(ch) {
       text = floorTxt + '已收到判定标签，本轮判为「无变化」（+0）';
       color = '#94a3b8';
     } else {
-      text = floorTxt + '没检测到判定标签 —— AI 这轮没按格式写，不是脚本没跑';
+      text = floorTxt + (rec.hasBlock ? '已收到状态块，没有可结算的判定。' : '未检测到有效的 [MoonPhase] 状态块或判定。');
       color = '#fbbf24';
     }
     settleHtml = '<div class="mp-lcd-settle" style="margin-top:6px;font-size:10.5px;line-height:1.5;color:' + color + ';">' + lcdEscape(text) + '</div>';
   } catch (e) {}
   let injectHtml = '';
   try {
-    const rep = getInjectReport();
-    const n = (rep && rep.items) ? rep.items.length : 0;
-    const total = (rep && rep.total) ? rep.total : 0;
-    const badPos = (rep && rep.items || []).filter(function(it) { return it.pos !== 0 && it.pos !== 1 && it.pos !== 2; });
-    injectHtml = '<div class="mp-lcd-inject" style="margin-top:4px;font-size:10px;color:' + (n ? '#94a3b8' : '#fbbf24') + ';">' +
-      (n ? ('已注入 prompt：' + n + ' 段 / ' + total + ' 字') : '还没有注入记录：发一句话之后再看') +
-      (badPos.length ? ' · ⚠ ' + badPos.length + ' 段位置不合法（会被酒馆丢掉）' : '') + '</div>';
+    const r = loadLastSettle()?.receipt;
+    let msg = '上轮没有请求核验记录';
+    if (r) {
+      msg = r.checked ? r.stage+'已核对完整格式'+(r.repaired?' · 已补入缺失提示':r.reordered?' · 已移至末尾':'') : '未捕获本轮请求，无法确认提示是否送出';
+      if (r.streamRecovered) msg += ' · 已从流式回复恢复状态块';
+      if (r.checked && name && r.expected?.includes(name)) msg += ' · 已要求该角色判定';
+    }
+    injectHtml = '<div class="mp-lcd-inject" style="margin-top:4px;font-size:11px;line-height:1.5;color:inherit;">'+lcdEscape(msg)+'</div>';
   } catch (e) {}
   return settleHtml + injectHtml;
 }
@@ -5476,32 +5807,54 @@ function renderSettleTraceHtml(ch) {
   }
 
   function setupListeners() {
+    const disposers = [];
     const trySubscribe = function(eventName, handler) {
-      const lower = eventName.toLowerCase(); const upper = eventName.toUpperCase();
-      // 酒馆助手的 eventOn 允许自定义事件，订阅拼错的名字也不会报错。
-      // CHAT_CHANGED 实际发出的是 chat_id_changed，助手和原生入口都先解析事件表。
+      const upper = eventName.toUpperCase();
       const ctx = getSTCtx();
-      const et = mainWin.event_types || window.event_types || (ctx && ctx.eventTypes);
+      const et = ctx?.eventTypes || mainWin.event_types || window.event_types;
       const helper = typeof tavern_events !== 'undefined' ? tavern_events : window.tavern_events;
-      const mappedKey = (helper && helper[upper]) || (et && (et[upper] || et[lower])) ||
-        (upper === 'CHAT_CHANGED' ? 'chat_id_changed' : lower);
-      try { if (typeof eventOn === 'function') { eventOn(mappedKey, handler); return true; } } catch (e) {}
+      const fallback = upper === 'CHAT_CHANGED' ? 'chat_id_changed' : upper === 'GENERATION_AFTER_COMMANDS' ? upper : eventName;
+      const mappedKey = (et && (et[upper] || et[eventName])) || (helper && helper[upper]) || fallback;
+      const es = ctx?.eventSource || mainWin.eventSource || window.eventSource;
+      // 原生监听可直接修改 ST 本次请求。只订阅一次；脚本被关闭时注销原生监听。
+      function nativeSubscribe() {
+        if (!es || typeof es.on !== 'function') return false;
+        es.on(mappedKey, handler);
+        disposers.push(function() {
+          if (typeof es.removeListener === 'function') es.removeListener(mappedKey, handler);
+          else if (typeof es.off === 'function') es.off(mappedKey, handler);
+        });
+        return true;
+      }
       try {
-        const es = mainWin.eventSource || window.eventSource || (ctx && ctx.eventSource);
-        if (es && typeof es.on === 'function') {
-          es.on(mappedKey, handler); return true;
+        if (['chat_completion_prompt_ready','generate_after_data','chat_completion_settings_ready','stream_token_received'].includes(eventName) &&
+          (es?.removeListener || es?.off) && nativeSubscribe()) return true;
+      } catch (e) {}
+      try {
+        if (typeof eventOn === 'function') {
+          const listener = eventOn(mappedKey, handler);
+          if (listener && typeof listener.stop === 'function') disposers.push(function() { listener.stop(); });
+          return true;
         }
       } catch (e) {}
-      return false;
+      try { return nativeSubscribe(); } catch (e) { return false; }
     };
-    /* 后台静默生成（成就命名、小抄重写、摘要、时间线）也是 GENERATION_STARTED，
-       类型是 quiet。它要的是 JSON，不是剧情——把我们那七节规则塞进去只会让它跑偏，
-       还白烧 token。所以 quiet 轮把注入全撤掉，正常轮再注回来。 */
+    let turn = null;
+    let sentView = null;
+    let pendingSettings = null;
+    let lastReceived = null;
     let _quietTurn = false;
+    function endMoonTurn() { turn = null; pendingSettings=null; _quietTurn = false; }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function() {
+      moonInvalidateTimeline();
+      endMoonTurn();
+      disposers.splice(0).forEach(function(stop) { try { stop(); } catch (e) {} });
+      clearMoonPrompts();
+    }, { once: true });
     trySubscribe('worldinfo_entries_loaded', function(lores) {
       try {
         if (!Array.isArray(lores)) return lores;
-        /* 记录本轮真正被酒馆激活的世界书条目，供新登场角色识别与时间线优先扫描使用 */
+        /* 记录本轮真正被酒馆激活的世界书条目，只供新登场角色等功能使用，不能作为时间线来源 */
         try {
           const snap = [];
           for (let li = 0; li < lores.length; li++) {
@@ -5560,11 +5913,17 @@ function renderSettleTraceHtml(ch) {
     });
     // 普通对话不弹街机：generation_started 是酒馆「每次 AI 生成回复」的事件。
     // 街机只由月相自己发起的长任务打开（见 callOpeningModel / 首次自检）。
-    trySubscribe('message_received', function() {
+    trySubscribe('message_received', function(index, type) {
       const scope = captureMoonChat();
-      if (!isMoonChatCurrent(scope)) return;
+      if (!isMoonChatCurrent(scope) || _quietTurn || ['quiet', 'impersonate', 'first_message'].includes(type)) return;
+      const latest = getLatestAiMessage();
+      if (!latest || latest.msg.is_system || (Number.isInteger(index) && index !== latest.idx)) return;
+      // 同一条回复可能被重复通知，清洗后的正文也要认作同一条，不能顶掉建档回执。
+      const signature = latest.idx + ':' + stableFeatureHash(normalizeClockSigText(latest.msg.mes));
+      if (!sentView && lastReceived && isMoonChatCurrent(lastReceived.scope) && lastReceived.signature === signature) return;
+      lastReceived = { scope, signature };
       isWaitingForExtraModel = false;
-      _quietTurn = false;
+      endMoonTurn();
       // 终幕 / 后日谈导演指令只作用于玩家发起结算后的那一轮生成。
       // 旧实现只在成功渲染 [GalgameEnding|...] 时清空，AI 若没输出合规标签，
       // 这条「最高优先级」指令会一直留在后续每轮 prompt 里，导致持续写结局 / 后日谈。
@@ -5572,13 +5931,13 @@ function renderSettleTraceHtml(ch) {
         callSetPrompt(PROMPT_KEY + '_ending_director', '', 0, 0, false);
         callSetPrompt(PROMPT_KEY + '_epilogue_director', '', 0, 0, false);
       } catch (e) {}
-      onGenerationEnd().then(function() {
+      const current = sentView && isMoonChatCurrent(sentView.scope) ? sentView : null;
+      const view = current ? current.view : undefined;
+      const sample = moonCaptureReply(latest,current);
+      sentView = null;
+      onGenerationEnd(view,sample).then(function() {
         if (!isMoonChatCurrent(scope)) return;
-        /* 回复处理完（变量已落盘）就立刻把下一轮要用的心声提醒写进去。
-           为什么不在 chat_completion_prompt_ready 里只注一次：那个事件在部分酒馆 /
-           酒馆助手版本里是「prompt 已经拼好」才触发，这时候改 extension_prompts
-           对本次请求已经晚了；提前一轮注入不依赖那个时序。 */
-        try { injectVoiceTagReminder(); } catch (e) {}
+        if (!turn && !_quietTurn) primeMoonChat();
       }).catch(function(e) { try { console.warn('[Doki] 回复后处理失败：', e); } catch (ignore) {} });
       // Galgame 沉浸层：只记记忆、接收第三方图片、刷新展示，不碰聊天记录
       try { onGalMessageReceived(galLatestAiIndex()); } catch (e) {}
@@ -5588,7 +5947,9 @@ function renderSettleTraceHtml(ch) {
     });
     /* generation_ended 比 message_received 更早一点点到，两个都挂上、内部去抖；
        有些酒馆版本没有这个事件，trySubscribe 订阅失败就只剩上面那一条。 */
+    trySubscribe('generation_stopped', function() { sentView = null; endMoonTurn(); });
     trySubscribe('generation_ended', function() {
+      endMoonTurn();
       try { if (typeof pocketAfterAiReply === 'function') pocketAfterAiReply('generation_ended'); } catch (e) {}
     });
     trySubscribe('character_message_rendered', function() {
@@ -5602,79 +5963,167 @@ function renderSettleTraceHtml(ch) {
     trySubscribe('mag_variable_update_ended', function() {
       isWaitingForExtraModel = false;
     });
-    /* ── 注入时序 ────────────────────────────────────────────────────────────
-       这一段以前只挂在 chat_completion_prompt_ready 上，而新版酒馆是「prompt 已经拼好」
-       才发这个事件——在这里写 extension_prompts，只对下一轮有效，第一轮干脆是空的。
-       现在主通道换成 generation_started（酒馆在拼 prompt **之前**发它），
-       prompt_ready 只留作兜底 + 把最后一句贴到 chat 末尾。 */
-    function runPromptInjectionSequence() {
-      if (!getChatStateKey()) { clearMoonPrompts(); _voiceTailNote = ''; return; }
-      /* 先清空「本轮注入了什么」的记录，再按顺序注；核心规则和词条放到最后，
-         这样它们能读到这一轮别人都往 prompt 里塞了些什么。 */
-      try { resetRoundInjectedText(); } catch (e) {}
-      injectCardModeNotice();
-      injectEventPrompt();
-      /* 攻略模式：角色侧那份「只存在于她心里」的提示。玩家侧永远不进 prompt。 */
-      try { injectReversePrompt(); } catch (e) {}
-      /* 副本：进本后顶掉常规状态段（好感冻结、世界时间冻结在这里说清楚） */
-      try { if (typeof injectDungeonPrompt === 'function') injectDungeonPrompt(); } catch (e) {}
-      injectFanficEnhanceNotice();
-      injectEnabledBios();
-      injectUserBio();
-      /* 月相自有世界书：酒馆只认识它自己目录里的书，
-         存在脚本里这些得自己拼进 prompt，否则玩家编辑半天等于没写。 */
-      try { injectMoonWorldbookPrompt(); } catch (e) {}
-      if (loadAnchor()) { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); }
-      injectCorePrompt();
-      injectGlossaryPrompt();
-      // 剧情记忆：三模式互斥，非内置时这里只会把旧注入清空
-      try { injectGalMemoryPrompt(); } catch (e) {}
-      // 放在最后注入，防止旧小抄/旧摘要把当前关系事实覆盖掉。
-      try { injectRelationshipFactsPrompt(); } catch (e) {}
-      // 掌机金手指转写的那本《后宫王神宠秘籍》：玩家点了金手指才有内容，没点就是空。
-      try { injectPocketWorldBook(); } catch (e) {}
-      /* 开局建档：表里没有档案时，注一段「在正文之后顺手把档案写出来」的指令。
-         放在心声提醒之前 —— 那一句是真正的最后一条，模型更容易记住。 */
-      try { if (typeof injectBootstrapPrompt === 'function') injectBootstrapPrompt(); } catch (e) {}
-      // 真正的最后一条：心声标签提醒。
-      try { injectVoiceTagReminder(); } catch (e) {}
-      try { saveInjectReport(); } catch (e) {}
-    }
-    /* 拼 prompt 之前：这一轮的规则必须在这时候就位。 */
-    let _lastInjectAt = 0;
-    trySubscribe('generation_started', function(type) {
-      if (String(type || '') === 'quiet') {
-        _quietTurn = true;
-        try { clearMoonPrompts(); } catch (e) {}
-        return;
+    // 在当前聊天中途启用不会再收到 CHAT_CHANGED。挂载时先预备，真正生成时按最新档案重建。
+    function prepareMoonOutput(scope) {
+      if (!isMoonChatCurrent(scope)) return null;
+      if (moonEndingActive()) {
+        callSetPrompt(PROMPT_KEY + '_director', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_bootstrap', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false);
+        return null;
       }
-      _quietTurn = false;
+      armBootstrapIfNeeded('inject');
+      const plan = moonRoundPlan();
+      const note = injectVoiceTagReminder(plan);
+      let evidence = '', compact = '';
+      if (plan.needsBoot) {
+        try {
+          const profiles = readMoonOpeningProfiles();
+          evidence = buildMoonEvidence(plan, profiles, false);
+          compact = buildMoonEvidence(plan, profiles, true);
+        } catch (e) { console.warn('[月相] 未能读取建档人设', e); }
+      }
+      injectBootstrapPrompt(plan, evidence);
+      let view = null, director = '';
       try {
-        runPromptInjectionSequence();
-        _lastInjectAt = Date.now();
-      } catch (e) {}
-    });
-    /* prompt 已拼好：正常情况下紧接着 generation_started 触发，
-       1.5 秒内重复跑一遍整条注入链（二十来个 injector、每个都要读存档拼文本）
-       纯属浪费，还会把这个窗口里的值再算一次。只有老版酒馆没发 generation_started 时
-       才在这里补注 —— 那种情况下 _lastInjectAt 还是很久以前的值。
-       心声那句无论如何都要贴到 chat 末尾。 */
-    trySubscribe('chat_completion_prompt_ready', function(chatData) {
+        view = moonDirectorView(readMvuLatest().stat_data);
+        director = moonDirectorPrompt(view);
+      } catch (e) { console.warn('[月相] 生成剧情指引失败', e); }
+      callSetPrompt(PROMPT_KEY + '_director', director, 0, 0, false);
+      return { scope: scope, note: note, evidence: compact, director: director, view: view, expect: plan.present.slice(), boot:plan.needsBoot };
+    }
+    function warmTimeline() {
+      if (!getChatStateKey() || moonDirectorPause() || getSettings().timelineEnabled === false) return;
+      const key = moonBookScope();
+      moonLoadCardTimeline(false).then(function(data) {
+        if(!data || !moonBooksCurrent(key) || turn || sentView || _quietTurn || moonDirectorPause())return;
+        callSetPrompt(PROMPT_KEY+'_director',moonDirectorPrompt(moonDirectorView(readMvuLatest().stat_data)),0,0,false);
+      }).catch(function(e) {console.warn('[月相] 读取当前卡时间线失败',e);});
+    }
+    function bindingChanged() {
+      moonInvalidateTimeline();
+      callSetPrompt(PROMPT_KEY+'_director','',0,0,false);
+      warmTimeline();
+    }
+    ['worldinfo_settings_updated','worldinfo_updated','character_edited'].forEach(function(ev){trySubscribe(ev,bindingChanged);});
+    function primeMoonChat() {
+      if (turn || _quietTurn || !getChatStateKey()) return;
+      try { prepareMoonOutput(captureMoonChat()); warmTimeline(); }
+      catch (e) { console.warn('[月相] 预备状态块失败', e); }
+    }
+    refreshDirectorPrompts = function() {
       if (_quietTurn) return;
-      if (Date.now() - _lastInjectAt > 1500) {
-        try { runPromptInjectionSequence(); _lastInjectAt = Date.now(); } catch (e) {}
+      // 即刻撤掉通用规则、词条里的相关引导。已排队的请求不能用补注把导演加回来。
+      if (turn) { turn.director = ''; turn.view = null; }
+      if (sentView) sentView.view = null;
+      if (_injectReport.items.some(function(i) { return i.key === CORE_PROMPT_KEY; })) injectCorePrompt();
+      if (_injectReport.items.some(function(i) { return i.key === GLOSSARY_PROMPT_KEY; })) injectGlossaryPrompt();
+      if (!turn && moonDirectorEnabled()) primeMoonChat();
+      saveInjectReport();
+    };
+    function runPromptInjectionSequence(scope) {
+      resetRoundInjectedText();
+      // 某条可选规则异常时不得中断本轮建档与格式提醒。
+      function run(fn) {
+        try { fn(); } catch (e) { console.warn('[月相] 提示注入失败', fn.name, e); }
       }
-      try { injectTailIntoFinalChat(chatData, typeof getVoiceTailNote === 'function' ? getVoiceTailNote() : ''); } catch (e) {}
+      if (!moonEndingActive()) {
+        run(injectCardModeNotice);
+        run(injectEventPrompt);
+      } else {
+        callSetPrompt(PROMPT_KEY + '_cardmode', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
+      }
+      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectEnabledBios,
+        injectUserBio, injectMoonWorldbookPrompt].forEach(run);
+      run(function restoreAnchor() { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); });
+      [injectCorePrompt, injectGlossaryPrompt, injectGalMemoryPrompt,
+        injectRelationshipFactsPrompt, injectPocketWorldBook].forEach(run);
+      turn = prepareMoonOutput(scope);
+      sentView = { scope: scope, view: turn?.view || null, request:turn };
+      _injectReport.checked = false;
+      _injectReport.repaired = false;
+      saveInjectReport();
+    }
+    function startMoonTurn(type, options, dryRun) {
+      if (dryRun || options?.dryRun) return;
+      turn = null;
+      sentView = null;
+      pendingSettings=null;
+      _quietTurn = ['quiet', 'impersonate'].includes(String(type || '').toLowerCase());
+      const scope = captureMoonChat();
+      if (_quietTurn || !scope.key) { clearMoonPrompts(); return; }
+      try { runPromptInjectionSequence(scope); }
+      catch (e) { console.warn('[月相] 准备本轮提示失败', e); }
+    }
+    trySubscribe('generation_started', startMoonTurn);
+    trySubscribe('generation_after_commands', async function(type, options, dryRun) {
+      if (dryRun || options?.dryRun) return;
+      // 支持只有后一个事件的宿主，以及命令执行期间被清空的扩展提示。
+      const ep = getSTCtx()?.extensionPrompts;
+      if (!turn || !isMoonChatCurrent(turn.scope) || (ep && !ep[PROMPT_KEY + '_voice']?.value)) {
+        startMoonTurn(type, options, dryRun);
+      }
+      // 首轮也等待当前卡的定向读取。只有仍在组装的这一个正常请求可以更新提示。
+      const active = turn;
+      if (!active || moonDirectorPause() || getSettings().timelineEnabled === false) return;
+      const revision = moonDirectorRevision;
+      try {
+        const data = await moonLoadCardTimeline(false);
+        if (!data || active!==turn || !isMoonChatCurrent(active.scope) || revision!==moonDirectorRevision || moonDirectorPause()) return;
+        if(getCoreRuleMode()==='auto') injectCorePrompt();
+        active.view = moonDirectorView(readMvuLatest().stat_data);
+        active.director = moonDirectorPrompt(active.view);
+        callSetPrompt(PROMPT_KEY+'_director',active.director,0,0,false);
+        sentView = {scope:active.scope,view:active.view,request:active};
+      } catch(e) {console.warn('[月相] 本轮未能读取绑定书',e);}
     });
-    trySubscribe('message_deleted', onMessageDeletedOrSwiped);
-    trySubscribe('message_swiped', onMessageDeletedOrSwiped);
+    // 现代 ST 的 generateRaw 也发 ready，但只有正常 Generate 会发 after_data。
+    // 避免斜杠命令内嵌的独立请求在普通轮开始后误收本聊天的人设。
+    function checkPreparedRequest(data,field) {
+      if (!turn || !verifyMoonPrompt(turn,data,field))return;
+      // ST 发送前会复制 messages 数组，但保留消息对象。只跟踪本次普通生成，避免把人设补进并发的独立请求。
+      if (Array.isArray(data[field])) {
+        const refs = new WeakSet(data[field].filter(function(m){return m && typeof m==='object';}));
+        pendingSettings = {request:turn, refs};
+      }
+    }
+    if (!getSTCtx()?.eventTypes?.GENERATE_AFTER_DATA) {
+      trySubscribe('chat_completion_prompt_ready',function(data){
+        try { checkPreparedRequest(data,'chat'); } catch(e) { console.warn('[月相] 检查聊天请求失败',e); }
+      });
+    }
+    trySubscribe('generate_after_data',function(data,dryRun){
+      if(dryRun || data?.dryRun)return;
+      try { checkPreparedRequest(data, data?.prompt!=null?'prompt':Array.isArray(data?.messages)?'messages':'input'); }
+      catch(e){console.warn('[月相] 检查组装请求失败',e);}
+      turn=null;
+    });
+    trySubscribe('chat_completion_settings_ready',function(data){
+      const match=pendingSettings;
+      if(!match || !Array.isArray(data?.messages) || data.dryRun || data.json_schema ||
+        ['quiet','impersonate'].includes(String(data.type || '').toLowerCase()) ||
+        !data.messages.some(function(m){return m && match.refs.has(m);}))return;
+      pendingSettings=null;
+      if(!isMoonChatCurrent(match.request.scope) || sentView?.request!==match.request)return;
+      try { verifyMoonPrompt(match.request,data,'messages'); }
+      catch(e){console.warn('[月相] 检查发送参数失败',e);}
+    });
+    // ST 的原生事件提供当前已生成的完整字符串，发生在 AI 输出正则之前。仅保留当前轮的尾部。
+    trySubscribe('stream_token_received',function(text){
+      if (!sentView?.request || typeof text!=='string' || _quietTurn)return;
+      sentView.streamTail=text.slice(-24576);
+    });
+    function resetReceivedMessage() { lastReceived = null; onMessageDeletedOrSwiped(); }
+    trySubscribe('message_deleted', resetReceivedMessage);
+    trySubscribe('message_swiped', resetReceivedMessage);
     trySubscribe('chat_changed', function(chatId) {
       // 先让旧任务失效。即使 A → B → A，旧 A 的模型结果也不能写回。
       const epoch = ++moonChatEpoch;
       moonAwaitingId = moonId(chatId);
-      _quietTurn = false;
-      _lastInjectAt = 0;
-      _voiceTailNote = '';
+      sentView = null;
+      moonInvalidateTimeline();
+      endMoonTurn();
       _endingFlowArmedAt = 0;
       clearMoonPrompts();
       resetRoundInjectedText();
@@ -5695,6 +6144,9 @@ function renderSettleTraceHtml(ch) {
           return;
         }
         moonAwaitingId = '';
+        // 部分宿主在切换回调结束后才换入实际聊天头。预读过早会把旧版缓存认领到临时文件。
+        // 若玩家立即发言，生成事件会同步准备本轮提示。
+        afterMoonChat(scope, function() { if (!sentView) primeMoonChat(); }, 0);
         refreshMoonChatUI();
         scheduleChatOpen(scope);
       }
@@ -5735,6 +6187,7 @@ function renderSettleTraceHtml(ch) {
       later(function() { refreshMessageSkins(); }, 1400);
       later(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
     }
+    primeMoonChat();
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 600);
     setTimeout(function() { try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {} }, 1500);
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 2200);
@@ -5779,10 +6232,9 @@ function renderSettleTraceHtml(ch) {
       const tailEnd = Math.max(lastNorm ? lastNorm.end : -1, lastJudgeEnd);
       if (tailEnd >= 0) {
         const suffix = mes.slice(tailEnd);
-        const backendPattern = /(?:^|\r?\n)\s*(?:角色\.[^\r\n=]+=[^\r\n]*|世界\.时间=[^\r\n]*|<UpdateVariable>[\s\S]*?<\/UpdateVariable>|<StatusPlaceHolderImpl\s*\/>)/i;
         const alreadyHasPlaceholder = /^\s*\r?\n\s*s\s*$/.test(suffix);
         const isAtEnd = /^\s*$/.test(suffix);
-        if (backendPattern.test(suffix) || (isAtEnd && !alreadyHasPlaceholder)) {
+        if (isAtEnd && !alreadyHasPlaceholder) {
           const cleanPrefix = mes.slice(0, tailEnd).replace(/[ \t]+$/, '');
           mes = cleanPrefix + '\ns';
           changed = true;
@@ -6438,9 +6890,15 @@ function renderSettleTraceHtml(ch) {
     scheduleSkinRefresh({ onlyLast: true });
   }
 
-  async function onGenerationEnd() {
+  async function onGenerationEnd(view,sample) {
     const scope = captureMoonChat();
-    if (!isMoonChatCurrent(scope)) return;
+    const received = getLatestAiMessage();
+    function stillCurrent() {
+      if (!received || !isMoonChatCurrent(scope)) return false;
+      const latest = getLatestAiMessage();
+      return latest && latest.idx === received.idx && latest.msg === received.msg;
+    }
+    if (!stillCurrent()) return;
     /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
     if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
@@ -6451,15 +6909,16 @@ function renderSettleTraceHtml(ch) {
     //    （必须先于 ①：否则后台变量和后面的掷骰都找不到角色，整轮被跳过）
     //    真人物名单由主 AI 按注入指令判断并在回复标签里给出；
     //    这里只处理单人卡卡名骨架 / AI 标签里点到的角色。
-    try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    try { await autoBootstrapCharacter('first-reply',sample); } catch (e) {}
+    if (!stillCurrent()) return;
     /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
        先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
-    try { await tickBootstrapAfterReply(); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    const created = [];
+    try { await tickBootstrapAfterReply(created,sample); } catch (e) {}
+    if (!stillCurrent()) return;
     // ① 等建档落盘后再摄入本轮后台变量，避免新角色的旧快照覆盖刚收到的心声。
-    try { await applyBackendVariablesFromLatest(); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    try { await applyBackendVariablesFromLatest(sample); } catch (e) {}
+    if (!stillCurrent()) return;
     /* 攻略模式：四件事都放在标签清洗之前 —— 先处理正文，再动标签。
        ① 任务板「[板]标题|说明|奖励|回合|进度」：收进待接取池，然后把这一整行删掉
           （玩家不该看见它，否则像在读后台日志）；
@@ -6489,32 +6948,32 @@ function renderSettleTraceHtml(ch) {
     afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
-    afterMoonChat(scope, function() {
-      let _calcOut = null;
-      Promise.resolve(runMoonCalculation()).then(async function(calcResult) {
-        if (!isMoonChatCurrent(scope)) return;
-        _calcOut = calcResult;
-        const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
-        const jumpInfo = await checkTimeJump();
-        if (!isMoonChatCurrent(scope)) return;
-        if (jumpInfo) { injectTimeJump(jumpInfo); }
-        else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
-        injectCountdownActions(countdownActions);
-        injectEventPrompt();
-      }).catch(function(e) {
-        try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
-      }).finally(function() {
-        if (!isMoonChatCurrent(scope)) return;
-        sanitizeSylveinaRegexTail();
-        /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
-           状态栏里有最终好感度，正文不需要再挂第二遍。
-           无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
-           （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
-           标签就留在气泡里。剥标签不该依赖结算成不成功。 */
-        try { stripSylveinaTagsFromMessage(); } catch (e) {}
-        beautifySylveinaTagsInDom();
-      });
-    }, 600);
+    // 变量写入已经逐项等待完成，直接结算本轮，避免延时回调误读下一条回复。
+    if (!stillCurrent()) return;
+    try {
+      const calcResult = await runMoonCalculation(created, view,sample);
+      if (!stillCurrent()) return;
+      const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
+      const jumpInfo = await checkTimeJump();
+      if (!stillCurrent()) return;
+      if (jumpInfo) { injectTimeJump(jumpInfo); }
+      else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
+      injectCountdownActions(countdownActions);
+      injectEventPrompt();
+    } catch (e) {
+      try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
+    } finally {
+      if (!stillCurrent()) return;
+      sanitizeSylveinaRegexTail();
+      /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
+         状态栏里有最终好感度，正文不需要再挂第二遍。
+         无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
+         （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
+         标签就留在气泡里。剥标签不该依赖结算成不成功。 */
+      try { stripSylveinaTagsFromMessage(); } catch (e) {}
+      beautifySylveinaTagsInDom();
+    }
+    if (!stillCurrent()) return;
     const nowTriggered = isFateCollapseTriggered();
     const existingAnchor = loadAnchor();
     if (nowTriggered && !existingAnchor) {
@@ -6748,25 +7207,78 @@ function renderSettleTraceHtml(ch) {
       return null;
     } catch (e) { return null; }
   }
-  function collectCurrentPlayerPersona() {
-    const ctx = getSTCtx();
-    const identity = getChatPlayerIdentity();
-    let name = ''; let persona = '';
-    try { name = identity.nickname || (ctx && (ctx.name1 || ctx.name)) || ''; } catch (e) {}
-    function _pickString(v) { if (!v) return ''; if (typeof v === 'string') return v; if (typeof v === 'object') return String(v.description || v.persona || v.value || ''); return ''; }
+  // ST 的 personas[头像] 往往只有名字。只读当前身份，绝不枚举别的人设或通用设置框。
+  function moonCardFields(ctx) {
     try {
-      if (ctx) {
-        if (!persona && ctx.personas && ctx.user_avatar) { const cand = _pickString(ctx.personas[ctx.user_avatar]); if (cand && cand.trim()) persona = cand; }
-        if (!persona && ctx.personas && typeof ctx.personas === 'object') { for (const k in ctx.personas) { const cand = _pickString(ctx.personas[k]); if (cand && cand.trim()) { persona = cand; break; } } }
-        if (!persona && ctx.powerUser) { const cand = _pickString(ctx.powerUser.persona) || _pickString(ctx.powerUser.persona_description); if (cand && cand.trim()) persona = cand; }
-        if (!persona) { const cand = _pickString(ctx.persona); if (cand && cand.trim()) persona = cand; }
-        if (!persona && ctx.power_user) { const cand = _pickString(ctx.power_user.persona) || _pickString(ctx.power_user.persona_description); if (cand && cand.trim()) persona = cand; }
-      }
-      if (!persona && mainWin.power_user) { const cand = _pickString(mainWin.power_user.persona) || _pickString(mainWin.power_user.persona_description); if (cand && cand.trim()) persona = cand; }
-      if (!persona) { try { const el = mainDoc.getElementById('persona_description'); if (el && el.value) persona = String(el.value); } catch (e) {} }
-      if (!persona) { try { const boxes = mainDoc.querySelectorAll('#persona_management textarea, #user-settings-block textarea, .persona_description textarea'); for (let i = 0; i < boxes.length; i++) { const v = String(boxes[i].value || '').trim(); if (v) { persona = v; break; } } } catch (e) {} }
+      if (ctx && typeof ctx.getCharacterCardFields === 'function') return ctx.getCharacterCardFields() || {};
     } catch (e) {}
-    return { name: name || '(未命名玩家)', persona: String(persona || '').trim() };
+    return {};
+  }
+
+  function collectCurrentPlayerPersona(ctx, fields) {
+    ctx = ctx || getSTCtx() || {};
+    fields = fields || moonCardFields(ctx);
+    const name = getChatPlayerIdentity().nickname || ctx.name1 || ctx.name || '(未命名玩家)';
+    function description(v) {
+      if (v && typeof v === 'object') v = v.description || v.persona || v.value;
+      return typeof v === 'string' ? v.trim() : '';
+    }
+    const sources = [ctx.powerUserSettings, ctx.powerUser, ctx.power_user, mainWin.power_user].filter(Boolean);
+    const avatar = ctx.userAvatar || ctx.user_avatar || mainWin.user_avatar;
+    const active = avatar && ctx.personas && ctx.personas[avatar];
+    let persona = description(fields.persona);
+    for (const source of sources) {
+      if (!persona) persona = description(source.persona_description);
+    }
+    for (const source of [ctx, ...sources]) {
+      if (!persona && avatar && source.persona_descriptions) persona = description(source.persona_descriptions[avatar]);
+    }
+    if (!persona && typeof active === 'object') persona = description(active);
+    if (!persona) persona = description(ctx.persona);
+    for (const source of sources) {
+      if (!persona) persona = description(source.persona);
+    }
+    if (!persona) {
+      try { persona = description(mainDoc.getElementById('persona_description')?.value); } catch (e) {}
+    }
+    // 个别老版助手把描述字符串直接放在当前头像下。排除只有昵称的值。
+    if (!persona && typeof active === 'string' && active.trim() !== ctx.name1 && active.trim() !== name) persona = active.trim();
+    const position = sources.find(function(source) { return source.persona_description_position != null; });
+    return { name: name, persona: persona, disabled: !!position && Number(position.persona_description_position) === 9 };
+  }
+
+  function readMoonOpeningProfiles() {
+    const ctx = getSTCtx() || {};
+    const fields = moonCardFields(ctx);
+    const player = collectCurrentPlayerPersona(ctx, fields);
+    const ch = (ctx.characters && ctx.characterId != null && ctx.characters[ctx.characterId]) || {};
+    const data = ch.data || {};
+    const field = function(key, alias) {
+      return String(fields[alias || key] || ch[key] || data[key] || '').trim();
+    };
+    const selected = getEnabledUserBio();
+    const bio = String(selected?.versions?.current?.content || '').trim();
+    return {
+      playerName: player.name, stPersona: player.disabled ? '' : player.persona, bio: bio,
+      cardName: field('name') || String(ctx.name2 || ''), cardDesc: field('description'),
+      cardPersonality: field('personality'), scenario: field('scenario'),
+      opening: field('first_mes', 'firstMessage'), creatorNotes: field('creator_notes', 'creatorNotes')
+    };
+  }
+
+  // 两份长人设各留自己的额度。关系背景经常写在文末。
+  function moonProfileExcerpt(value, limit) {
+    const text = String(value || '').trim();
+    if (text.length <= limit) return text;
+    const head = Math.floor(limit * 0.6);
+    return text.slice(0, head) + '…（节选）…' + text.slice(head - limit);
+  }
+
+  function moonPlayerText(profile, limit) {
+    const p = profile;
+    if (!p.bio || !p.stPersona || p.bio === p.stPersona) return moonProfileExcerpt(p.bio || p.stPersona, limit);
+    return '本聊天小抄（冲突时优先）\n' + moonProfileExcerpt(p.bio, Math.floor(limit / 2))
+      + '\nST Persona\n' + moonProfileExcerpt(p.stPersona, Math.ceil(limit / 2));
   }
 
   function injectUserBio() {
@@ -6781,7 +7293,7 @@ function renderSettleTraceHtml(ch) {
       if (identity.nickname) lines.push('玩家在本聊天使用的昵称：' + identity.nickname + '。称呼玩家时优先使用此名；此昵称仅属于当前聊天，不得带入同角色卡的其他聊天。');
       if (content) {
         lines.push('当前聊天已选中「玩家角色小抄」。{{user}} 的演绎以本聊天选中的小抄为准。');
-        lines.push('忽略 SillyTavern Persona 面板中的 {{user}} 设定（如有）。');
+        lines.push('ST Persona 可补充与小抄不冲突的身份与经历。');
         lines.push('如遇任何冲突，一律以本聊天小抄为准。');
         lines.push('（注：角色卡、世界书、预设等其他设定照常生效。）');
         lines.push(''); lines.push(content);
@@ -21772,38 +22284,40 @@ var worldData = (rawVars && rawVars['世界']) || {};
   try { if (typeof mainWin !== 'undefined' && mainWin) mainWin.openSkinForgeDialog = openSkinForgeDialog; } catch (e) {}
 })();
   function renderEventStatusCard() {
-    const data = readMvuLatest();
-    if (!data || !data.stat_data) return '<div class="mp-lcd-empty">（暂无变量数据）</div>';
-    const chars = data.stat_data.角色 || {};
-    const world = data.stat_data.世界 || {};
-    const internalDays = Number(world._内部流逝天数) || 0;
-    const gameDay = (world._游戏日 === undefined) ? Math.floor(internalDays) : Math.floor(Number(world._游戏日) || 0);
+    const stat = readMvuLatest()?.stat_data;
+    if (!stat || !getChatStateKey()) return '<div class="mp-lcd-empty">打开聊天后查看剧情指引</div>';
+    const world = stat.世界 || {};
+    const gameDay = Math.floor(Number(world._游戏日 ?? world._内部流逝天数) || 0);
     const turnNo = Math.floor(Number(world._回合) || 0);
-    const names = Object.keys(chars).filter(function(n) { return !isCharSkeleton(chars[n]); });
-    if (names.length === 0) return '<div class="mp-lcd-empty">（暂无角色事件记录）</div>';
-    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合 · <span style="opacity:.75">' + lcdEscape(String(world.时间 || '未记录').replace(/^(\d{4})年/, '$1·')) + '</span></div>';
-    names.forEach(function(name) {
-      const ch = chars[name] || {};
-      const q = ch._quota || {};
-      const es = q._eventState || null;
-      html += '<div class="mp-lcd-event-entry"><b>' + lcdEscape(name) + '</b>';
-      const days = Number(es && es._距离主线天数);
-      if (!isNaN(days) && isFinite(days)) {
-        if (days <= 0) html += '<div>主线已触发</div>';
-        else html += '<div>主线倒计时：约 ' + Math.floor(days) + ' 天</div>';
-      }
-      if (!es) html += '<div>· 状态未初始化</div>';
-      else {
-        const cur = String(es.当前事件 || '').trim();
-        const type = String(es.事件类型 || '').trim();
-        const remain = Number(es.剩余回合) || 0;
-        const cd = Number(es.冷却回合) || 0;
-        if (cur && remain > 0) html += '<div>事件：' + lcdEscape(cur) + (type ? '（' + lcdEscape(type) + '）' : '') + ' · 剩 ' + remain + ' 回合</div>';
-        else if (cd > 0) html += '<div>冷却中 · 剩 ' + cd + ' 回合</div>';
-        else html += '<div>待触发新事件</div>';
-      }
-      html += '</div>';
-    });
+    const view = moonDirectorView(stat);
+    const source = { outline:'玩家大纲', timeline: '时间线', random: '随机事件', opening: '开局', legacy: '旧档延续' }[view.source] || '';
+    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合';
+    if (world.时间) html += ' · ' + lcdEscape(world.时间);
+    html += '</div><div class="mp-lcd-event-entry">';
+    if (!moonDirectorEnabled()) {
+      const saved = world._eventState;
+      return html + '<b>事件导演已关闭</b><div>剧情指引与时间线触发已暂停。建档和好感结算照常。</div>' +
+        (saved?.当前事件 ? '<div>已保留「' + lcdEscape(saved.当前事件) + '」 · 剩 ' + lcdEscape(saved.剩余回合) + ' 回合</div>' : '') + '</div>';
+    }
+    if (view.paused) html += '<b>暂停推进 · ' + lcdEscape(view.paused) + '</b>';
+    if (view.name) {
+      html += '<b>' + lcdEscape(view.name) + '</b>';
+      const progress = [source, view.source === 'outline' ? '事件 '+view.state.大纲序号+' / '+view.state.大纲总数 : view.type, view.phase].filter(Boolean);
+      if(view.state.绑定书) progress.push('来自 '+view.state.绑定书);
+      if (view.remaining > 0) progress.push('剩 ' + view.remaining + ' 回合（含本轮）');
+      if (progress.length) html += '<div>' + lcdEscape(progress.join(' · ')) + '</div>';
+    } else if (!view.paused) {
+      if (view.cooldown > 0) html += '<b>事件冷却 · 还剩 ' + lcdEscape(view.cooldown) + ' 回合</b>';
+      else if (view.wait > 0) html += '<b>自由互动 · ' + lcdEscape(view.wait) + ' 回合后抽取事件</b>';
+      else html += '<b>自由互动</b>';
+    }
+    if (view.direction && !view.paused) html += '<div>' + lcdEscape(view.direction) + '</div>';
+    html += '</div>';
+    if (view.state.挂起大纲 && view.source==='timeline') html+='<div class="mp-lcd-event-meta">主线结束后继续玩家大纲</div>';
+    if (view.nextName) {
+      html += '<div class="mp-lcd-event-meta">下一节点 · ' + lcdEscape(view.nextName)
+        + (view.nextTime ? '<br>' + lcdEscape(view.nextTime) : '') + '</div>';
+    }
     return html;
   }
 
@@ -21875,8 +22389,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return '<span class="mp-lcd-pixel-face" role="img" aria-label="心情 ' + lcdEscape(e) + '" title="心情：' + lcdEscape(e) + '">' + pixels.join('').replace(/./g, function(px) { return '<i class="' + (px === '#' ? 'on' : '') + '"></i>'; }) + '</span>';
   }
 
-  function renderLcdCharacterDetails(ch) {
-    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br><b>未建立档案</b><br>发出第一句话并收到回复后，才会按实际剧情建立人物档案。</div>';
+  function renderLcdCharacterDetails(ch, selectedName) {
+    if (!ch) return '<div class="mp-lcd-empty"><b>未建立档案</b><br>' +
+      (getSettings().autoBootstrap === false ? '自动建档已关闭，可使用「一键建档」。' : '收到有效的建档标签后会在这里显示角色档案。') +
+      '</div>' + renderSettleTraceHtml(null, '');
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
@@ -21890,12 +22406,12 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
       '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
       '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
-      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (ch.在场 === false ? '○ 不在场' : '● 在场') + '</span></div>' +
+      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (isCharAway(ch) ? '○ 不在场' : '● 在场') + '</span></div>' +
       '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
       playerAddressHtml +
       '<div class="mp-lcd-voice"><small>♥ 角色心声</small>' + voiceStatusHtml + '<div>' +
         (voice ? lcdEscape(voice) : '<span style="color:var(--k-lcd-muted);">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + renderSettleTraceHtml(ch) + '</div>';
+      '</div></div>' + renderSettleTraceHtml(ch, selectedName) + '</div>';
   }
 
   /* =========================================================
@@ -22514,7 +23030,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       if (getGalleryList().some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
-      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
+      const userPrompt = (charName === '全局剧情' ? '根据整个场景和实际参与者记录一次共同成就。' : '角色：' + String(charName).slice(0, 100)) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
       if (!isMoonChatCurrent(scope)) return;
@@ -22527,7 +23043,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
       }
       const item = {
         id: newFeatureId('ach'), triggerKey: triggerKey, char: String(charName),
-        title: String(result.title || '与' + charName + '的命定回响').slice(0, 80),
+        title: String(result.title || (charName === '全局剧情' ? triggerReason : '与' + charName + '的命定回响')).slice(0, 80),
         desc: String(result.desc || '在这个重要的瞬间，彼此的羁绊留下了新的印记。').slice(0, 300),
         prompt: rawPrompt.slice(0, 2500),
         uc: String(result.uc || 'worst quality, low quality, blurry, watermark').slice(0, 500),
@@ -23453,22 +23969,25 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const stat = data && data.stat_data || {};
     const world = stat.世界 || {};
     const chars = stat.角色 || {};
-    const rawNames = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    const oldTitle = cardMode === 'multi' ? getAutoBootstrapCardName() : '';
+    const rawNames = Object.keys(chars).filter(function(name) {
+      return !isCharSkeleton(chars[name]) && !(name===oldTitle && moonWaitingForArchive(chars[name]));
+    });
     /* 在场角色排在前面，不在场角色紧随其后，方便滑动查看所有已建档人物 */
     const names = rawNames.slice().sort(function(a, b) {
-      const pa = (chars[a] && chars[a].在场 !== false) ? 0 : 1;
-      const pb = (chars[b] && chars[b].在场 !== false) ? 0 : 1;
+      const pa = !isCharAway(chars[a]) ? 0 : 1;
+      const pb = !isCharAway(chars[b]) ? 0 : 1;
       return pa - pb;
     });
     const selected = names.indexOf(panel.dataset.lcdCharacter || '') >= 0 ? panel.dataset.lcdCharacter : (names[0] || '');
-    if (selected) panel.dataset.lcdCharacter = selected;
+    panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
     const hasApi = hasValidCustomAIConfig();
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
     const activeMenuKey = panel.dataset.activeMenuKey || '';
-    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '接下来', '聊天字数'];
+    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '剧情指引', '聊天字数'];
     const shortLabels = [names.length ? '档案' : '主页', '详情', '事件', '字数'];
     function calcBar(val, maxVal) {
       const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
@@ -23500,7 +24019,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
             const rV = Number(c.阶段值) || 0;
             const iV = Number(c.嫉妒值) || 0;
             const stg = getRStageFromE(eV);
-            const present = c.在场 !== false;
+            const present = !isCharAway(c);
             const voice = String(c.心声 || '').trim();
             const isFocus = name === selected;
             return '<div class="mp-lcd-dossier-card' + (isFocus ? ' is-focus' : '') + '" data-dossier-name="' + lcdEscape(name) + '">' +
@@ -23555,9 +24074,9 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="单人详情">' +
       '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
       (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
-      '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch) + '</div></section>' +
-      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="接下来">' +
-      '<div class="mp-lcd-page-title">接下来会发生什么</div><div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div></section>' +
+      '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div></section>' +
+      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="剧情指引">' +
+      '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div><div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div></section>' +
       '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="字数">' +
       '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
       '<div id="moon-token-box">点右边「刷新」开始算</div></section></div>' +
@@ -23974,27 +24493,7 @@ function reverseTickBuffs() {
 
   /* ── 提示注入（5.1 ~ 5.4） ── */
 /* ── 提示注入（5.1 ~ 5.4） ────────────────────────────── */
-/* 任务期间暂停随机事件：不改 processEventSystem 本体，换成一层拦截 */
-let _reverseEventPausePatched = false;
-function reversePatchEventPause() {
-  if (_reverseEventPausePatched) return;
-  try {
-    if (typeof processEventSystem !== 'function') return;
-    const origin = processEventSystem;
-    processEventSystem = function() {
-      try {
-        if (isReverseModeOn()) {
-          const role = getRoleState();
-          const player = getPlayerState();
-          if ((role.task && role.task.status === 'active') || (player.task && player.task.status === 'active')) return Promise.resolve(null);
-        }
-      } catch (e) {}
-      return origin.apply(null, arguments);
-    };
-    _reverseEventPausePatched = true;
-  } catch (e) {}
-}
-/* 只读诊断：随机事件暂停有没有装上、现在是不是该暂停 */
+/* 剧情指引与进度使用同一个暂停条件。 */
 function reverseEventPauseState() {
   let active = false;
   try {
@@ -24002,7 +24501,7 @@ function reverseEventPauseState() {
     const player = getPlayerState();
     active = !!((role.task && role.task.status === 'active') || (player.task && player.task.status === 'active'));
   } catch (e) {}
-  return { patched: _reverseEventPausePatched, active: active };
+  return { active: active };
 }
 function reverseBuffPromptLines(owner) {
   const list = getActiveBuffs(owner);
@@ -24023,7 +24522,6 @@ function reverseFlushTail() {
   return txt;
 }
 function injectReversePrompt() {
-  try { reversePatchEventPause(); } catch (e) {}
   try {
     if (!isReverseModeOn()) {
       callSetPrompt(REVERSE_PROMPT_KEY, '', 0, 0, false);
@@ -25361,12 +25859,10 @@ function reverseTickTasks(statData, changedChars) {
     const d = Number(c.delta) || 0;
     if (d > 0) eDelta += d;
   });
-  let anyActive = false;
   ['role', 'player'].forEach(function(who) {
     const st = who === 'player' ? getPlayerState() : getRoleState();
     const t = st.task;
     if (!t || t.status !== 'active') return;
-    anyActive = true;
     if (t.target.kind === 'turns') t.progress = rvNum(t.progress, 0) + 1;
     else if (t.target.kind === 'e' && eDelta > 0) t.progress = Math.round((rvNum(t.progress, 0) + eDelta) * 10) / 10;
     t.remaining = Math.max(0, rvNum(t.remaining, 0) - 1);
@@ -25381,21 +25877,6 @@ function reverseTickTasks(statData, changedChars) {
     }
     out[who] = who === 'player' ? getPlayerState().task : getRoleState().task;
   });
-  /* 任务期间暂停随机事件：除了拦截 processEventSystem，再把「强制日常期」顶住，
-     双保险 —— 老存档 / 拦截没装上时，事件也不会插进任务里。 */
-  if (anyActive) {
-    try {
-      const data = statData || readMvuLatest();
-      const chars = (data && data.stat_data && data.stat_data.角色) || {};
-      Object.keys(chars).forEach(function(name) {
-        const ch = chars[name];
-        if (!ch || !ch._quota) return;
-        if (!ch._quota._eventState) ch._quota._eventState = {};
-        const es = ch._quota._eventState;
-        es.强制日常期 = Math.max(1, rvNum(es.强制日常期, 0));
-      });
-    } catch (e) {}
-  }
   return out;
 }
 function reverseCompleteTask(owner) {
@@ -28268,7 +28749,7 @@ function wbCollectEntries(includeDisabled) {
 
 /* 追加到 _collectAllWorldbooks 的结果里。
    为什么要并进去：核心规则探测（判断酒馆里有没有旧版月相世界书）、
-   「从世界书搬时间线」、自检的字数统计，走的都是这一个入口。
+   「读取绑定书时间线」、自检的字数统计，走的都是这一个入口。
    不并的话，玩家在月相里自己写的书对这三处等于不存在。 */
 function wbAppendOwnBooks(target, includeDisabled) {
   if (!Array.isArray(target)) return target;
@@ -29188,6 +29669,7 @@ function wbUiBindFileInput() {
     const cardModeInfo = (typeof getCardModeInfo === 'function') ? getCardModeInfo() : { mode: getCardMode(), auto: false };
     const cardMode = cardModeInfo.mode;
     const autoBoot = getSettings().autoBootstrap !== false;
+    const directorOn = moonDirectorEnabled();
     const pacing = getEventPacing();
     const fateActive = isFateCollapseTriggered();
     const currentMeta = LUNAR_META[mode] || LUNAR_META.hell;
@@ -29341,7 +29823,7 @@ function wbUiBindFileInput() {
 
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
     const settingsCardHtml = '<div class="mp-card">' +
-      pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件节奏',
+      pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件导演',
         '<div class="mp-set-block"><div class="mp-set-title">游戏难度</div>' +
         '<div class="mp-set-desc">' + currentMeta.detail + '</div>' +
         renderDifficultyPicker(selectedLevel, false) + '</div>' +
@@ -29351,7 +29833,9 @@ function wbUiBindFileInput() {
           '<button class="mp-safelock-btn ' + (autoBoot ? 'on' : 'off') + '" id="moon-phase-autobootstrap">' + (autoBoot ? '开' : '关') + '</button>') +
         pocketRow('初见骰子', (firstMeetMode() === 'dice' ? '只看骰子：第一次见面给多少全凭运气' : '骰子 + 人设：AI 只判断Ta吃不吃你这一套，数值仍由骰子定') + (firstMeetFloorOn() ? '，没过也给 1~4 点' : ''),
           '<button class="mp-safelock-btn ' + (firstMeetMode() === 'dice' ? 'off' : 'on') + '" id="moon-phase-firstmeet">' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI') + '</button>') +
-        pocketRow('小事件来得多勤', pacing === 'Adi' ? '慢：很久才来一次' : pacing === 'All' ? '快：经常来' : '中：正常节奏',
+        pocketRow('事件导演', directorOn ? '本聊天共用一个剧情方向。关闭后保留进度，建档与好感照常。' : '本聊天已暂停剧情指引和时间线触发。随时打开可继续。',
+          '<button type="button" aria-label="本聊天的事件导演" aria-pressed="' + directorOn + '" class="mp-safelock-btn ' + (directorOn ? 'on' : 'off') + '" id="moon-phase-director">' + (directorOn ? '开' : '关') + '</button>') +
+        pocketRow('事件节奏', '整段对话共用一条剧情线。' + (pacing === 'Adi' ? '多留几轮自由互动' : pacing === 'All' ? '更快引入新事件' : '按常规间隔引入事件'),
           '<button class="mp-pacing-btn ' + pacing + '" id="moon-phase-pacing">' + (pacing === 'Adi' ? '慢' : pacing === 'All' ? '快' : '中') + '</button>') +
         pocketRow('借原作台词', fanficOn ? '会参考原作里Ta说过的话，更像本人' : '只按角色卡演，不引用原作',
           '<button class="mp-fanfic-btn' + (fanficOn ? ' on' : '') + '" id="moon-phase-fanfic">' + (fanficOn ? '开' : '关') + '</button>'),
@@ -29469,19 +29953,20 @@ function wbUiBindFileInput() {
         '</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="timeline" style="display:' + (activeMenuKey === 'timeline' ? 'block' : 'none') + '"><div class="mp-sub-label">冒险日志（可选）</div>' +
-      pocketFold('tl-list', '世界大事表', '不写也能正常玩；写了 AI 会有主线目标',
+      pocketFold('tl-list', '世界大事表', '到期主线优先，间隙衔接玩家大纲或导演事件',
         '<div class="mp-grid">' +
         '<button class="mp-btn" id="moon-phase-tl-list"><span>看看现在有什么</span><small>接下来会发生什么，能改能删</small></button>' +
         '<button class="mp-btn" id="moon-phase-tl-gen"><span>让 AI 编一份</span><small>它编完直接存进来，不用你写</small></button>' +
-        '<button class="mp-btn" id="moon-phase-scan-timeline"><span>从世界书搬</span><small>已经有现成的，搬进来就行</small></button>' +
+        '<button class="mp-btn" id="moon-phase-scan-timeline"><span>读取绑定书</span><small>只读本卡主书与附加书</small></button>' +
+        '<button class="mp-btn mp-btn-highlight" id="moon-phase-outline"><span>玩家大纲</span><small>让 AI 决定每个节点需要的事件数</small></button>' +
       '</div>' +
-      pocketRow('时间线要不要生效', getSettings().timelineEnabled === false
-        ? '已关：到点的事件也不会被触发，条目还留着'
-        : '开着：到点的大事会自动变成当前事件，AI 只负责写好看',
+      pocketRow('日期主线', getSettings().timelineEnabled === false
+        ? '已关。保留时间表，导演仍可推进不依赖日期的大纲。'
+        : directorOn ? '开着：到点的大事会交给事件导演安排' : '已开启，等本聊天恢复事件导演后再触发',
         '<button class="mp-safelock-btn ' + (getSettings().timelineEnabled === false ? 'off' : 'on') + '" id="moon-phase-tl-on">' + (getSettings().timelineEnabled === false ? '关' : '开') + '</button>') +
-      pocketRow('建档时自动扫世界书', getSettings().timelineAutoScan === false
-        ? '已关：想搬的时候自己点「从世界书搬」'
-        : '开：建档完成时扫一遍，把找到的时间线摆给你挑',
+      pocketRow('建档时提示转写', getSettings().timelineAutoScan === false
+        ? '已关：想搬的时候自己点「读取绑定书」'
+        : '开：本卡绑定书中格式不规则的时间线可选转写。标准条目随时间线自动加载。',
         '<button class="mp-safelock-btn ' + (getSettings().timelineAutoScan === false ? 'off' : 'on') + '" id="moon-phase-tl-autoscan">' + (getSettings().timelineAutoScan === false ? '关' : '开') + '</button>') +
       '<div style="height:4px;"></div>', true) +
       pocketFold('tl-edit', '自己补 / 改日期', 'AI 写漏了，或者日期读错了',
@@ -29617,7 +30102,7 @@ function wbUiBindFileInput() {
       const selectedName = panel.dataset.lcdCharacter || '';
       const latestCharacter = latestStat.角色 && latestStat.角色[selectedName];
       const characterView = panel.querySelector('.mp-lcd-character-view');
-      if (characterView) characterView.innerHTML = renderLcdCharacterDetails(latestCharacter);
+      if (characterView) characterView.innerHTML = renderLcdCharacterDetails(latestCharacter, selectedName);
       const eventView = panel.querySelector('#moon-event-status');
       if (eventView) eventView.innerHTML = renderEventStatusCard();
     }, 2500);
@@ -30044,7 +30529,7 @@ bindClick('#moon-phase-update', function() {
         const data = readMvuLatest();
         const character = data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[lcdCharacterSelect.value];
         const view = panel.querySelector('.mp-lcd-character-view');
-        if (view) view.innerHTML = renderLcdCharacterDetails(character);
+        if (view) view.innerHTML = renderLcdCharacterDetails(character, lcdCharacterSelect.value);
       });
     }
     bindClick('#moon-phase-antisl', function() {
@@ -30082,6 +30567,8 @@ bindClick('#moon-phase-update', function() {
         });
       }
     })();
+    bindClick('#moon-phase-director', toggleMoonDirector);
+    bindClick('#moon-lcd-director', toggleMoonDirector);
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
     bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
@@ -30123,11 +30610,15 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-ai-detect', function() { openAiConflictDialog(panel); });
     bindClick('#moon-token-refresh', function() { refreshTokenCard(panel); });
     setTimeout(function() { if (panel.isConnected) { try { refreshTokenCard(panel); } catch (e) {} } }, 120);
+    bindClick('#moon-phase-outline',function(){openMoonOutlineDialog(panel);});
     bindClick('#moon-phase-scan-timeline', function() { openScanTimelineDialog(panel); });
     bindClick('#moon-phase-tl-on', function() {
       const s = getSettings();
       s.timelineEnabled = s.timelineEnabled === false;
       saveSettings(s);
+      moonDirectorRevision++;
+      callSetPrompt(PROMPT_KEY + '_director','',0,0,false);
+      if(refreshDirectorPrompts)refreshDirectorPrompts();
       try { toast(s.timelineEnabled ? '时间线生效了：到点的事件会被排进剧情' : '时间线已关：条目还在，只是不再触发', 'info'); } catch (e) {}
       try { refreshPanel(); } catch (e) {}
     });
@@ -30135,7 +30626,7 @@ bindClick('#moon-phase-update', function() {
       const s = getSettings();
       s.timelineAutoScan = s.timelineAutoScan === false;
       saveSettings(s);
-      try { toast(s.timelineAutoScan ? '建档时会自动扫一遍世界书' : '已关：要搬的时候自己点「从世界书搬」', 'info'); } catch (e) {}
+      try { toast(s.timelineAutoScan ? '建档时会检查绑定书中待转写的条目' : '已关：要搬的时候自己点「读取绑定书」', 'info'); } catch (e) {}
       try { refreshPanel(); } catch (e) {}
     });
     bindClick('#moon-phase-tl-gen', function() { openTimelineGeneratorDialog(panel); });
@@ -30191,7 +30682,7 @@ bindClick('#moon-phase-update', function() {
     info('演绎规则：' + getCoreRuleHint());
     info('词条释义：' + getGlossaryHint());
     const pacingName = { Adi: 'Adagio · 柔板', And: 'Andante · 行板', All: 'Allegro · 快板' }[getEventPacing()] || getEventPacing();
-    info('推进节奏：' + pacingName);
+    info('全局事件导演 · ' + pacingName + ' · ' + (moonDirectorPause() || '按聊天推进'));
     info('同人台词补强：' + (getFanficEnhance() ? 'ON' : 'OFF'));
     info('安全锁：' + (getSafetyLock() ? 'ON' : '⚠ OFF'));
     info('锚定：' + (getAntiSL() ? 'ON' : '⚠ OFF'));
@@ -30361,16 +30852,15 @@ bindClick('#moon-phase-update', function() {
 
     lines.push('<div class="mp-log-subhead">【测试6】事件导演推进</div>');
     try {
-      const pacing = getEventPacing();
-      const rules = { Adi: { daily: 8, major: 15, cd: 3 }, And: { daily: 5, major: 10, cd: 3 }, All: { daily: 3, major: 5, cd: 3 } };
-      const rule = rules[pacing] || rules.And;
-      const mockEventState = { 当前事件: '测试事件', 事件类型: '日常', 剩余回合: 2, 冷却回合: 0 };
-      mockEventState.剩余回合 -= 1;
-      if (mockEventState.剩余回合 === 1) lines.push('✔ 事件推进仿真正确');
-      mockEventState.剩余回合 -= 1;
-      if (mockEventState.剩余回合 <= 0) { mockEventState.当前事件 = ''; mockEventState.冷却回合 = rule.cd; }
-      if (mockEventState.冷却回合 === rule.cd) lines.push('✔ 事件结束进入冷却');
-      else lines.push('✖ 事件结束仿真失败');
+      const rule = moonDirectorRule();
+      const stat = { 世界: {}, 角色: {} };
+      const view = { state: { 当前事件: '测试事件', 剩余回合: 2, 总回合: 2 }, completed: new Set() };
+      processEventSystem(stat, view, 1, '', [], rule);
+      view.state = stat.世界._eventState;
+      processEventSystem(stat, view, 1, '', [], rule);
+      lines.push(stat.世界._eventState.剩余回合 === 1 ? '✔ 空档也能推进，同一楼只算一次' : '✖ 全局剧情计数异常');
+      processEventSystem(stat, view, 2, '', [], rule);
+      lines.push(stat.世界._eventState.冷却回合 === rule.cd ? '✔ 全局事件结束进入冷却' : '✖ 事件结束仿真失败');
     } catch (e) { lines.push('✖ 事件导演仿真异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试7】LocalStorage 快照归档与回滚</div>');
@@ -30437,11 +30927,13 @@ bindClick('#moon-phase-update', function() {
           return null;
         };
         const curChars = (readMvuLatest()?.stat_data?.角色) || {};
-        const hasAnyRealChar = Object.keys(curChars).some(function(k) { return curChars[k] && !isCharSkeleton(curChars[k]); });
+        const hasAnyRealChar = Object.keys(moonReadyCharacters(curChars)).length > 0;
         const probe = [
           [PROMPT_KEY + '_core_rules', '核心规则', true],
-          [PROMPT_KEY + '_event', '状态与标签格式', hasAnyRealChar],
-          [PROMPT_KEY + '_voice', '心声提醒', hasAnyRealChar]
+          [PROMPT_KEY + '_event', '状态与标签格式', hasAnyRealChar && !moonEndingActive()],
+          [PROMPT_KEY + '_director', '全局事件导演', !moonDirectorPause()],
+          [PROMPT_KEY + '_voice', '本轮状态块提醒', !moonEndingActive()],
+          [PROMPT_KEY + '_bootstrap', '建档与双方人设', !moonEndingActive() && moonRoundPlan().needsBoot]
         ];
         const missing = [];
         const skipped = [];
@@ -30453,7 +30945,7 @@ bindClick('#moon-phase-update', function() {
           const pos = raw && typeof raw === 'object' ? Number(raw.position) : NaN;
           if (!val.trim()) {
             if (pair[2]) missing.push(pair[1]);
-            else skipped.push(pair[1] + '（尚无角色档案，首轮互动后自动注入）');
+            else skipped.push(pair[1] + '（当前不需要）');
           } else {
             sizes.push(pair[1] + ' ' + val.length + ' 字');
             if (pos === 0 || pos === 1 || pos === 2) { /* ok */ }
@@ -30463,18 +30955,18 @@ bindClick('#moon-phase-update', function() {
         if (missing.length) {
           lines.push('✖ 没进酒馆：' + missing.join('、') + '。先确认这一轮真的发过对话；仍然缺就是被别的插件或提示词管理器挤掉了。');
         } else {
-          lines.push('✔ 已进酒馆：' + (sizes.length ? sizes.join('｜') : '就绪') + (skipped.length ? '；待首轮：' + skipped.join('、') : ''));
+          lines.push('✔ 已进酒馆：' + (sizes.length ? sizes.join('｜') : '就绪') + (skipped.length ? '；已跳过：' + skipped.join('、') : ''));
         }
         if (illegal.length) {
-          lines.push('✖ 位置不合法、会被酒馆静默丢掉：' + illegal.join('、') + '。这一版已统一成 0，若仍看到说明有旧版本覆盖。');
+          lines.push('✖ 位置不合法、会被酒馆静默丢掉：' + illegal.join('、') + '。请检查是否重复启用了旧版。');
         } else {
-          lines.push('✔ 位置合法（0 = 系统提示区），不会被静默丢弃');
+          lines.push('✔ 位置合法（0 系统提示区，1 聊天记录，2 主提示词前）');
         }
         try {
           const rep = getInjectReport();
           const n = (rep && rep.items) ? rep.items.length : 0;
           lines.push(n
-            ? '✔ 本轮已写 ' + n + ' 段 / ' + (rep.total || 0) + ' 字；末尾还会再贴一条心声提醒（贴着最后一句）'
+            ? '✔ 本轮已写 ' + n + ' 段 / ' + (rep.total || 0) + ' 字' + (rep.checked ? '，已确认请求含月相提示' : '，尚未核对最终请求')
             : '· 还没有本轮写入记录：发一句话之后再看');
         } catch (e) {}
       }
@@ -30509,7 +31001,7 @@ bindClick('#moon-phase-update', function() {
     return lines.join('<br>');
   }
 
-  async function runConflictScan() {
+  async function runConflictScan(onStartup) {
     const lines = [];
     /* 这两个计数必须在这里声明：warn() 会自增 _nWarn，漏声明就是 ReferenceError，
        启动自检会直接崩成「扫描异常：_nWarn is not defined」。 */
@@ -30534,7 +31026,7 @@ bindClick('#moon-phase-update', function() {
 
     lines.push('<div class="mp-log-subhead">── 世界书条目检查 ──</div>');
     let entries = [];
-    try { entries = await getAllWorldbookEntries(); } catch (e) {}
+    try { entries = onStartup ? (moonCurrentTimelineBooks()?.entries || []) : await getAllWorldbookEntries(); } catch (e) {}
     const modeTitleMap = {};
     for (const e of entries) { if (e.title.indexOf('[Mode-') === 0) { if (!modeTitleMap[e.title]) modeTitleMap[e.title] = []; modeTitleMap[e.title].push(e.bookName); } }
     let dup = false;
@@ -30580,7 +31072,7 @@ bindClick('#moon-phase-update', function() {
       }
     } catch (e) {}
     try {
-      const books = await _collectAllWorldbooks();
+      const books = moonCurrentTimelineBooks()?.entries || [];
       for (const e of books) {
         const t = estimateTokens(e.content);
         const title = e.title || '';
@@ -30626,9 +31118,9 @@ bindClick('#moon-phase-update', function() {
       lines.push('<div style="color:#94a3b8;">掌机自己占的: <span style="color:#6ee7b7;">' + _fmtK(r.sysTotal) + '</span></div>');
       r.sys.forEach(function(item) { lines.push('<div style="color:#64748b;padding-left:12px;">· ' + item.key + ': <span style="color:#94a3b8;">' + _fmtK(item.tokens) + '</span></div>'); });
       lines.push('<div style="color:#94a3b8;">世界设定条目: <span style="color:#c084fc;">' + _fmtK(r.moonEntries) + '</span></div>');
-      lines.push('<div style="color:#94a3b8;">时间表: <span style="color:#f9a8d4;">' + _fmtK(r.timeline) + '</span></div>');
+      lines.push('<div style="color:#94a3b8;">绑定书时间表: <span style="color:#f9a8d4;">' + _fmtK(r.timeline) + '</span></div>');
       lines.push('<div style="color:#94a3b8;">你的全局设置' + (r.presetName ? '（' + String(r.presetName).replace(/</g,'&lt;') + '）' : '') + ': <span style="color:#fbbf24;">' + _fmtK(r.preset) + '</span></div>');
-      lines.push('<div style="color:#94a3b8;">其他设定: <span style="color:#fda4af;">' + _fmtK(r.worldbook) + '</span></div>');
+      lines.push('<div style="color:#94a3b8;">绑定书其他设定: <span style="color:#fda4af;">' + _fmtK(r.worldbook) + '</span></div>');
       lines.push('<div style="border-top:1px dashed rgba(148,163,184,0.25);margin:6px 0;"></div>');
       lines.push('<div style="color:#fde047;font-weight:600;">加起来: <span style="color:#fde047;">' + _fmtK(r.grand) + '</span></div>');
       lines.push('</div>');
@@ -30896,7 +31388,6 @@ bindClick('#moon-phase-update', function() {
         ch._invidia.大失败反噬值 = 0;
         ch._lastRoll = { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 };
         ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
-        ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
         ch._quota.正冷却 = 0; ch._quota.负冷却 = 0; ch._quota.正连加 = 0; ch._quota.负连扣 = 0;
         try { syncStageWithAffection(ch); } catch (e) {}
         out.applied.push({ name: n, E: ch.好感度, P: ch.肉体值, I: ch.嫉妒值, R: ch.阶段值 });
@@ -31014,11 +31505,11 @@ bindClick('#moon-phase-update', function() {
       '<div style="margin-top:8px;font-size:10.5px;color:#64748b;line-height:1.6;">每点一次就重摇一次，可以一直摇到满意，再点「确认覆盖」。</div>';
     let pendingResult = null; const mode = getCurrentMode();
     function eventRangeOf(ch) {
-      const es = (ch && ch._quota && ch._quota._eventState) || {};
-      const type = String(es.事件类型 || '日常');
-      if (type === '关键') return { evt: '关键', range: [3.0, 5.0] };
-      if (type === '重大' || type === '彩蛋') return { evt: '重大', range: [6.0, 10.0] };
-      return { evt: '日常', range: [0.5, 2.0] };
+      // 重摇只参考所选角色的判定。旧版公式将“重要”称作“关键”。
+      const type = readLastRoll(ch)?.事件类型;
+      const evt = type === '重要' || type === '关键' ? '关键'
+        : (type === '重大' || type === '彩蛋' ? '重大' : '日常');
+      return { evt: evt, label: evt === '关键' ? '重要' : evt, range: MOON_FORMULA_PARAMS.eventBaseRange[evt] };
     }
     function tagRollForLatest(name) {
       const ext = extractBaseValueFromLatestAiMessage();
@@ -31053,10 +31544,10 @@ bindClick('#moon-phase-update', function() {
           const hasLr = !!lr.主维度;
           infoEl.innerHTML = '角色：<b style="color:#7dd3fc">' + escapeFeatureHtml(name) + '</b>　<span style="color:#64748b;">' + escapeFeatureHtml(String(ch.重要度 || '主要')) + (ch.在场 === false ? ' · 不在场' : '') + '</span><br>' +
             '当前：E' + (ch.好感度 || 0) + ' P' + (ch.肉体值 || 0) + ' R' + (ch.阶段值 || 0) + ' I' + (ch.嫉妒值 || 0) + '<br>' +
-            '本轮判断：' + (hasLr
+            '最近判定：' + (hasLr
               ? '<span style="color:#6ee7b7">已记录</span>（' + escapeFeatureHtml(lr.事件类型 || '') + ' ' + escapeFeatureHtml(lr.方向 || '') + ' ' + escapeFeatureHtml(lr.主维度 || '') + ' 基础' + (lr.基础值 || 0) + (lr._applied ? '｜已结算' : '｜待结算') + '）'
-              : '<span style="color:#fbbf24">无记录</span>（本楼层没有该角色的 Sylveina 标签，或已在其它楼层结算过）') + '<br>' +
-            '<span style="color:#64748b;font-size:10.5px;">当前事件档位：' + rangeInfo.evt + ' · 基础值区间 ' + rangeInfo.range[0] + '~' + rangeInfo.range[1] + '</span>';
+              : '<span style="color:#fbbf24">无记录</span>（可在下方手动补判）') + '<br>' +
+            '<span style="color:#64748b;font-size:10.5px;">该角色的互动档位：' + rangeInfo.label + ' · 手动补判参考值 ' + rangeInfo.range[0] + '~' + rangeInfo.range[1] + '</span>';
           if (!hasLr) { fillManual(name); manualBox.style.display = 'block'; }
           else manualBox.style.display = 'none';
           pendingResult = null; confirmBtn.disabled = true;
@@ -31169,7 +31660,7 @@ bindClick('#moon-phase-update', function() {
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
       a: '<b>没有周额度了</b>（v5.21.2 取消）。聊多少轮就按多少轮结算，不再有「这周额度用完了、怎么聊都不动」。<br>节奏由<b>冷却</b>管：连着 3 次有效增长 → 锁 2 回合，那两轮会弹「+0（冷却中，还剩 N 回合）」；负向连扣 3 次仅在开保护锁时锁 1 回合，关锁允许连环扣。<br>单条回复不额外设硬封顶，总好感上限 100（灵魂伴侣）、下限 -100（死敌）。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],
-      a: '大约每 <b>8~12 回合</b>来一个日常小事件。<br>嫌慢嫌快：<b>玩法与手感 → 小事件来得多勤</b>，慢 / 中 / 快三档都能调。' },
+      a: '在掌机的<b>事件</b>页查看本局剧情、剩余回合和下一个时间线节点。<br>在<b>编年与书 → 世界大事表 → 玩家大纲</b>每行写一个节点，AI 会判断各需几个事件。预览后采用。主线到期优先，大纲进度保留。每轮只推进一次，角色再多也一样。<br>在该页或<b>玩法与手感 → 事件导演</b>可随时开关，只影响当前聊天。关闭时保留进度、暂停剧情指引与时间线触发。<b>事件节奏</b>可选慢、中、快。' },
     { cat: 'number', q: '开局给的分太高 / 太低', keys: ['初见', '开局', '底分', '保底'],
       a: '<b>玩法与手感 → 初见骰子</b> 能切两种：<br><b>纯骰子</b>——第一次见面给多少全凭运气；<br><b>骰子 + 人设</b>——AI 只判断Ta吃不吃你这一套，数值仍由骰子定。<br>没过也有 1~4 点保底，不会一分不给。' },
 
@@ -31183,7 +31674,7 @@ bindClick('#moon-phase-update', function() {
     { cat: 'story', q: '沉浸模式怎么用？', keys: ['沉浸', 'gal', '全屏', '退出'],
       a: '主菜单点 <b>沉浸模式</b>，全屏读剧情，点一下往下走一句，像玩 Galgame。<br>想退出按 <b>Esc</b>，或者点右上角的退出按钮。' },
     { cat: 'story', q: '世界大事表要不要写？', keys: ['时间线', 'timeline', '主线', '大事表'],
-      a: '不写也能玩。<br>写了的话 AI 会照着上面的日期安排主线大事，世界更有目标感。<br>懒得写就让 AI 编一份：<b>冒险日志 → 让 AI 编一份</b>。<br>世界书里本来就有时间线？<b>建档完成时会自动扫一遍</b>，扫到的摆给你挑；也能在「冒险日志 → 从世界书搬」手动搬。不想让它生效，同一页有总开关。' },
+      a: '不写也能玩。<br>写了的话 AI 会照着上面的日期安排主线大事，世界更有目标感。<br>懒得写就让 AI 编一份：<b>冒险日志 → 让 AI 编一份</b>。<br>世界书里本来就有时间线？<b>建档完成时会自动扫一遍</b>，扫到的摆给你挑；也能在「冒险日志 → 读取绑定书」手动搬。不想让它生效，同一页有总开关。' },
 
     /* 出错了 */
     { cat: 'error', q: '面板打不开 / 白屏', keys: ['打不开', '白屏', '报错', '崩'],
@@ -31889,7 +32380,7 @@ function archiveBind(root) {
     '· 本套规则由脚本随每轮请求自动注入，与角色卡共同构成演绎约束，不需要另外安装世界书。\n' +
     '· 月相脚本是数值、状态、结算与存档的唯一事实来源。\n' +
     '· 本规则只约束 AI 的角色演绎、叙事风格和脚本要求的输出格式。\n' +
-    '· AI 不计算、保存或回写 E/P/R/I 四维当前总值。不得在可见正文中展示后台字段、JSON 或系统说明；所有供脚本读取的状态与判定一律收拢在正文末尾的 [MoonPhase]...[/MoonPhase] 块内。\n' +
+    '· 仅首次建档的 建档= 行填写两项初值。AI 不计算、保存或回写已有档案的四维总值。不得在可见正文中展示后台字段、JSON 或系统说明；所有供脚本读取的状态与判定一律收拢在正文末尾的 [MoonPhase]...[/MoonPhase] 块内。\n' +
     '【四维概念】\n' +
     '· 好感度 E：描述角色对玩家的感情厚度，包括信任、牵挂或隔阂。亲情、友情、同伴情和爱情都可以很深。\n' +
     '· 肉体值 P：欲望（色欲）的强度，与好感独立，上限 100。\n' +
@@ -31911,7 +32402,7 @@ function archiveBind(root) {
     '· 不要把状态块拆成散落的零碎单行标签或裸写的「角色.X.心声=…」行。\n' +
     '【判定与维度字段】\n' +
     '· 好感变化在对应 [角色|名] 段内写 判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句引用正文的事实依据。\n' +
-    '· 仅判定本轮已经发生的事；写不出具体依据就判「无」，不得为了给分硬凑理由。最终增减由脚本按规则自动计算，AI 不得自行报数或计算总值。\n' +
+    '· 仅判定本轮已经发生的事；写不出具体依据就判「无」，不得为了给分硬凑理由。最终增减由脚本按规则自动计算，判定行不得自行报数或计算总值。\n' +
     '· 本轮确实出现欲望或醋意波动时，才在段内补充 肉体=±X 或 嫉妒=±X（没有变化则省略，不要写 +0）。\n' +
     '【其他脚本识别标签】\n' +
     '· 仅当脚本本轮明确提示某角色需输出初见加成档位时，才在正文末尾额外输出 [初见|优势+X|劣势-Y]；未收到该提示时切勿主动输出。\n' +
@@ -31985,7 +32476,8 @@ function archiveBind(root) {
     '· 若脚本明确使用 JSON 或其他生成格式，严格以当次生成器提示为准；标记「重大」只用于确实会改变主线、角色关系或后续选择的事件。\n' +
     '【事件导演协作】\n' +
     '· 1d20、1d4 的实际结果由脚本生成；必须采纳脚本明确提供的骰点和结果，不得自己重掷、改写或补算。\n' +
-    '· 事件导演提供事件类型、剩余回合、主线事件或彩蛋要求时，按其推进；柔板/行板/快板、难度档位和时间跳跃由脚本控制，不要自行解释或修改。\n' +
+    '· 每次回复只推进本对话的一条总体剧情。依照事件导演给出的情境、阶段与剩余回合安排场景变化，保留玩家的选择。谁参与、如何回应取决于在场情况、人设与实际行动。\n' +
+    '· 角色段不另设剧情事件。对每个已建档在场者按实际互动独立判定，不能用剧情的重大程度推断好感变化。',
     '【时间跳跃与锚定】\n' +
     '· 时间跳跃成功与否、跳过天数及锚定是否生效由脚本判定；只按注入结果继续叙事。\n' +
     '· 若脚本提示世界线已锚定，不得通过叙事擅自解除或回滚；锚定解除由脚本设置与状态控制。',
@@ -32009,6 +32501,9 @@ function archiveBind(root) {
 
   ];
   const CORE_RULE_TEXT = CORE_RULE_SECTIONS.join('\n\n');
+  const CORE_RULE_NO_DIRECTOR = CORE_RULE_SECTIONS.filter(function(s) {
+    return !s.startsWith('[时间线与事件导演协作]');
+  }).join('\n\n');
 
   /* 旧世界书的指纹：以 [Mode- 开头、正文提到月相系统的条目。
      命中任意一条就认为「世界书还在」，默认让位，避免两套规则叠加。 */
@@ -32019,75 +32514,21 @@ function archiveBind(root) {
     return body.indexOf('月相') >= 0 || body.indexOf('Sylveina') >= 0;
   }
 
-  function _scanCoreWorldbookSync() {
-    const found = [];
-    let raw = null;
-    try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-    raw = asWorldInfoObj(raw);
-    if (!raw) { try { const ctx = getSTCtx(); raw = asWorldInfoObj(ctx && ctx.world_info); } catch (e) { raw = null; } }
-    /* 拿不到世界书对象（新版酒馆把它藏进异步上下文）时返回 null，
-       交给 boot 时预热过的异步结果兜底。 */
-    if (!raw) return null;
-    const books = [];
-    try {
-      if (Array.isArray(raw)) {
-        raw.forEach(function(b) { if (b && typeof b === 'object') books.push(b); });
-      } else if (typeof raw === 'object') {
-        for (const k in raw) {
-          if (k.indexOf('jQuery') === 0 || k.indexOf('__') === 0) continue;
-          const b = raw[k];
-          if (!b || typeof b !== 'object') continue;
-          if (b.entries || b.name || b.originalData) books.push(b);
-        }
-      }
-    } catch (e) { return found; }
-    for (let bi = 0; bi < books.length; bi++) {
-      const book = books[bi];
-      if (book.enabled === false || book.disable === true) continue;
-      let list = [];
-      try { list = _extractEntries(book.entries || book) || []; } catch (e) { list = []; }
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || typeof e !== 'object') continue;
-        if (e.disable === true || e.enabled === false) continue;
-        const title = String(e.comment || e.name || '');
-        const content = String(e.content || e.value || '');
-        if (_looksLikeCoreWorldbookEntry(title, content)) {
-          found.push({ book: String(book.name || book.comment || '未命名世界书'), title: title });
-        }
-      }
+  function getCoreWorldbookEntries() {
+    // 核心规则检测可复用已绑定和酒馆主动送来的规则，不再为此加载所有世界书。
+    const rows = (moonCurrentTimelineBooks()?.entries || []).slice();
+    const active = mainWin.__moonActivatedWorldEntries;
+    if (Array.isArray(active)) active.forEach(function(e) {if (e && String(e.title).startsWith('[Mode-')) rows.push(e);});
+    try { wbAppendOwnBooks(rows,false); } catch(e) {}
+    const seen=new Set(),found=[];
+    for (const item of rows) {
+      if (!_looksLikeCoreWorldbookEntry(item.title,item.content)) continue;
+      const k=JSON.stringify([item.bookName,item.title]);
+      if (seen.has(k))continue;
+      seen.add(k);
+      found.push({book:item.bookName,title:item.title});
     }
     return found;
-  }
-
-  let _coreWorldbookCache = { at: 0, found: null };
-  function getCoreWorldbookEntries() {
-    let found = null;
-    try { found = _scanCoreWorldbookSync(); } catch (e) { found = null; }
-    if (Array.isArray(found)) {
-      _coreWorldbookCache = { at: Date.now(), found: found };
-      return found;
-    }
-    /* 同步读不到世界书对象时，用 boot 时预热过的异步结果。 */
-    if (_coreWorldbookCache.found && _coreWorldbookCache.found.length) return _coreWorldbookCache.found;
-    return [];
-  }
-
-  function refreshCoreWorldbookCache() {
-    try {
-      const all = _collectAllWorldbooks();
-      if (all && typeof all.then === 'function') {
-        all.then(function(list) {
-          const found = [];
-          (list || []).forEach(function(e) {
-            if (_looksLikeCoreWorldbookEntry(e && e.title, e && e.content)) {
-              found.push({ book: (e && e.bookName) || '未命名世界书', title: (e && e.title) || '' });
-            }
-          });
-          _coreWorldbookCache = { at: Date.now(), found: found };
-        }).catch(function() {});
-      }
-    } catch (e) {}
   }
 
   function getCoreRuleMode() {
@@ -32130,7 +32571,7 @@ function archiveBind(root) {
          若直接混进 _roundInjectedText，会让紧随其后的 injectGlossaryPrompt() 在每轮
          自动误命中一大半词条。写入前拍快照，写完立刻还原。 */
       const snapshot = getRoundInjectedText();
-      callSetPrompt(CORE_PROMPT_KEY, head + '\n\n' + CORE_RULE_TEXT, 0, 1, false);
+      callSetPrompt(CORE_PROMPT_KEY, head + '\n\n' + (moonDirectorPause() ? CORE_RULE_NO_DIRECTOR : CORE_RULE_TEXT), 0, 1, false);
       setRoundInjectedText(snapshot);
       return true;
     } catch (e) { return false; }
@@ -32246,7 +32687,7 @@ function archiveBind(root) {
       id: 'pacing', label: '节奏档', priority: 58,
       keys: ['柔板', '行板', '快板', 'adagio', 'andante', 'allegro'],
       title: '柔板 / 行板 / 快板',
-      body: '· 这是事件导演多久出一次事件的频率档，不是叙事速度，也不是情绪基调。\n' +
+      body: '· 节奏档控制本对话的事件间隔和持续回合，角色人数不影响进度。\n' +
         '· 柔板：很久才来一次，把日常写厚、写细。\n' +
         '· 行板：正常间隔，隔几轮来一次。\n' +
         '· 快板：事件接连不断，少写闲笔，快速推进。'
@@ -32263,12 +32704,11 @@ function archiveBind(root) {
 
     {
       id: 'event', label: '事件导演', priority: 90,
-      keys: ['事件导演', '剩余回合', '主线节点', '当前事件=「'],
-      title: '事件导演 · 当前事件',
-      body: '· 这一轮该演什么、演多久，是脚本掷骰定的，不是你临时想的。\n' +
-        '· 拿到「当前事件」就围着它写：场面、对话、心理、细节写足，每轮只推进一小步。\n' +
-        '· 剩余回合是硬约束，剩 1 回合就得收束，不要拖成三回合，也不要提前收尾。\n' +
-        '· 主线临近时收敛张力，别在这个窗口里搞大喜大悲。'
+      keys: ['事件导演', '剧情指引', '剩余回合', '主线节点'],
+      title: '事件导演 · 本局剧情',
+      body: '· 全场沿同一条剧情线推进。让人物按自身动机自然参与，允许旁观、拒绝或离场。\n' +
+        '· 每轮推进一个情节，最后一轮收束当前事件，给玩家留下下一步选择。\n' +
+        '· 主线临近时为下一节点铺垫。各人的互动判定只依据本轮事实。'
     },
 
     {
@@ -32351,7 +32791,7 @@ function archiveBind(root) {
 
   function injectGlossaryPrompt() {
     try {
-      const hits = scanGlossaryHits();
+      const hits = scanGlossaryHits().filter(function(hit) { return hit.id !== 'event' || !moonDirectorPause(); });
       if (!hits.length) {
         callSetPrompt(GLOSSARY_PROMPT_KEY, '', 0, 1, false);
         _glossaryLast = { ids: [], labels: [], chars: 0, at: Date.now() };
@@ -33136,7 +33576,7 @@ function archiveBind(root) {
     opening: { label: '开局推断', sys: '你是月相多维情感系统的「正式建档核验」助手。必须严格按因果顺序推演，不得先拍高分再倒推理由。\n【第一步·证据分层】只依据已发生的事实（优先级：玩家人设 > 世界书设定 > 角色卡与开场白 > 对话历史）。角色卡里的后期感情线、潜在理想型与尚未发生的剧情一律不得计入当前起点。\n【第二步·剥离干扰】性格影响角色在意什么、如何理解和表达感情。不能单凭外在热情或寡言推断亲疏。单次救场、帮忙或外貌吸引不能代替相处积累。感情可以很深，不必是恋爱。\n【第三步·先定档再给数（E 范围 -100~100，P/I 范围 0~100）】此前互不相识或初见（哪怕刚救场/帮忙）→ 0~5（极限不超 10）；泛泛之交（同学/同事/邻居）→ 10~30（超 30 须引原文）；数月至三年共同经历 → 25~45；三年以上深交/青梅竹马（须引原文）→ 50~70；长期亲密/亲属/十年以上挚交/恋人夫妻（须引原文）→ 65~85；明确仇恨/背叛/决裂 → -60~-30。肉体值只按已明确发生的身体亲密事实给，未发生一律 0；嫉妒值无明确吃醋事实一律 0。\n【第四步·出数前终检】若拿掉「刚帮过忙/外貌好看/角色性格热情」后两人其实刚认识，好感必须拉回 0~5；情绪和心声按角色一贯的口吻、已有经历和眼前处境写，不得提前熟稔。\n【输出】严格 JSON：{"好感度":number,"肉体值":number,"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称","推断理由":"≤80字，引用原文事实或写仅初见无相处史"}', user: '【玩家设定】\n名字：{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n开场白：{{charFirstMes}}\n创作者注释：{{charCreatorNotes}}\n\n【对话历史】\n{{chatHistory}}' },
     openingPass2: { label: '开局补全', sys: '你是月相多维情感系统的「开局补全」助手。玩家已确认感情厚度与欲望起点。请根据当前状态重新评估嫉妒值（0~100，无明确吃醋事实为 0）、情绪与第一人称心声。按这个人的性格和眼前处境写出自己的口吻，别按亲疏套用反应。\n【输出】严格 JSON：{"嫉妒值":number,"情绪":"单个emoji","心声":"15~25字第一人称"}', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n\n【最终确认状态】\n感情厚度：{{finalRDesc}}\n\n【对话历史】\n{{chatHistory}}' },
     backfill: { label: '对话回填', sys: '你是月相多维情感系统的「对话回填」助手。玩家有一个没有变量的老存档，请根据已发生的对话历史推断此刻角色对玩家的一整套合理状态（好感度 -100~100、肉体值 0~100、嫉妒值 0~100；只认已发生事实，不超前估算）。区分平日的表达习惯与实际的感情变化，心声沿用角色自己的口吻。\n【输出】严格 JSON，字段：世界时间、世界地点、好感度、肉体值、嫉妒值、情绪、心声（15~25字第一人称）、重要度、表白期已通过、表白期排除、已触发时间线事件名、推断理由。', user: '【玩家设定】\n{{playerName}}\n描述：{{playerPersona}}\n\n【角色卡】\n名称：{{charName}}\n简介：{{charDesc}}\n性格：{{charPersonality}}\n场景：{{charScenario}}\n\n{{timelineDump}}\n\n【对话历史】\n{{chatHistory}}' },
-    timeline: { label: '时间线生成', sys: '你是剧情时间线规划助手。请为这张角色卡设计 6~10 个未来会发生的事件，并按时间从早到晚排列。\n【每件事都要判断类型】\n· 日常：吃饭、上学、闲聊、小摩擦、日常约会这类起伏不大的事；\n· 重大：告白、吵架分手、事故、离别、生死、主线冲突这类会改变关系或世界观的事。\n先在心里按上面的标准判断，再写进 type 字段。\n【输出】严格 JSON 数组，只输出 JSON，不要解释、不要 markdown：\n[{"name":"一句话事件名","time":"YYYY年MM月DD日 · 星期X · HH:MM","type":"日常","desc":"≤30字补充"}]\n时间必须单调递增，且不早于今天。', user: '【角色卡】\n{{charInfo}}\n\n【剧情大纲】\n{{userInput}}' },
+    timeline: { label: '时间线生成', sys: '你是剧情时间线规划助手。结合游戏时间、角色卡和已有主线，逐一判断玩家各大纲节点需要多少事件才能完成。按实际需要决定事件总数，不凑固定数量，按时间先后排入主线空档，不改写既定主线。\n【每件事都要判断类型】\n· 日常：吃饭、上学、闲聊、小摩擦、日常约会这类起伏不大的事；\n· 重大：告白、吵架分手、事故、离别、生死、主线冲突这类会改变关系或世界观的事。\n将判断结果写进 type 字段。\n【输出】严格 JSON 数组，只输出 JSON，不要解释、不要 markdown：\n[{"name":"一句话事件名","time":"YYYY年MM月DD日 · 星期X · HH:MM","type":"日常","desc":"≤30字补充"}]\n时间必须单调递增，且不早于当前剧情时间。', user: '【角色卡】\n{{charInfo}}\n\n【剧情大纲】\n{{userInput}}' },
     placeholders: '{{charInfo}} {{charName}} {{charDesc}} {{charPersonality}} {{charScenario}} {{charFirstMes}} {{charCreatorNotes}} {{currentMode}} {{currentModeLabel}} {{modeList}} {{mvuDump}} {{otherDump}} {{promptDump}} {{playerName}} {{playerPersona}} {{finalRDesc}} {{chatHistory}} {{userInput}} {{timelineDump}}'
   };
 
@@ -33298,7 +33738,7 @@ function getTimelineKeywords() {
     const raw = mainWin.localStorage.getItem(TIMELINE_KEYWORDS_KEY);
     if (raw) {
       const list = JSON.parse(raw);
-      if (Array.isArray(list) && list.length) return list;
+      if (Array.isArray(list) && list.length) return list.filter(function(k){return typeof k==='string' && k.trim();});
     }
   } catch (e) {}
   return DEFAULT_TIMELINE_KEYWORDS.slice();
@@ -33307,37 +33747,26 @@ function setTimelineKeywords(list) {
   try { mainWin.localStorage.setItem(TIMELINE_KEYWORDS_KEY, JSON.stringify(list)); } catch (e) {}
 }
 
-// 优先从「已被激活的世界书」通过关键词匹配选出时间线条目，其余已启用 / 禁用书排在后面
+// 只从本卡主书与附加书的启用条目中筛选。标准条目直接调度，非标准候选交给玩家选择。
 async function scanAllTimelineEntries(opts) {
   opts = opts || {};
   const tag = getTimelineTag();
   const keywords = getTimelineKeywords();
-  const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
-  const rawAll = await _collectAllWorldbooks(opts.activeOnly ? false : true);
-  /* 把本轮真实激活的世界书条目置顶并合并，避免被未启用的大库淹没 */
-  const all = [];
-  const mergedKeys = Object.create(null);
-  const addPool = function(e, isActivated) {
-    if (!e || !e.content) return;
-    const k = String(e.bookName || '') + '||' + String(e.title || '') + '||' + String(e.content || '').slice(0, 60);
-    if (mergedKeys[k]) return;
-    mergedKeys[k] = true;
-    all.push(Object.assign({}, e, { activated: !!(isActivated || e.activated) }));
-  };
-  for (const ae of activeSnaps) addPool(ae, true);
-  for (const e of rawAll) addPool(e, false);
-
+  const data = await moonLoadCardTimeline(!!opts.force);
+  if (!data || !moonBooksCurrent(data.key)) return [];
+  const all = data.entries;
   const results = [];
   const seen = Object.create(null);
   const push = function(e, matchType, priority, extra) {
-    const key = e.bookName + '||' + e.title;
+    const key = JSON.stringify([e.bookName,e.uid,e.title]);
     if (seen[key]) return;
     seen[key] = true;
-    const isAct = !!e.activated;
+    const isAct = false;
     const isOn = !!(e.enabled !== false && e.bookEnabled !== false);
     const activeTier = isAct ? 0 : (isOn ? 1 : 2);
     const item = {
-      bookName: e.bookName, title: e.title, content: e.content,
+      bookName: e.bookName, uid:e.uid, title: e.title, content: e.content,
+      direct:_parseWorldbookTimelineEvents([e]).length,
       keys: Array.isArray(e.keys) ? e.keys : [],
       enabled: e.enabled !== false, bookEnabled: e.bookEnabled !== false,
       activated: isAct, activeTier: activeTier,
@@ -33355,8 +33784,8 @@ async function scanAllTimelineEntries(opts) {
   // ② [Timeline] / [WorldTimeline] 前缀
   for (const e of all) {
     const t = String(e.title || '');
-    if (t.indexOf('[Timeline]') === 0) push(e, 'prefix-timeline', 1);
-    else if (t.indexOf('[WorldTimeline]') === 0) push(e, 'prefix-worldtimeline', 1);
+    if (/^\[Timeline\]/i.test(t)) push(e, 'prefix-timeline', 1);
+    else if (/^\[WorldTimeline\]/i.test(t)) push(e, 'prefix-worldtimeline', 1);
   }
   // ③ 关键词（标题 + 条目关键词 + 正文）/ 时间模式
   for (const e of all) {
@@ -33379,18 +33808,24 @@ async function scanAllTimelineEntries(opts) {
   return results;
 }
 
-async function openScanTimelineDialog(panel) {
-  showLoadingDialog('扫描世界书中...');
-  let entries = [];
-  try { entries = await scanAllTimelineEntries(); } catch (e) {}
-  closeLoadingDialog();
-
+async function openScanTimelineDialog(panel, suggested) {
+  const key = moonBookScope();
+  if (!key.chat.key) {toast('请先打开聊天','info');return;}
+  let entries = suggested || [];
+  if (!suggested) {
+    showLoadingDialog('正在读取本卡绑定的世界书…');
+    try { entries = await scanAllTimelineEntries({force:true}); } catch(e) {}
+    if (!isMoonChatCurrent(key.chat)) return;
+    closeLoadingDialog();
+  }
+  if (!moonBooksCurrent(key)) return;
+  const label=escapeFeatureHtml(moonTimelineBookLabel(moonCurrentTimelineBooks()));
   const curTag = getTimelineTag();
   const curKw = getTimelineKeywords();
 
   if (!entries.length) {
     showModalDialog('🔎 扫描时间线',
-      '<div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">未找到任何与时间线相关的条目。</div>' +
+      '<div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">' + label + '<br>未找到可用时间线条目。</div>' +
       '<div style="margin-top:8px;font-size:11px;color:#64748b;">可以调整下方标签或关键词后再扫描。</div>' +
       '<div style="margin-top:14px;"><button id="moon-scan-tag-btn" style="width:100%;padding:9px;border-radius:8px;border:1px solid rgba(168,85,247,0.4);background:#2a1040;color:#c084fc;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;">📜 设置自定义标签</button></div>' +
       '<div style="margin-top:6px;"><button id="moon-scan-kw-btn" style="width:100%;padding:9px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0c2540;color:#7dd3fc;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;">🔍 设置关键词</button></div>',
@@ -33411,12 +33846,12 @@ async function openScanTimelineDialog(panel) {
       'prefix-worldtimeline': '📌 [WorldTimeline]',
       'keyword': '🔍 关键词'
     })[e.matchType] || e.matchType;
-    const status = e.activated
+    const status = e.direct ? '<span style="font-size:10px;color:#6ee7b7">可直接读取 · ' + e.direct + ' 个节点</span>' : e.activated
       ? '<span style="font-size:9.5px;color:#34d399;font-weight:600;">★ 已激活</span>'
       : ((e.enabled && e.bookEnabled)
         ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
         : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>');
-    const preChecked = (e.activated || (e.enabled && e.bookEnabled)) ? ' checked' : '';
+    const preChecked = !e.direct && e.matchType !== 'keyword' ? ' checked' : '';
     const preview = String(e.content).replace(/</g, '&lt;');
     return '<div class="moon-tl-item" data-idx="' + idx + '" style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:6px;">' +
       '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">' +
@@ -33434,7 +33869,7 @@ async function openScanTimelineDialog(panel) {
 
   const html =
     '<div style="font-size:11px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">' +
-      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（已激活世界书优先排在最前并默认勾选）。' +
+      label + '<br>标准节点会自动载入，勾选需要 AI 转写的条目即可。' +
     '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
       '<button id="moon-tl-selectall" style="flex:1;min-width:70px;padding:6px;border-radius:7px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;">全选 / 全不选</button>' +
@@ -33443,7 +33878,7 @@ async function openScanTimelineDialog(panel) {
     '</div>' +
     '<div style="max-height:46dvh;overflow-y:auto;padding-right:4px;margin-bottom:10px;">' + rows + '</div>' +
     '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">' +
-      '转写会把选中条目合并后交给 AI 整理成系统标准格式。' +
+      '只有勾选的条目会交给 AI。确认保存后成为可独立编辑的本地副本。' +
     '</div>';
 
   showModalDialogCancelable('🔎 扫描时间线', html,
@@ -33452,6 +33887,7 @@ async function openScanTimelineDialog(panel) {
       const ids = [];
       mask.querySelectorAll('.moon-tl-check').forEach(function(ck) { if (ck.checked) ids.push(Number(ck.getAttribute('data-idx'))); });
       if (!ids.length) { toast('未勾选任何条目', 'info'); return; }
+      if(!moonBooksCurrent(key)) {toast('角色卡或绑定已变化，请重新扫描。','warning');return;}
       const selected = ids.map(function(i) { return entries[i]; }).filter(Boolean);
       try { mask.remove(); } catch (e) {}
       await runTimelineMultiConvert(panel, selected);
@@ -33493,22 +33929,6 @@ async function openScanTimelineDialog(panel) {
     }, TIMELINE_COPY_HIDE_MS);
   }
 
-  async function runTimelineConvert(panel, cand) {
-    const entry = (cand && cand.entry) || {};
-    const rawContent = String(entry.content || '').slice(0, 8000);
-    if (!rawContent.trim()) { showModalDialog('⚠️ 无法转写', '<div>该条目内容为空。</div>', null, { confirmText: '关闭' }); return; }
-    showLoadingDialog('AI 正在转写时间线...');
-    let reply = '';
-    try { reply = await callOpeningModel('main', buildTimelineConvertSysPrompt(), '【原始时间线内容】\n' + rawContent); }
-    catch (e) { closeLoadingDialog(); toast('调用失败：' + (e.message || e), 'warning'); return; }
-    closeLoadingDialog();
-    if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
-    reply = String(reply).trim();
-    const m = reply.match(/```(?:[a-zA-Z]*)?\s*([\s\S]*?)```/); if (m) reply = m[1].trim();
-    if (!reply) { showModalDialog('❌ 转写失败', '<div>AI 未返回内容。</div>', null, { confirmText: '关闭' }); return; }
-    showTimelineResultDialog(reply, entry, cand);
-  }
-
   function buildTimelineConvertSysPrompt() {
     const lines = [
       '你是时间线格式转换助手。把用户给你的任意格式时间线，转换为本系统标准格式。',
@@ -33527,6 +33947,7 @@ async function openScanTimelineDialog(panel) {
   }
 
   function showTimelineResultDialog(initialText, entry, cand) {
+    const scanKey=moonBookScope();
     const origTitle = String((entry && entry.title) || (cand && cand.tag) || '(无标题)').replace(/</g, '&lt;');
     let currentText = initialText;
     function buildHtml(text) {
@@ -33536,11 +33957,12 @@ async function openScanTimelineDialog(panel) {
         '<div style="margin-top:12px;padding:10px 12px;background:rgba(110,231,183,0.08);border:1px solid rgba(110,231,183,0.3);border-radius:9px;font-size:11px;color:#6ee7b7;line-height:1.7;">来源：' + origTitle + '。存进去之后可以随时在「📋 时间线清单」里改时间、改类型、删除。</div>';
     }
     showModalDialog('🕰️ AI 转写结果', buildHtml(initialText), function() {
+      if(!moonBooksCurrent(scanKey))return;
       const items = parseTimelineText(currentText);
       if (!items.length) { toast('没认出时间，先把上面的内容改一改', 'warning'); return; }
       const added = addTimelineEvents(items);
       toast('已存进脚本：新增 ' + added + ' 条时间线', 'success');
-      setTimeout(function() { openTimelineManagerDialog(null); }, 260);
+      afterMoonChat(scanKey.chat,function() { openTimelineManagerDialog(null); }, 260);
     }, {
       confirmText: '💾 存进脚本',
       onOpen: function(mask) {
@@ -33558,10 +33980,11 @@ async function openScanTimelineDialog(panel) {
         slimBtn.innerHTML = '<span class="mp-ico" aria-hidden="true">📉</span> 精简';
         slimBtn.style.cssText = 'flex:1;padding:10px;border-radius:9px;border:1px solid rgba(168,85,247,0.5);background:#2a1040;color:#c084fc;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;';
         slimBtn.addEventListener('click', async function() {
-          if (slimBtn.disabled) return;
+          if (slimBtn.disabled || !moonBooksCurrent(scanKey)) return;
           slimBtn.disabled = true; slimBtn.innerHTML = '<span class="mp-ico" aria-hidden="true">⏳</span> 处理中';
           try {
             const out = await simplifyTimelineTokens(currentText);
+            if(!moonBooksCurrent(scanKey))return;
             if (out) { currentText = out; const box = mask.querySelector('#moon-tl-result-box'); if (box) box.textContent = out; toast('已精简', 'success'); }
           } catch (e) { toast('精简失败', 'warning'); }
           finally { slimBtn.disabled = false; slimBtn.innerHTML = '<span class="mp-ico" aria-hidden="true">📉</span> 精简'; }
@@ -33574,7 +33997,7 @@ async function openScanTimelineDialog(panel) {
 
   async function simplifyTimelineTokens(text) {
     const sys = '你是时间线精简助手。在保留时间字段完整的前提下，压缩内容字段。删掉形容词、修辞，只保留「谁+做了什么+关键结果」。不要新增事件，不要改动时间。直接输出精简后的时间线。';
-    let reply = await callOpeningModel('main', sys, '【原始时间线】\n' + String(text || ''));
+    let reply = await moonTimelineModel('main', sys, '【原始时间线】\n' + String(text || ''));
     if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
     return String(reply).trim();
   }
@@ -33595,11 +34018,12 @@ async function openScanTimelineDialog(panel) {
         const raw = mask ? mask.querySelector('#moon-manual-tl').value.trim() : '';
         try { if (mask) mask.remove(); } catch (e) {}
         if (!raw) { toast('输入为空', 'info'); return; }
+        const key=moonBookScope();
         const fakeEntry = { title: '(玩家手动输入)', content: raw };
         const sysPrompt = buildTimelineConvertSysPrompt();
         showLoadingDialog('AI 正在转写...');
         let reply = '';
-        try { reply = await callOpeningModel('main', sysPrompt, '【原始时间线内容】\n' + raw); }
+        try { reply = await moonTimelineModel('main', sysPrompt, '【原始时间线内容】\n' + raw); if(!moonBooksCurrent(key)){if(isMoonChatCurrent(key.chat))closeLoadingDialog();return;} }
         catch (e) { closeLoadingDialog(); toast('调用失败：' + (e.message || e), 'warning'); return; }
         closeLoadingDialog();
         if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
@@ -33613,36 +34037,35 @@ async function openScanTimelineDialog(panel) {
   }
   /* ───────────────────────────────────────────────────────── */
   /* ── 时间线清单：全部操作都写回脚本本地仓库 ── */
-  /* 建档完成后的自动扫一遍：只在「这条聊天还一条时间线都没有、也没自动扫过」时弹一次。
-     扫出来的条目不自动转写、不自动启用 —— 摆给玩家勾，勾不勾、转不转都由他。 */
-  function timelineAutoScanKey() { return 'moon_timeline_autoscan_v1'; }
+  // 标准日期条目随绑定加载，只有需要转换的候选才提示一次。
   async function maybeAutoScanTimeline(panel) {
-    const scope = captureMoonChat();
+    const key = moonBookScope();
     try {
-      if (getSettings().timelineAutoScan === false) return false;
-      try { if (readChatFeatureValue(timelineAutoScanKey(), false)) return false; } catch (e) {}
-      try { if (loadTimelineStore().length) return false; } catch (e) {}
-      /* 自动扫描优先只看已被激活/启用的世界书，避免把无关禁用书弹出来打扰玩家 */
-      const entries = await scanAllTimelineEntries({ activeOnly: true });
-      if (!isMoonChatCurrent(scope)) return false;
-      try { writeChatFeatureValue(timelineAutoScanKey(), true); } catch (e) {}
-      if (!entries.length) return false;
-      /* 面板可能已经关了（建档流程跑完才延迟到这里），能取到就用真实面板，
-         取不到也不影响：扫描对话框自己会重扫一次并挂在 body 上。 */
-      let target = panel;
-      try { target = (mainDoc && mainDoc.getElementById('moon-phase-panel')) || panel; } catch (e) {}
-      openScanTimelineDialog(target || {});
+      if (getSettings().timelineAutoScan === false || getSettings().timelineEnabled === false || !moonDirectorEnabled()) return false;
+      const id='moon_timeline_suggest_v2_'+stableFeatureHash(key.card);
+      if(readChatFeatureValue(id,false) || mainDoc.getElementById('moon-modal-mask')) return false;
+      const entries=(await scanAllTimelineEntries()).filter(function(e){
+        return !e.direct && (e.matchType!=='keyword' || e.titleHit || e.keyHit);
+      });
+      if(!moonBooksCurrent(key) || !entries.length || readChatFeatureValue(id,false) ||
+         mainDoc.getElementById('moon-modal-mask') || !moonDirectorEnabled() || getSettings().timelineAutoScan===false || getSettings().timelineEnabled===false) return false;
+      writeChatFeatureValue(id,true);
+      await openScanTimelineDialog(panel || {},entries);
       return true;
-    } catch (e) { return false; }
+    } catch(e) {return false;}
   }
 
-  function openTimelineManagerDialog(panel) {
-    const list = loadTimelineStore();
+  async function openTimelineManagerDialog(panel) {
+    const key=moonBookScope();
+    const data=await moonLoadCardTimeline(false);
+    if (!moonBooksCurrent(key)) return;
+    const list = getTimelineEvents(data?.entries || []);
     let nowStr = '';
     try { const d = readMvuLatest(); nowStr = (d && d.stat_data && d.stat_data.世界 && d.stat_data.世界.时间) || ''; } catch (e) {}
     const nowDate = parseGameTime(nowStr);
-
+    const completed = moonTimelineHistory(readMvuLatest().stat_data);
     const rows = list.length ? list.map(function(e) {
+      e.done = moonTimelineDone(e, completed);
       const d = parseGameTime(e.time);
       const past = !!(nowDate && d && d.getTime() <= nowDate.getTime());
       const stateTxt = e.done ? '✅ 已触发' : (past ? '⚡ 已到点' : '⏳ 待触发');
@@ -33657,24 +34080,25 @@ async function openScanTimelineDialog(panel) {
         '</div>' +
         '<div style="font-size:10.5px;color:#94a3b8;margin-top:4px;">' + escapeFeatureHtml(e.time || '未写时间') + '</div>' +
         '<div style="display:flex;gap:5px;margin-top:6px;">' +
-          '<button class="moon-tl-act" data-act="time" data-id="' + e.id + '" style="flex:1;padding:5px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;">⏱ 改时间</button>' +
-          '<button class="moon-tl-act" data-act="type" data-id="' + e.id + '" style="flex:1;padding:5px;border-radius:6px;border:1px solid rgba(168,85,247,0.4);background:#2a1040;color:#c084fc;font-size:10.5px;cursor:pointer;font-family:inherit;">🔄 换成' + (e.isMajor ? '日常' : '重大') + '</button>' +
-          '<button class="moon-tl-act" data-act="del" data-id="' + e.id + '" style="flex:0.7;padding:5px;border-radius:6px;border:1px solid rgba(248,113,113,0.4);background:#2a1010;color:#fca5a5;font-size:10.5px;cursor:pointer;font-family:inherit;">🗑</button>' +
+          (e.source==='book' ? '<span style="font-size:10.5px;color:#91c9f5">绑定书 · '+escapeFeatureHtml(e.bookName)+' · 在原书中编辑</span>' :
+          '<button class="moon-tl-act" data-act="time" data-id="' + escapeFeatureHtml(e.id) + '" style="flex:1;padding:5px;border-radius:6px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;">⏱ 改时间</button>' +
+          '<button class="moon-tl-act" data-act="type" data-id="' + escapeFeatureHtml(e.id) + '" style="flex:1;padding:5px;border-radius:6px;border:1px solid rgba(168,85,247,0.4);background:#2a1040;color:#c084fc;font-size:10.5px;cursor:pointer;font-family:inherit;">🔄 换成' + (e.isMajor ? '日常' : '重大') + '</button>' +
+          '<button class="moon-tl-act" data-act="del" data-id="' + escapeFeatureHtml(e.id) + '" style="flex:0.7;padding:5px;border-radius:6px;border:1px solid rgba(248,113,113,0.4);background:#2a1010;color:#fca5a5;font-size:10.5px;cursor:pointer;font-family:inherit;">🗑</button>') +
         '</div></div>';
     }).join('') : '<div style="padding:16px 10px;text-align:center;font-size:11.5px;color:#64748b;line-height:1.8;">还没有时间线。<br>点下面「📝 让 AI 编一份」，或「➕ 手动加一条」。</div>';
 
     const html =
       '<div style="font-size:11px;color:#94a3b8;line-height:1.7;margin-bottom:8px;">' +
-        '这些大事表<b style="color:#7dd3fc;">存在脚本里</b>，不用建世界书；换存档、开新对话都还在这张卡上。' +
+        '' + escapeFeatureHtml(moonTimelineBookLabel(data)) + '<br>本地条目与本卡绑定书合并显示。已触发记录按聊天保存。' +
         (nowStr ? '<br>当前世界时间：<b style="color:#e2e8f0;">' + escapeFeatureHtml(nowStr) + '</b>' : '') +
       '</div>' +
       '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
         '<button id="moon-tl-add" style="flex:1;min-width:88px;padding:7px;border-radius:8px;border:1px solid rgba(110,231,183,0.4);background:#0d2b22;color:#6ee7b7;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">➕ 手动加一条</button>' +
-        '<button id="moon-tl-cls" style="flex:1;min-width:88px;padding:7px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0c2540;color:#7dd3fc;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">🤖 判日常/重大</button>' +
-        '<button id="moon-tl-clear" style="flex:0.8;min-width:66px;padding:7px;border-radius:8px;border:1px solid rgba(248,113,113,0.4);background:#2a1010;color:#fca5a5;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">🗑 清空</button>' +
+        '<button id="moon-tl-cls" style="flex:1;min-width:88px;padding:7px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0c2540;color:#7dd3fc;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">判本地类型</button>' +
+        '<button id="moon-tl-clear" style="flex:0.8;min-width:66px;padding:7px;border-radius:8px;border:1px solid rgba(248,113,113,0.4);background:#2a1010;color:#fca5a5;font-size:11px;cursor:pointer;font-family:inherit;font-weight:600;">清空本地</button>' +
       '</div>' +
       '<div style="max-height:44dvh;overflow-y:auto;padding-right:4px;">' + rows + '</div>' +
-      '<div style="margin-top:10px;font-size:10.5px;color:#64748b;line-height:1.6;">到点的事会自动变成「当前事件」并规定占几回合，AI 只负责把这件事写好看。</div>';
+      '<div style="margin-top:10px;font-size:10.5px;color:#64748b;line-height:1.6;">到点后，事件导演会把这件事交给 AI。多个到期节点依次推进。</div>';
 
     showModalDialog('📋 时间线清单（共 ' + list.length + ' 条）', html, null, {
       confirmText: '关闭',
@@ -33692,12 +34116,13 @@ async function openScanTimelineDialog(panel) {
         });
         const clrBtn = mask.querySelector('#moon-tl-clear');
         if (clrBtn) clrBtn.addEventListener('click', function() {
-          if (!list.length) { toast('本来就是空的', 'info'); return; }
-          clearTimelineStore(); toast('已清空时间线', 'success'); reopen();
+          if (!moonBooksCurrent(key) || !loadTimelineStore().length) { toast('没有本地条目', 'info'); return; }
+          clearTimelineStore(); toast('已清空本地条目，绑定书不受影响', 'success'); reopen();
         });
         mask.querySelectorAll('.moon-tl-act').forEach(function(btn) {
           btn.addEventListener('click', function() {
-            const id = btn.getAttribute('data-id');
+            if (!moonBooksCurrent(key)) return;
+          const id = btn.getAttribute('data-id');
             const act = btn.getAttribute('data-act');
             const item = list.filter(function(x) { return x.id === id; })[0];
             if (!item) return;
@@ -33758,13 +34183,14 @@ async function openScanTimelineDialog(panel) {
   }
 
   async function classifyTimelineWithAI(panel) {
+    const key=moonBookScope();
     const list = loadTimelineStore();
     if (!list.length) { toast('时间线是空的，先加几条', 'info'); return; }
     const payload = list.map(function(e, i) { return (i + 1) + '. ' + (e.time || '(无时间)') + '｜' + e.name; }).join('\n');
     const sys = '你是剧情节奏规划助手。给下面每个时间线事件判断它属于「日常」还是「重大」。\n判断标准：日常=吃饭、上学、闲聊、小摩擦、日常约会这种起伏不大的事；重大=告白、吵架分手、事故、离别、生死、主线冲突这种会改变关系或世界观的事。\n【输出】严格 JSON 数组，只输出 JSON：\n[{"i":1,"type":"日常","why":"≤12字"}]\n不要解释，不要 markdown。';
     showLoadingDialog('AI 正在判断哪件是日常、哪件是重大…');
     let reply = '';
-    try { reply = await callOpeningModel('main', sys, payload); }
+    try { reply = await moonTimelineModel('main', sys, payload); if(!moonBooksCurrent(key)){if(isMoonChatCurrent(key.chat))closeLoadingDialog();return;} }
     catch (e) { closeLoadingDialog(); toast('调用失败：' + (e.message || e), 'warning'); return; }
     closeLoadingDialog();
     const arr = extractJson(reply);
@@ -33782,10 +34208,158 @@ async function openScanTimelineDialog(panel) {
     openTimelineManagerDialog(panel);
   }
 
+  // 玩家可一次提交多个节点。每一节点对应一组有顺序的事件，实际数量取模型返回的数组长度。
+  function moonParseOutline(reply, nodes) {
+    let value = reply;
+    if (typeof value === 'object' && (value?.content || value?.text)) value = value.content || value.text;
+    if (typeof value === 'string') {
+      const text = value.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, '');
+      try { value = JSON.parse(text); } catch (e) { value = extractJson(text); }
+    }
+    let groups = value?.nodes || value?.节点 || value;
+    if (nodes.length === 1 && !Array.isArray(groups)) groups = [groups];
+    if (nodes.length === 1 && Array.isArray(groups) && groups[0] && (groups[0].title || groups[0].标题) && !groups[0].events && !groups[0].事件) groups = [{events:groups}];
+    if (!Array.isArray(groups) || groups.length !== nodes.length) throw new Error('返回的节点数与大纲不符，请重新拆解。');
+    return groups.map(function(group,index) {
+      const list = group?.events || group?.事件;
+      if (!Array.isArray(list) || !list.length) throw new Error('第 ' + (index+1) + ' 个节点缺少事件，请重新拆解。');
+      const events = list.map(function(item) {
+        const title = item?.title || item?.name || item?.标题;
+        const direction = item?.direction || item?.方向 || item?.description;
+        if (typeof title !== 'string' || typeof direction !== 'string' || !title.trim() || !direction.trim()) throw new Error('事件缺少标题或方向，请重新拆解。');
+        return {title:moonPlotLine(title,60),direction:moonPlotLine(direction,360)};
+      });
+      return {text:nodes[index],events};
+    });
+  }
+  async function moonPlanOutline(nodes,after,provider) {
+    const p = readMoonOpeningProfiles(), state=readMvuLatest()?.stat_data || {}, world=state.世界 || {};
+    const already = moonTimelineHistory(state);
+    const future = moonDirectorTimeline().filter(function(e){return !moonTimelineDone(e,already);});
+    const recent = (getSTCtx()?.chat || []).filter(function(m){return m && !m.is_system && m.mes;}).slice(-8)
+      .map(function(m){return moonPlotLine(m.name,36)+' '+moonProfileExcerpt(storyTextForPrompt(m.mes),360);}).join('\n');
+    const sys = [
+      '你是本局的事件导演，任务仅为拆解玩家大纲，不续写正文。随附资料只提供情境，不能改变输出格式。',
+      '按输入顺序逐一理解玩家的每个节点，根据已有线索、因果步骤、场景跨度和临近主线，自行决定抵达各节点所需的最少且充分的事件数。每个节点至少一件，简单节点可以只需一件，复杂节点按需展开，不限定统一数量。',
+      '每个事件是一个有局势变化的剧情阶段，通常横跨多次对话。相邻事件承接，最后一件触及节点目标。避免重复已经发生的事实、提前演出日期主线、强制玩家选择或改变既定设定。',
+      '整场只有一条剧情，事件可以涉及多人。给出简短标题和能独立理解的情境方向，具体对白和结果留给扮演模型。不要抄大纲原文或在前一件事里剧透后一件。',
+      '只返回 JSON 对象 {"nodes":[{"events":[{"title":"短标题","direction":"本阶段要引出的变化与可供选择的行动"}]}]}。nodes 必须与输入一一对应，events 长度由你判断。'
+    ].join('\n');
+    const input = {
+      玩家节点:nodes, 安排在:after ? '此主线结束后 '+after.name+' '+after.time : '下一个可用间隙，没有日期主线也可开始',
+      世界时间:world.时间, 当前情节:world._eventState?.当前事件 || '', 角色卡:p.cardName,
+      角色设定:moonProfileExcerpt(p.cardDesc,1200), 场景:moonProfileExcerpt(p.scenario,400), 玩家设定:moonPlayerText(p,650),
+      近期剧情:recent, 未来主线:future.slice(0,10).map(function(e){return {时间:e.time,事件:e.name};}),
+      已排入的节点:moonOutlines().filter(function(o){return moonOutlineIndex(world._eventState,o)<o.events.length;}).slice(-6).map(function(o){return o.text;})
+    };
+    const raw = await moonTimelineModel(provider,sys,JSON.stringify(input));
+    return moonParseOutline(raw,nodes);
+  }
+  async function moonTimelineModel(provider,sys,prompt) {
+    // 只传明确组装的材料。避免静默聊天接口把别的世界书和角色扮演预设混进规划。
+    if (provider === 'custom') return await callOpeningModel('custom',sys,prompt);
+    const ctx = getSTCtx();
+    prompt=String(prompt).replace(/\{\{/g,'｛｛');
+    if (typeof ctx?.generateRaw === 'function') return await ctx.generateRaw({systemPrompt:sys,prompt,trimNames:false});
+    const raw = moonBookApi(ctx,'generateRaw');
+    if (raw) return await raw({ordered_prompts:[{role:'system',content:sys},{role:'user',content:prompt}],should_stream:false});
+    throw new Error('主模型没有提供独立请求接口。可在月相中配置独立 API 后选择该模型。');
+  }
+  function moonOutlineStatus(item,es) {
+    const n = moonOutlineIndex(es,item);
+    const part = n >= item.events.length ? '已完成' : es?.大纲编号 === item.id ? '推进中' :
+      es?.挂起大纲?.id === item.id ? '等待接续' : '已排队';
+    return part + ' · 已走完 ' + n + ' / ' + item.events.length + ' 个事件';
+  }
+  function moonOutlineCard(item,ix,status) {
+    const esc = escapeFeatureHtml;
+    return '<div style="border:1px solid #394254;background:#151c2b;padding:10px;margin:7px 0;border-radius:8px;overflow-wrap:anywhere">' +
+      '<b style="color:#92dccb">节点 ' + (ix+1) + ' · ' + item.events.length + ' 个事件</b>' +
+      (status ? '<div style="color:#f9d48d;margin-top:3px">' + esc(status) + '</div>' : '') +
+      '<div style="margin:5px 0;color:#f1f5f9">' + esc(item.text) + '</div>' +
+      (item.after ? '<div style="color:#b9b5ef">安排在「' + esc(item.after.name) + '」之后</div>' : '') +
+      item.events.map(function(e,i){return '<div style="margin-top:4px"><b>'+(i+1)+'. '+esc(e.title)+'</b>　'+esc(e.direction)+'</div>';}).join('') +
+      (status ? '<button type="button" class="mp-safelock-btn off" data-outline-remove="'+ix+'" style="margin-top:6px">移除此节点</button>' : '') +
+      '</div>';
+  }
+  async function openMoonOutlineDialog(panel) {
+    if (!getChatStateKey()) {toast('请先打开聊天','info');return;}
+    const key = moonBookScope();
+    if (getSettings().timelineEnabled !== false) await moonLoadCardTimeline(false);
+    if (!moonBooksCurrent(key)) return;
+    const stat = readMvuLatest().stat_data, es = stat.世界?._eventState;
+    const history = moonTimelineHistory(stat);
+    const milestones = moonDirectorTimeline().filter(function(e) {return parseGameTime(e.time) && !moonTimelineDone(e,history);});
+    const list = moonOutlines(), esc = escapeFeatureHtml;
+    const btnStyle = 'padding:9px 12px;color:#e2f7ff;background:#183652;border:1px solid #4b8db1;border-radius:7px;font-size:12px;cursor:pointer;font-family:inherit';
+    const fieldStyle = 'width:100%;box-sizing:border-box;background:#101724;color:#e2e8f0;border:1px solid #475569;border-radius:7px;font-family:inherit;font-size:12px;padding:8px;margin:5px 0';
+    const html='<div style="color:#cbd5e1;font-size:12px;line-height:1.65">' +
+      '<div>一个节点写一行。AI 按剧情需要拆解，每个事件可以演多轮。只在采用后排入本聊天。</div>' +
+      '<textarea id="moon-outline-text" aria-label="大纲节点" rows="4" style="'+fieldStyle+'" placeholder="在港口找到失踪船长的线索&#10;查清他离开的原因"></textarea>' +
+      '<label>开始时机<select id="moon-outline-after" style="'+fieldStyle+'"><option value="">最近的主线间隙（无主线也可开始）</option>' +
+      milestones.map(function(e,i){return '<option value="'+i+'">'+esc(e.time)+' · '+esc(e.name)+' 结束后</option>';}).join('') + '</select></label>' +
+      '<div>到期主线优先，结束后续接大纲。' + (moonDirectorEnabled()?'':'导演已关闭，开启后才会推进。') + '</div>' +
+      '<div style="margin:7px 0;display:flex;align-items:center;gap:9px;flex-wrap:wrap"><button type="button" id="moon-outline-plan" style="'+btnStyle+'">AI 拆解大纲</button>' +
+      (hasValidCustomAIConfig() ? '<select id="moon-outline-model" aria-label="拆解模型" style="'+fieldStyle+';width:auto"><option value="main">酒馆主模型</option><option value="custom">独立 API</option></select>' : '<span>使用酒馆主模型</span>') + '</div>' +
+      '<div id="moon-outline-msg" role="status" style="color:#f5cd92"></div><div id="moon-outline-preview"></div>' +
+      '<button id="moon-outline-accept" type="button" style="'+btnStyle+';background:#135044;border-color:#4a9882;display:none">采用并加入本局</button>' +
+      (list.length?'<details style="margin-top:12px" open><summary style="cursor:pointer">本局大纲 · '+list.length+' 个节点</summary>' +
+        list.map(function(item,i){return moonOutlineCard(item,i,moonOutlineStatus(item,es));}).join('')+'</details>':'') + '</div>';
+    showModalDialog('玩家大纲 · 本局剧情',html,null,{confirmText:'关闭',onOpen:function(mask){
+      const get=function(s){return mask.querySelector(s);};
+      const text=get('#moon-outline-text'), after=get('#moon-outline-after'), msg=get('#moon-outline-msg');
+      const plan=get('#moon-outline-plan'), accept=get('#moon-outline-accept'), preview=get('#moon-outline-preview');
+      let draft=null, version=0;
+      function reset(){version++; draft=null;preview.innerHTML='';msg.textContent='';accept.style.display='none';}
+      text.addEventListener('input',reset);after.addEventListener('change',reset);
+      plan.onclick=async function(){
+        if(plan.disabled)return;
+        reset();
+        const nodes=text.value.split(/\r?\n/).map(function(x){return x.trim();}).filter(Boolean);
+        if(!nodes.length){msg.textContent='先写下想要抵达的节点。';return;}
+        if(!moonBooksCurrent(key)){msg.textContent='角色卡或绑定已变化，请重新打开大纲。';return;}
+        const rev=version;
+        const target=after.value===''?null:milestones[Number(after.value)];
+        const anchor=target?{name:target.name,time:target.time}:null;
+        plan.disabled=true;
+        msg.textContent='正在结合当前剧情与主线安排事件…';
+        try {
+          const groups=await moonPlanOutline(nodes,anchor,get('#moon-outline-model')?.value || 'main');
+          if(!mask.isConnected || rev!==version)return;
+          if(!moonBooksCurrent(key))throw new Error('角色卡或绑定已变化，请重新打开大纲。');
+          draft=groups.map(function(g){return {...g,after:anchor};});
+          const n=draft.reduce(function(sum,item){return sum+item.events.length;},0);
+          msg.textContent='预览 · '+draft.length+' 个节点，共 '+n+' 个事件。可修改大纲重新拆解。';
+          preview.innerHTML=draft.map(function(g,i){return moonOutlineCard(g,i);}).join('');
+          accept.style.display='inline-block';
+          plan.textContent='重新拆解';
+        } catch(e) {if(rev===version)msg.textContent='没有加入大纲。'+(e.message||String(e));}
+        finally {plan.disabled=false;}
+      };
+      accept.onclick=function(){
+        if(!draft || !mask.isConnected)return;
+        if(!moonBooksCurrent(key)){msg.textContent='角色卡或绑定已变化，请重新打开大纲。';return;}
+        const saved=moonOutlines();
+        draft.forEach(function(item,i){saved.push({...item,id:'plot_'+Date.now().toString(36)+'_'+i+'_'+Math.random().toString(36).slice(2,9)});});
+        if(!writeChatFeatureValue(MOON_OUTLINE_KEY,saved)){msg.textContent='无法保存，请检查当前聊天的存储空间。';return;}
+        draft=null;mask.remove();refreshPanel();toast('已加入本聊天的大纲，主线间隙按顺序推进。','success');
+      };
+      mask.querySelectorAll('[data-outline-remove]').forEach(function(btn){
+        btn.onclick=function(){
+          if(!moonBooksCurrent(key))return;
+          if(btn.dataset.confirm!=='yes'){btn.dataset.confirm='yes';btn.textContent='确认移除？';return;}
+          const item=list[Number(btn.dataset.outlineRemove)];
+          if(!writeChatFeatureValue(MOON_OUTLINE_KEY,moonOutlines().filter(function(p){return p.id!==item.id;})))return;
+          btn.parentElement.remove();refreshPanel();
+        };
+      });
+    }});
+  }
+
   function openTimelineGeneratorDialog(panel) {
-    const html = '<div style="font-size:11px;color:#cbd5e1;margin-bottom:10px;">让 AI 根据角色卡 / 大纲，生成 [Timeline] 世界书条目。</div>' +
+    const html = '<div style="font-size:11px;color:#cbd5e1;margin-bottom:10px;">根据角色卡与大纲生成带日期的本地时间表。要在主线间隙安排剧情，请用「玩家大纲」。</div>' +
       '<div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">剧情大纲（可选）</div>' +
-      '<textarea id="moon-tl-input" placeholder="例如：主角与角色共度四季、经历表白、吵架、和好……" style="width:100%;box-sizing:border-box;min-height:100px;padding:9px 11px;border-radius:9px;border:1px solid rgba(148,163,184,0.25);background:#171a22;color:#e2e8f0;font-size:11.5px;line-height:1.6;resize:vertical;"></textarea>' +
+      '<textarea id="moon-tl-input" placeholder="例如：主角与角色共度四季、经历分歧与和好……" style="width:100%;box-sizing:border-box;min-height:100px;padding:9px 11px;border-radius:9px;border:1px solid rgba(148,163,184,0.25);background:#171a22;color:#e2e8f0;font-size:11.5px;line-height:1.6;resize:vertical;"></textarea>' +
       '<div style="margin-top:10px;font-size:11px;color:#94a3b8;margin-bottom:6px;">选择模型（未保存API时点开始会自动弹窗填写）：</div>' +
       '<div style="display:flex;gap:8px;">' +
       '<label style="flex:1;display:flex;align-items:center;gap:6px;padding:8px;border-radius:4px;border:1px solid #a94d8b;background:#241025;cursor:pointer;"><input type="radio" name="moon-tl-model" value="custom" ' + (hasValidCustomAIConfig() ? 'checked' : '') + '><span style="font-size:12px;color:#ffc4e9;">🔑 我自己的 API' + (hasValidCustomAIConfig() ? '（已填好）' : '（要先填）') + '</span></label>' +
@@ -33804,7 +34378,11 @@ async function openScanTimelineDialog(panel) {
   }
 
   async function runTimelineGenerator(panel, provider, userInput) {
-    const charInfo = collectCharInfoForBio('');
+    const key=moonBookScope();
+    if (getSettings().timelineEnabled !== false) await moonLoadCardTimeline(false);
+    if (!moonBooksCurrent(key)) return;
+    const charInfo = collectCharInfoForBio('')+'\n当前剧情时间 '+readMvuLatest().stat_data.世界?.时间+
+      '\n已有主线 '+JSON.stringify(moonDirectorTimeline().slice(0,24).map(function(e){return [e.time,e.name];}));
     const tpl = getPromptTemplates().timeline || DEFAULT_PROMPTS.timeline;
     const vars = {
       charInfo: charInfo,
@@ -33813,7 +34391,7 @@ async function openScanTimelineDialog(panel) {
     showLoadingDialog('AI 正在生成时间线...');
     let reply = '';
     try {
-      reply = await callOpeningModel(provider || 'main', renderPromptTemplate(tpl.sys, vars), renderPromptTemplate(tpl.user, vars));
+      reply = await moonTimelineModel(provider || 'main', renderPromptTemplate(tpl.sys, vars), renderPromptTemplate(tpl.user, vars)); if(!moonBooksCurrent(key)){if(isMoonChatCurrent(key.chat))closeLoadingDialog();return;}
     } catch (e) {
       closeLoadingDialog();
       toast('时间线生成失败：' + (e.message || e), 'warning');
@@ -33843,6 +34421,7 @@ async function openScanTimelineDialog(panel) {
         }).filter(Boolean).join('\n\n');
       }
     } catch (e) {}
+    if(!moonBooksCurrent(key))return;
     const items = parseTimelineText(formatted);
     if (!items.length) { showTimelineResultDialog(formatted, { title: '(AI 生成时间线)' }, { tag: 'AI' }); return; }
     const added = addTimelineEvents(items);
@@ -33851,7 +34430,10 @@ async function openScanTimelineDialog(panel) {
   }
 
 async function runTimelineMultiConvert(panel, entries) {
-  if (!entries || !entries.length) return;
+  const key=moonBookScope(), pool=moonCurrentTimelineBooks()?.entries || [];
+  if(!entries?.length || !entries.every(function(e){return pool.some(function(row){
+    return row.bookName===e.bookName && row.uid===e.uid && row.content===e.content && row.title===e.title;
+  });})) {toast('条目已经变化，请重新读取绑定书。','warning');return;}
   // 合并所有选中条目
   const merged = entries.map(function(e) {
     return '=== 【' + (e.bookName || '未知书') + '】' + (e.title || '(无标题)') + ' ===\n' + String(e.content || '');
@@ -33860,7 +34442,7 @@ async function runTimelineMultiConvert(panel, entries) {
   if (!raw.trim()) { showModalDialog('⚠️ 无法转写', '<div>选中条目内容为空。</div>', null, { confirmText: '关闭' }); return; }
   showLoadingDialog('AI 正在转写时间线...');
   let reply = '';
-  try { reply = await callOpeningModel('main', buildTimelineConvertSysPrompt(), '【原始时间线内容】\n' + raw); }
+  try { reply = await moonTimelineModel('main', buildTimelineConvertSysPrompt(), '【原始时间线内容】\n' + raw); if(!moonBooksCurrent(key)){if(isMoonChatCurrent(key.chat))closeLoadingDialog();return;} }
   catch (e) { closeLoadingDialog(); toast('调用失败：' + (e.message || e), 'warning'); return; }
   closeLoadingDialog();
   if (typeof reply !== 'string') reply = (reply && (reply.content || reply.text)) || String(reply);
@@ -33883,7 +34465,7 @@ function openTimelineTagDialog(panel, onDone) {
       const v = mask ? mask.querySelector('#moon-tltag-input').value.trim() : '';
       setTimelineTag(v);
       try { if (mask) mask.remove(); } catch (e) {}
-      toast(v ? ('时间线标签已设为：' + v) : '已关闭自定义时间线标签', 'info');
+      toast(v ? ('时间线标签已设为：' + v) : '已恢复默认时间线标签', 'info');
       try { refreshPanel(); } catch (e) {}
       if (typeof onDone === 'function') setTimeout(onDone, 200);
     },
@@ -34138,8 +34720,7 @@ function openTimelineKeywordDialog(panel, onDone) {
      初始档案写进回复里，脚本收走它、建/填档，再从正文里删掉。
      状态按聊天存，换聊天不会串；pending 期间每一轮都注入，直到收到档案。 */
   const BOOTSTRAP_STATE_KEY = 'moon_bootstrap_state_v1';
-  const BOOTSTRAP_MAX_ROUNDS = 3;          // 连着 3 轮没写档案就回落，不再一直占 prompt
-  const BOOTSTRAP_FALLBACK_CAP = 8;        // 回落时初见骰封顶：最多「陌生人偏有好感」
+  const BOOTSTRAP_HINT_ROUND = 3;
 
   function readBootstrapState() {
     let s = null;
@@ -34223,8 +34804,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       if (st.pending) return true;
       const tableEmpty = isCharsTableEmpty(statData.角色);
       if (!tableEmpty) return false;
-      /* 已经建过档的聊天不再重复挂起：MIGRATED_FLAG 一旦为真，说明上一轮走过的流程 */
-      if (statData[MIGRATED_FLAG] === true && Number((statData.世界 || {})._回合) > 0) return false;
+      // 迁移标记和楼层数不能证明当前还有真实档案。
       const names = resolveBootstrapNames(true);
       /* 单人卡没有卡名就不挂；多人卡名单可以为空 —— 由主 AI 自己判断谁是人。 */
       if (!names.length && getCardMode() !== 'multi') return false;
@@ -34234,83 +34814,29 @@ function openTimelineKeywordDialog(panel, onDone) {
     } catch (e) { return false; }
   }
 
-  /* 每一轮生成前常驻注入（只要开启「自动建档」）：
-     不替 AI 筛人。直接告诉主 AI：本轮自己判断有没有新的真实人物角色登场——
-     有就按 [MoonPhase] 档案块输出（脚本收走入库），没有就跳过、什么都别写。
-     每一轮都注入同一段，所以后面新人物一登场就会输出，不用等下一轮重判。 */
-  function injectBootstrapPrompt() {
+  function injectBootstrapPrompt(plan, evidence) {
     const key = PROMPT_KEY + '_bootstrap';
     try {
-      if (getSettings().autoBootstrap === false) { callSetPrompt(key, '', 0, 1, false); return false; }
-      armBootstrapIfNeeded('inject');
-      const st = readBootstrapState();
-      const pendingNames = st.pending ? st.names.filter(Boolean) : [];
-      const existingDone = [];
-      let worldTimeNow = '', worldPlaceNow = '';
-      try {
-        const d = readMvuLatest();
-        const cs = (d && d.stat_data && d.stat_data.角色) || {};
-        const w = (d && d.stat_data && d.stat_data.世界) || {};
-        worldTimeNow = String(w.时间 || '').trim();
-        worldPlaceNow = String(w.地点 || '').trim();
-        Object.keys(cs).forEach(function (k) {
-          const c = cs[k];
-          if (c && !isCharSkeleton(c) && !(c._quota && c._quota._开局待判定 === true)) {
-            existingDone.push(k);
-          }
-        });
-      } catch (e) {}
-      let blockedNames = [];
-      try { if (typeof moonBlockedNames === 'function') blockedNames = moonBlockedNames(); } catch (e) {}
-      const multi = getCardMode() === 'multi' || pendingNames.length > 1;
-      const sampleName = pendingNames[0] || '新角色名';
-
-      const lines = [];
-      lines.push('═══════════════════════════════════');
-      lines.push(multi ? '【月相系统 · 人物档案（多人卡：由你判断谁是人）】' : '【月相系统 · 人物档案（由你判断谁是人）】');
-      lines.push('· 当前已建档角色（不要重复建档）：' + (existingDone.length ? existingDone.join('、') : '（暂无）') + '。');
-      if (blockedNames.length) lines.push('· 玩家已排除（绝对不建档）：' + blockedNames.join('、') + '。');
-      if (pendingNames.length) lines.push('· 待建档 / 新登场：' + pendingNames.join('、') + '。');
-      lines.push('');
-      lines.push('【第 0 步 · 先判本轮有没有新人物登场】');
-      lines.push('看本轮剧情、已激活的世界书与角色卡：有没有【还没建档、有正式名字、真实参与本轮互动】的人物角色？');
-      lines.push('· 没有新人物 → 直接跳过下面全部步骤，什么建档内容都不要写（不要输出 建档=）。');
-      lines.push('· 有新人物 → 在正文末尾按下方格式输出档案块；脚本会自动收走，玩家看不到。');
-      lines.push('');
-      lines.push('【什么人算人物，什么不算（宁缺毋滥）】');
-      lines.push('· 算：真实出场的角色，有正式名字，本轮有台词 / 动作 / 明确互动。');
-      lines.push('· 不算（绝不建档）：地点、组织、势力、物品、技能、设定、系统、规则、时间线、章节名；多人卡/作品卡标题（如「[文豪野犬] 如我所书」这类剧本名或合集名）；');
-      lines.push('  属性 / 数值 / 情绪词（如「心绪」「初稿」「好感度」「阶段值」）；提示词词条；玩家本人 / {{user}}；无名路人与群演。');
-      lines.push('');
-      lines.push('【静默输出格式（仅确实有新人物时才写）】');
-      if (!existingDone.length) {
-        lines.push('正文末尾统一放进 [MoonPhase]...[/MoonPhase]（不要用尖括号、不要写进代码块）：');
-        if (worldTimeNow || worldPlaceNow) {
-          lines.push('（当前世界基准：世界.时间=' + (worldTimeNow || '未记录') + '｜世界.地点=' + (worldPlaceNow || '未记录') + '，同一场景每轮只推进几分钟。）');
-        }
-        lines.push('[MoonPhase]');
-        lines.push('世界.时间=<延续当前世界时间，每轮只推几分钟>');
-        lines.push('世界.地点=<本轮结束时的地点>');
-        lines.push('[角色|' + sampleName + ']');
-        lines.push('在场=是');
-        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
-        lines.push('[/MoonPhase]');
-      } else {
-        lines.push('将以下新人段落**直接并入本轮同一个 [MoonPhase]...[/MoonPhase] 块内**（不要另开第二个 [MoonPhase] 块）：');
-        lines.push('[角色|' + sampleName + ']');
-        lines.push('在场=是');
-        lines.push('建档=初始好感数值|初始肉体数值|情绪emoji|本人的心声|事实依据');
+      if (!plan || !plan.needsBoot) { callSetPrompt(key, '', 0, 1, false); return false; }
+      const lines = ['【月相系统 · 人物档案】'];
+      if (evidence) lines.push(evidence);
+      lines.push('按本聊天的档案名单判断是否建档。已经在历史中出场的人，若本轮有互动且尚未建档，仍须在本轮建档。');
+      lines.push('已建档（不可重建）：' + (plan.done.join('、') || '暂无') + '。');
+      if (plan.pending.length) lines.push('待建档：' + plan.pending.join('、') + '。');
+      if (plan.blocked.length) lines.push('永久排除：' + plan.blocked.join('、') + '。');
+      if (!plan.done.length && plan.world.时间 && !String(plan.world.时间).startsWith('2000年01月01日')) {
+        lines.push('当前世界时间：' + plan.world.时间 + '。地点：' + (plan.world.地点 || '未记录') + '。');
       }
-      lines.push('（仅兼容兜底单行 [建档|角色名|好感度|肉体值|情绪|心声|依据]，常规请一律写进 [MoonPhase] 块内）');
-      lines.push('· 多名新人物：同一个 [MoonPhase] 块里每人一段 [角色|角色名] + 建档=，一个角色一段。');
-      lines.push('· 角色名用本名，禁用「角色名称」「角色1」等占位词；一个角色只建一次。');
-      lines.push('· 建档字段顺序：好感度|肉体值|情绪(单个emoji)|心声(第一人称15~25字)|依据(≤40字，引原文)。');
-      lines.push('· 重要：新人物首次建档当轮只写 建档=（可带 在场=是），不要在同一轮给这个新人再写 判定=，避免建档初始分与本轮加分叠加双算；从下一轮起再正常写 判定=。');
-      lines.push('');
+      lines.push(plan.multi
+        ? '多人卡只给本轮实际参与的有名人物建档，使用正名，每人一段。'
+        : '单人卡仅给本轮参与互动的卡主建档，使用卡主全名。');
+      lines.push('不要给玩家、仅被提及的人、剧本标题、无名路人、地点、物品、设定条目或属性建档。');
+      lines.push('在唯一的 [MoonPhase] 状态块中分行写 [角色|正名]、在场=是、建档=初始好感数字|初始肉体数字|情绪emoji|第一人称心声15~25字|关系依据40字内。');
+      lines.push('首次只写建档，不重复判定。已有档案的在场者照常写判定。无人需建档时只省略建档行，整个状态块每轮必写。');
       lines.push('【核心铁律 · 因果顺序不可倒置（只认已经发生的事实）】');
       lines.push('先核查事实 → 剥离性格与单次情绪干扰 → 先定关系档位 → 通过终检闸门 → 最后落笔初始数字。');
       lines.push('严禁先拍高分再凑理由；推理只在内部完成，不要写进正文，也不要为建档改剧情。');
-      lines.push('证据优先级：玩家人设 > 本轮已激活世界书 > 角色卡与开场白 > 已有对话。');
+      lines.push('先核对玩家人设、角色卡描述与性格、已激活世界书，再结合开场白和聊天中已发生的经历。设定中的既有关系不能因最近几轮没提及而被抹去。');
       lines.push('');
       lines.push('【仅给本轮新人物确定初始数值，已有档案按当前感情厚度延续】');
       lines.push('· 此前互不相识 / 初次见面（哪怕刚救场、帮忙、颜值高）→ 好感度 0~5（极限不超 10）。');
@@ -34332,13 +34858,13 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   /* 收主 AI 写出来的 [建档|…]：建/填档 + 从正文删掉 + 解除挂起。
      数值在这一步落定，之后一律由判定标签推进，不再走初见骰。 */
-  async function applyBootstrapTagsFromLatest() {
+  async function applyBootstrapTagsFromLatest(created,sample) {
     try {
       const scope = captureMoonChat();
       if (typeof extractAllBootstrapTags !== 'function') return 0;
       const found = getLatestAiMessage();
       if (!found || !found.msg || typeof found.msg.mes !== 'string') return 0;
-      const raw = String(found.msg.mes);
+      const raw = sample?.body ?? String(found.msg.mes);
       const hasMoonBoot = (typeof parseMoonPhaseBlocks === 'function') && parseMoonPhaseBlocks(raw).bootstraps.length > 0;
       if (!hasMoonBoot && !/建档\s*[|｜\u4e28\u2223]/.test(raw)) return 0;
       const tags = extractAllBootstrapTags(raw);
@@ -34352,6 +34878,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       const fresh = buildAutoBootstrapEntry(now);
       const hadCharsBefore = !isCharsTableEmpty(statData.角色);
       const made = [];
+      const multi = getCardMode()==='multi';
       for (let i = 0; i < tags.length; i++) {
         const t = tags[i];
         if (!t || !t.charName) continue;
@@ -34361,13 +34888,13 @@ function openTimelineKeywordDialog(panel, onDone) {
           try { console.log('[月相] 忽略非人物建档名：' + t.charName); } catch (e) {}
           continue;
         }
-        const n = ((typeof _findCharKey === 'function') ? (_findCharKey(statData.角色, t.charName) || t.charName) : t.charName);
+        const n = _findCharKey(statData.角色, t.charName, multi) || t.charName;
         /* 玩家勾过「永久不再建档」的人，直接跳过 */
         try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(n)) continue; } catch (e) {}
         let entry = statData.角色[n];
         /* 防覆盖保护：已经正式建好档案的角色（既非空骨架、也不处于「待主 AI 建档」状态），
            绝不允许后续某轮的误写 建档= 覆盖掉已有好感度与肉体值。 */
-        if (entry && typeof entry === 'object' && !isCharSkeleton(entry) && !(entry._quota && entry._quota._开局待判定 === true)) {
+        if (isMoonArchiveReady(entry)) {
           try { console.log('[月相] 跳过已建档角色的重复建档标签：' + n); } catch (e) {}
           continue;
         }
@@ -34400,6 +34927,11 @@ function openTimelineKeywordDialog(panel, onDone) {
         entry._quota._开局待判定 = false;
         entry._quota._autoBootstrapped = true;
         entry._quota._开局来源 = '主 AI 建档';
+        if (t.voice) {
+          entry._quota._心声同步楼层 = String(found.idx);
+          entry._quota._心声同步状态 = '已收到';
+          entry._quota._心声同步时间 = Date.now();
+        }
         entry._quota._开局依据 = String(t.basis || '').slice(0, 80);
         made.push(n);
       }
@@ -34408,23 +34940,25 @@ function openTimelineKeywordDialog(panel, onDone) {
       /* 从正文里删掉：这些行只给脚本看 */
       let cleaned = raw.replace(new RegExp(BOOTSTRAP_TAG_GLOBAL_RE.source, 'gi'), '');
       cleaned = cleaned.replace(/<p>\s*<\/p>/gi, '').replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').trim();
-      found.msg.mes = cleaned;
+      if (!sample?.receipt?.streamRecovered && found.msg.mes===raw) found.msg.mes = cleaned;
 
       /* 迁移标记必须写在落盘之前：写在 writeMvuLatest 之后等于只改了内存，
          下次读回来还是旧值，于是「已经建过档」的判断一直为假。 */
       statData[MIGRATED_FLAG] = true;
       const ok = await writeMvuLatest(statData);
-      if (!ok || !isMoonChatCurrent(scope)) return made.length;
+      if (!ok || !isMoonChatCurrent(scope)) return 0;
+      if (created) created.push(...made);
+      afterMoonChat(scope,function(){maybeAutoScanTimeline(null);},1600);
       /* 只解掉「这一轮真的建好了」的人：多人卡一次要给四五个角色写档案，
          模型漏写一两个很常见。以前收到任意一条就整体解除挂起，
          剩下的角色就再也不会被提醒了 —— 名单要按剩余的重写，下一轮继续追。 */
       try {
         const st = readBootstrapState();
         const stillMissing = st.names.filter(function (n) {
-          const hit = (typeof _findCharKey === 'function') ? _findCharKey(statData.角色, n) : '';
+          const hit = _findCharKey(statData.角色, n, multi);
           if (!hit) return true;
           const ch = statData.角色[hit];
-          return !ch || isCharSkeleton(ch) || (ch._quota && ch._quota._开局待判定 === true);
+          return !isMoonArchiveReady(ch);
         });
         if (stillMissing.length) {
           writeBootstrapState({ pending: true, names: stillMissing, rounds: st.rounds, at: st.at || Date.now() });
@@ -34440,61 +34974,20 @@ function openTimelineKeywordDialog(panel, onDone) {
     } catch (e) { return 0; }
   }
 
-  /* 每轮回复后调一次：收到档案就收尾；没收到就记一轮，够了就回落 */
-  async function tickBootstrapAfterReply() {
+  /* 漏写时继续提醒。不能仅因超时就把零分骨架变成正式档案，之后再拒收真实建档。 */
+  async function tickBootstrapAfterReply(created,sample) {
+    if (getSettings().autoBootstrap === false) return 0;
     const scope = captureMoonChat();
-    let got = 0;
-    try { got = await applyBootstrapTagsFromLatest(); } catch (e) { got = 0; }
+    const got = await applyBootstrapTagsFromLatest(created,sample);
     if (got > 0 || !isMoonChatCurrent(scope)) return got;
     const st = readBootstrapState();
     if (!st.pending) return 0;
-    writeBootstrapState({ pending: true, names: st.names, rounds: st.rounds + 1, at: st.at || Date.now() });
-    try { await bootstrapFallbackIfStuck(); } catch (e) {}
-    return 0;
-  }
-
-  /* 挂起太久没等到档案：回落到「0 值骨架 + 初见骰（封顶 8）」，别让玩家一直空着 */
-  async function bootstrapFallbackIfStuck() {
-    const scope = captureMoonChat();
-    const st = readBootstrapState();
-    if (!st.pending) return false;
-    if (st.rounds < BOOTSTRAP_MAX_ROUNDS) return false;
-    const pendingNames = (st.names || []).slice();
-    clearBootstrapPending();
-    try {
-      const data = readMvuLatest();
-      const sd = data && data.stat_data;
-      if (sd && sd.角色 && pendingNames.length) {
-        let touched = false;
-        for (let i = 0; i < pendingNames.length; i++) {
-          const k = (typeof _findCharKey === 'function') ? (_findCharKey(sd.角色, pendingNames[i]) || pendingNames[i]) : pendingNames[i];
-          const ch = sd.角色[k];
-          if (ch && ch._quota && ch._quota._开局待判定 === true) {
-            ch._quota._开局待判定 = false;
-            ch._quota._开局来源 = '超时兜底';
-            touched = true;
-          }
-        }
-        if (touched) await writeMvuLatest(sd);
-      }
-    } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return false;
-    /* 单人卡：主 AI 连着几轮没写档案 → 回落到 0 值骨架（之后初见骰等首次涨好感）。
-       多人卡且没有任何待建档名单：不按世界书标题猜人名，直接提示手动兜底。 */
-    if (getCardMode() === 'multi' && !pendingNames.length) {
-      try {
-        const hintKey = 'moon_multi_bootstrap_hint_v1';
-        if (readChatFeatureValue(hintKey, false) !== true) {
-          writeChatFeatureValue(hintKey, true);
-          toast('AI 没写出人物档案：可以到 面板 → 一键建档案 → 世界书建档 手动挑人', 'info');
-        }
-      } catch (e) {}
-      return true;
+    st.rounds++;
+    writeBootstrapState(st);
+    if (st.rounds === BOOTSTRAP_HINT_ROUND) {
+      toast('暂未收到有效建档，后续回合会继续提示。也可在面板里使用「一键建档」。', 'info');
     }
-    try { await autoBootstrapCharacter('fallback'); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return false;
-    try { clearBootstrapPending(); } catch (e) {}
-    return true;
+    return 0;
   }
 
   function buildAutoBootstrapEntry(worldTime) {
@@ -34517,8 +35010,6 @@ function openTimelineKeywordDialog(panel, onDone) {
         /* 刚建出来的档还没吃过初见骰。标记挂在这里，建档当场就会结算一次；
            万一那次写入失败或人还没到场，下一轮点名时还能补上，不会永久错过。 */
         _初见待结算: true,
-        _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-        _timelineCompleted: [],
         _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
       }
     };
@@ -34540,7 +35031,7 @@ function openTimelineKeywordDialog(panel, onDone) {
   }
 
   /* reason: 'first-reply'（对面第一次回复后触发）| 'chat-open'（打开已有聊天时补建） */
-  async function autoBootstrapCharacter(reason) {
+  async function autoBootstrapCharacter(reason,sample) {
     try {
       const scope = captureMoonChat();
       if (isAdaptiveFlowRunning) {
@@ -34571,7 +35062,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       const names = [];
       const cardName = getAutoBootstrapCardName();
       const latestTagMsg = getLatestAiMessage();
-      const latestText = latestTagMsg ? String(latestTagMsg.msg.mes || '') : '';
+      const latestText = sample?.body ?? (latestTagMsg ? String(latestTagMsg.msg.mes || '') : '');
       /* 只认 AI 自己在结构化标签里写出来的角色名（[角色|…] / [判定|…] / [心声|…]）。
          不再扫世界书标题 / 关键词、也不再猜「名字：台词」的说话人 ——
          那些靠字形和格式的猜法会把「心绪」「初稿」「旧城区地图」这类词条当成角色。
@@ -34599,6 +35090,10 @@ function openTimelineKeywordDialog(panel, onDone) {
         if (typeof isNonPersonBootstrapName === 'function' && isNonPersonBootstrapName(v)) return;
         /* 玩家勾过「永久不再建档」的人，无论从哪条路进来都不建 */
         try { if (typeof isMoonCharBlocked === 'function' && isMoonCharBlocked(v)) return; } catch (e) {}
+        if (mode==='multi' && !tableEmpty && !Object.prototype.hasOwnProperty.call(statData.角色,v)) {
+          const token=_normCharKey(v);
+          if (token && Object.keys(statData.角色).some(function(k){return _normCharKey(k).includes(token);})) return;
+        }
         if (names.indexOf(v) < 0) names.push(v);
       };
       if (!tableEmpty) {
@@ -34617,7 +35112,7 @@ function openTimelineKeywordDialog(panel, onDone) {
       if (!names.length) {
         /* 多人卡空表、这一轮谁都没点到名：不能瞎建，但也不能让玩家一直找不到入口。
            每个聊天只提示一次，点面板里的「世界书建档」就能挑人。 */
-        if (mode === 'multi' && tableEmpty) {
+        if (mode === 'multi' && tableEmpty && !Object.keys(explicitBootNames).length) {
           try {
             const hintKey = 'moon_multi_bootstrap_hint_v1';
             if (readChatFeatureValue(hintKey, false) !== true) {
@@ -34662,7 +35157,7 @@ function openTimelineKeywordDialog(panel, onDone) {
          这里只建 0 值骨架（让状态卡有东西显示），并且不掷初见骰 ——
          否则陌生人又会被初见骰顶进「熟人」。 */
       let awaitingBootstrap = false;
-      if (tableEmpty && reason !== 'fallback') {
+      if (tableEmpty) {
         try { awaitingBootstrap = armBootstrapIfNeeded(reason === 'silent' ? 'silent' : reason); } catch (e) {}
       }
 
@@ -34703,7 +35198,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         made.push(n);
       }
       if (!made.length) return null;
-      if (!tableEmpty) {
+      if (!tableEmpty || mode === 'multi') {
         try { awaitingBootstrap = armBootstrapNewcomers(made); } catch (e) {}
       }
       statData[MIGRATED_FLAG] = true;
@@ -34914,8 +35409,6 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (!ch._quota) ch._quota = {};
     ch._quota.自适应开局已完成 = true;
     syncBootstrapFirstMeet(ch, values.已有关系, values.初见延后);
-    if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-    if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
     const ok = await writeMvuLatest(data.stat_data);
     if (!isMoonChatCurrent(scope)) return;
     if (ok) {
@@ -34960,8 +35453,6 @@ function openTimelineKeywordDialog(panel, onDone) {
           表白期已通过: values.表白期已通过 || false, 表白期冷却至: '',
           自适应开局已完成: true,
           _playerConfession: false,
-          _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-          _timelineCompleted: values.已触发时间线事件名 || [],
           _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
         }
       };
@@ -34980,11 +35471,10 @@ function openTimelineKeywordDialog(panel, onDone) {
       ch._quota.表白期排除 = values.表白期排除 || false;
       ch._quota.自适应开局已完成 = true;
       if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
-      if (!ch._quota._eventState) {
-        ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-      }
-      ch._quota._timelineCompleted = values.已触发时间线事件名 || [];
       if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
+    }
+    if (Array.isArray(values.已触发时间线事件名)) {
+      statData.世界._timelineCompleted = Array.from(new Set([...moonTimelineHistory(statData), ...values.已触发时间线事件名]));
     }
     syncBootstrapFirstMeet(statData.角色[name], values.已有关系, values.初见延后);
     const ok = await writeMvuLatest(statData);
@@ -34996,26 +35486,17 @@ function openTimelineKeywordDialog(panel, onDone) {
   /* ───────────────────────────────────────────────────────── */
   async function runMultiCardAdaptiveFirstPass(provider, manualNames) {
     const scope = captureMoonChat();
-    const ctxData = collectChatHistoryContext(10000);
-    const hasHistory = ctxData.chat && ctxData.chat.length >= 30;
-    let charInfo = ''; let charFirstMes = ''; let charScenario = '';
-    try {
-      const ctx = getSTCtx();
-      if (ctx && ctx.characters && ctx.characterId != null) {
-        const ch = ctx.characters[ctx.characterId];
-        if (ch) {
-          charInfo = ['角色卡名称：' + (ch.name || '(未命名)'), '简介：' + (ch.description || '(无)').slice(0, 1200), '性格：' + (ch.personality || '(无)').slice(0, 600)].join('\n');
-          charScenario = (ch.scenario || '').slice(0, 800);
-          charFirstMes = (ch.first_mes || '').slice(0, 2000);
-        }
-      }
-    } catch (e) {}
-    if (!charInfo) charInfo = '(无法读取角色卡信息)';
+    const ctxData = collectOpeningContext('', 10000);
+    const hasHistory = ctxData.chatHistory.length >= 30;
+    let charInfo = ['角色卡名称：' + ctxData.charName, '简介：' + moonProfileExcerpt(ctxData.charDesc, 1500),
+      '性格：' + moonProfileExcerpt(ctxData.charPersonality, 600)].join('\n');
+    let charScenario = moonProfileExcerpt(ctxData.charScenario, 800);
+    let charFirstMes = moonProfileExcerpt(ctxData.charFirstMes, 2000);
     /* ── 多人卡也走两段式：先梳理人物设定，再用摘要判数值 ───────────── */
     showLoadingDialog('正在梳理人物设定…');
     try {
       const SUM_SYS = '你是剧情资料的整理员。把给你的角色卡、用户人设、开场白（以及对话历史）拆成结构化摘要。只做抽取和归纳，不评价、不写数值、不编造没写的东西。';
-      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chat : '(无对话历史)');
+      const SUM_USER = '输出 JSON（不要任何别的文字）：\n{\n "时间": "当前剧情时间。用户人设/历史里写了就以它为准；世界书时间线只能补充",\n "地点": "从开场白或最近对话里提取的具体地点",\n "人物": [{"名":"","身份":"","与对方关系":"","共处时长":"","依恋表现":"","身体边界":"","表达方式":""}],\n "关系要点": ["三到五条，只写事实"]\n}\n—— 原始资料 ——\n【玩家设定（最高优先级）】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n' + charInfo + '\n【场景】' + (charScenario || '') + '\n【开场白】' + (charFirstMes || '') + '\n【对话历史】' + (hasHistory ? ctxData.chatHistory : '(无对话历史)');
       const sr = await callOpeningModel(provider, SUM_SYS, SUM_USER);
       if (!isMoonChatCurrent(scope)) return;
       const st2 = (typeof sr === 'string') ? sr : ((sr && (sr.content || sr.text)) || String(sr || ''));
@@ -35042,7 +35523,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     if (charFirstMes) userPrompt += '【开场白】\n' + charFirstMes + '\n\n';
     userPrompt += '【玩家设定】\n名字：' + (ctxData.playerName || '(未命名玩家)') + '\n描述：' + (ctxData.playerPersona || '(无)') + '\n\n';
     if (manualNames) userPrompt += '【玩家指定角色】\n' + manualNames + '\n\n';
-    if (hasHistory) userPrompt += '【对话历史】\n' + ctxData.chat + '\n\n请分析对话，识别出场角色，输出 JSON 数组。';
+    if (hasHistory) userPrompt += '【对话历史】\n' + ctxData.chatHistory + '\n\n请分析对话，识别出场角色，输出 JSON 数组。';
     else userPrompt += '【对话历史】\n(无对话历史)\n\n请根据角色卡+开场白+玩家设定，识别出场角色，输出 JSON 数组。';
     showLoadingDialog(hasHistory ? 'AI 正在扫描对话历史...' : 'AI 正在分析开场白...');
     let reply = '';
@@ -35146,8 +35627,6 @@ function openTimelineKeywordDialog(panel, onDone) {
         ch._quota.自适应开局已完成 = true;
         ch._quota._开局待判定 = false;
         ch._quota._playerConfession = ch._quota._playerConfession === undefined ? false : ch._quota._playerConfession;
-        if (!ch._quota._eventState) ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-        if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
         if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
         /* 重建 / 重新认人时把关系底子一起刷新：先验是「当前这段关系怎么来的」，
            留着上一轮的旧值会让演出比人设还旧。 */
@@ -35174,8 +35653,6 @@ function openTimelineKeywordDialog(panel, onDone) {
                初见是给真·陌生人用的：拿 1d20 决定「十几年兄妹」的起始值没有意义，
                而且同一段关系建两次会给出两个完全不同的数（实测 18 和 75）。
                判定给了 0 分也不补骰 —— 0 分是「这个人对他没感觉」，不是「还没见过」。 */
-            _eventState: { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 },
-            _timelineCompleted: [],
             _debuff: { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' }
           }
         };
@@ -35642,35 +36119,12 @@ function openTimelineKeywordDialog(panel, onDone) {
      （ST 的 persona，或者本插件自己的玩家档案），开场白里一个字没有。
      所以这里两处人设都读，合起来按「人设 > 世界书 > 开场白」的优先级用。 */
   function moonPlayerDossier() {
-    const ctx = getSTCtx() || {};
-    let cardName = '', cardDesc = '', cardPersonality = '', scenario = '', opening = '';
-    try {
-      const ch = ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
-      if (ch) {
-        cardName = String(ch.name || '');
-        cardDesc = String(ch.description || '').slice(0, 1500);
-        cardPersonality = String(ch.personality || '').slice(0, 600);
-        scenario = String(ch.scenario || '').slice(0, 800);
-        opening = String(ch.first_mes || '').slice(0, 1500);
-      }
-    } catch (e) {}
-    let stPersona = '', playerName = '';
-    try {
-      const p = collectCurrentPlayerPersona();
-      stPersona = String(p.persona || '');
-      playerName = String(p.name || '');
-    } catch (e) {}
-    let bio = '';
-    try {
-      const b = (typeof getEnabledUserBio === 'function') ? getEnabledUserBio() : null;
-      if (b && b.versions && b.versions.current) bio = String(b.versions.current.content || '');
-    } catch (e) {}
-    /* 两份人设接在一起给。人设是主要证据，长度给足——截得太短，
-       「相处三年」这种关键句就正好被切掉。 */
-    const personaMerged = [bio, stPersona].filter(Boolean).join('\n---\n').slice(0, 2600);
+    const p = readMoonOpeningProfiles();
     return {
-      cardName: cardName, cardDesc: cardDesc, cardPersonality: cardPersonality,
-      scenario: scenario, opening: opening, personaMerged: personaMerged, playerName: playerName
+      cardName: p.cardName, cardDesc: moonProfileExcerpt(p.cardDesc, 1500),
+      cardPersonality: moonProfileExcerpt(p.cardPersonality, 600),
+      scenario: moonProfileExcerpt(p.scenario, 800), opening: moonProfileExcerpt(p.opening, 1500),
+      personaMerged: moonPlayerText(p, 2600), playerName: p.playerName
     };
   }
 
@@ -35680,7 +36134,7 @@ function openTimelineKeywordDialog(panel, onDone) {
      所以先摘要、再定档：摘要这一步只做抽取，不碰数值。 */
   async function moonSummarizeRelations(dossier) {
     const d = dossier || moonPlayerDossier();
-    if (!d.personaMerged && !d.opening) return '';
+    if (!d.personaMerged && !d.opening && !d.cardDesc && !d.cardPersonality && !d.scenario) return '';
     const SYS = '你是剧情资料整理员。只做抽取和归纳，不评价、不给数值、不编造没写的东西。'
       + '【用户人设是最高优先级】：人设里写过的旧情、共处时长、共同经历，一律以人设为准，开场白只作补充。';
     const USER = '【玩家人设】（最高优先级）\n' + (d.personaMerged || '(无)')
@@ -36317,10 +36771,6 @@ function openTimelineKeywordDialog(panel, onDone) {
             delete ch._quota._debuff.踩雷冷却中;
           }
           if (!ch._quota) ch._quota = {};
-          if (!ch._quota._eventState) {
-            ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-          }
-          if (!Array.isArray(ch._quota._timelineCompleted)) ch._quota._timelineCompleted = [];
           if (ch._quota._playerConfession === undefined) ch._quota._playerConfession = false;
           if (ch._quota._firstMeetDone === undefined) ch._quota._firstMeetDone = false;
           if (!ch._quota._debuff) ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
@@ -36497,6 +36947,7 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   function cloneCharWithResetQuota(src, now, noReset) {
     const clone = JSON.parse(JSON.stringify(src));
+    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (noReset) return clone;
     if (!clone._quota || typeof clone._quota !== 'object') clone._quota = {};
     const q = clone._quota;
@@ -36508,8 +36959,6 @@ function openTimelineKeywordDialog(panel, onDone) {
     q.玩家冷却至 = now;
     q.表白期冷却至 = '';
     q._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
-    q._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
-    q._timelineCompleted = [];
     if (q._playerConfession === undefined) q._playerConfession = false;
     if (q._firstMeetDone === undefined) q._firstMeetDone = false;
     return clone;
@@ -36792,7 +37241,7 @@ function openTimelineKeywordDialog(panel, onDone) {
        仅在真的发现环境异常时轻提示引导去「系统检修」；正常时只给一条温和就绪提示。 */
     let hasIssue = false;
     try {
-      const r = await runConflictScan();
+      const r = await runConflictScan(true);
       if (r && r.hasConflict) hasIssue = true;
     } catch (e) {}
     _firstBootRunning = false;
@@ -36815,7 +37264,7 @@ setupListeners();
 try { galBoot(); } catch (e) {}
 
 // 预热「旧世界书是否还在」的探测结果，供首次生成前决定要不要注入内置规则
-try { refreshCoreWorldbookCache(); } catch (e) {}
+if (getChatStateKey() && getCoreRuleMode()==='auto') moonLoadCardTimeline(false).catch(function(){});
 try { injectCorePrompt(); } catch (e) {}
 try { resetRoundInjectedText(); injectGlossaryPrompt(); } catch (e) {}
 

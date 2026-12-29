@@ -220,7 +220,7 @@
        仅在真的发现环境异常时轻提示引导去「系统检修」；正常时只给一条温和就绪提示。 */
     let hasIssue = false;
     try {
-      const r = await runConflictScan();
+      const r = await runConflictScan(true);
       if (r && r.hasConflict) hasIssue = true;
     } catch (e) {}
     _firstBootRunning = false;
@@ -243,7 +243,7 @@ setupListeners();
 try { galBoot(); } catch (e) {}
 
 // 预热「旧世界书是否还在」的探测结果，供首次生成前决定要不要注入内置规则
-try { refreshCoreWorldbookCache(); } catch (e) {}
+if (getChatStateKey() && getCoreRuleMode()==='auto') moonLoadCardTimeline(false).catch(function(){});
 try { injectCorePrompt(); } catch (e) {}
 try { resetRoundInjectedText(); injectGlossaryPrompt(); } catch (e) {}
 

@@ -210,6 +210,7 @@
     const cardModeInfo = (typeof getCardModeInfo === 'function') ? getCardModeInfo() : { mode: getCardMode(), auto: false };
     const cardMode = cardModeInfo.mode;
     const autoBoot = getSettings().autoBootstrap !== false;
+    const directorOn = moonDirectorEnabled();
     const pacing = getEventPacing();
     const fateActive = isFateCollapseTriggered();
     const currentMeta = LUNAR_META[mode] || LUNAR_META.hell;
@@ -363,7 +364,7 @@
 
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
     const settingsCardHtml = '<div class="mp-card">' +
-      pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件节奏',
+      pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件导演',
         '<div class="mp-set-block"><div class="mp-set-title">游戏难度</div>' +
         '<div class="mp-set-desc">' + currentMeta.detail + '</div>' +
         renderDifficultyPicker(selectedLevel, false) + '</div>' +
@@ -373,7 +374,9 @@
           '<button class="mp-safelock-btn ' + (autoBoot ? 'on' : 'off') + '" id="moon-phase-autobootstrap">' + (autoBoot ? '开' : '关') + '</button>') +
         pocketRow('初见骰子', (firstMeetMode() === 'dice' ? '只看骰子：第一次见面给多少全凭运气' : '骰子 + 人设：AI 只判断Ta吃不吃你这一套，数值仍由骰子定') + (firstMeetFloorOn() ? '，没过也给 1~4 点' : ''),
           '<button class="mp-safelock-btn ' + (firstMeetMode() === 'dice' ? 'off' : 'on') + '" id="moon-phase-firstmeet">' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI') + '</button>') +
-        pocketRow('小事件来得多勤', pacing === 'Adi' ? '慢：很久才来一次' : pacing === 'All' ? '快：经常来' : '中：正常节奏',
+        pocketRow('事件导演', directorOn ? '本聊天共用一个剧情方向。关闭后保留进度，建档与好感照常。' : '本聊天已暂停剧情指引和时间线触发。随时打开可继续。',
+          '<button type="button" aria-label="本聊天的事件导演" aria-pressed="' + directorOn + '" class="mp-safelock-btn ' + (directorOn ? 'on' : 'off') + '" id="moon-phase-director">' + (directorOn ? '开' : '关') + '</button>') +
+        pocketRow('事件节奏', '整段对话共用一条剧情线。' + (pacing === 'Adi' ? '多留几轮自由互动' : pacing === 'All' ? '更快引入新事件' : '按常规间隔引入事件'),
           '<button class="mp-pacing-btn ' + pacing + '" id="moon-phase-pacing">' + (pacing === 'Adi' ? '慢' : pacing === 'All' ? '快' : '中') + '</button>') +
         pocketRow('借原作台词', fanficOn ? '会参考原作里Ta说过的话，更像本人' : '只按角色卡演，不引用原作',
           '<button class="mp-fanfic-btn' + (fanficOn ? ' on' : '') + '" id="moon-phase-fanfic">' + (fanficOn ? '开' : '关') + '</button>'),
@@ -491,19 +494,20 @@
         '</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="timeline" style="display:' + (activeMenuKey === 'timeline' ? 'block' : 'none') + '"><div class="mp-sub-label">冒险日志（可选）</div>' +
-      pocketFold('tl-list', '世界大事表', '不写也能正常玩；写了 AI 会有主线目标',
+      pocketFold('tl-list', '世界大事表', '到期主线优先，间隙衔接玩家大纲或导演事件',
         '<div class="mp-grid">' +
         '<button class="mp-btn" id="moon-phase-tl-list"><span>看看现在有什么</span><small>接下来会发生什么，能改能删</small></button>' +
         '<button class="mp-btn" id="moon-phase-tl-gen"><span>让 AI 编一份</span><small>它编完直接存进来，不用你写</small></button>' +
-        '<button class="mp-btn" id="moon-phase-scan-timeline"><span>从世界书搬</span><small>已经有现成的，搬进来就行</small></button>' +
+        '<button class="mp-btn" id="moon-phase-scan-timeline"><span>读取绑定书</span><small>只读本卡主书与附加书</small></button>' +
+        '<button class="mp-btn mp-btn-highlight" id="moon-phase-outline"><span>玩家大纲</span><small>让 AI 决定每个节点需要的事件数</small></button>' +
       '</div>' +
-      pocketRow('时间线要不要生效', getSettings().timelineEnabled === false
-        ? '已关：到点的事件也不会被触发，条目还留着'
-        : '开着：到点的大事会自动变成当前事件，AI 只负责写好看',
+      pocketRow('日期主线', getSettings().timelineEnabled === false
+        ? '已关。保留时间表，导演仍可推进不依赖日期的大纲。'
+        : directorOn ? '开着：到点的大事会交给事件导演安排' : '已开启，等本聊天恢复事件导演后再触发',
         '<button class="mp-safelock-btn ' + (getSettings().timelineEnabled === false ? 'off' : 'on') + '" id="moon-phase-tl-on">' + (getSettings().timelineEnabled === false ? '关' : '开') + '</button>') +
-      pocketRow('建档时自动扫世界书', getSettings().timelineAutoScan === false
-        ? '已关：想搬的时候自己点「从世界书搬」'
-        : '开：建档完成时扫一遍，把找到的时间线摆给你挑',
+      pocketRow('建档时提示转写', getSettings().timelineAutoScan === false
+        ? '已关：想搬的时候自己点「读取绑定书」'
+        : '开：本卡绑定书中格式不规则的时间线可选转写。标准条目随时间线自动加载。',
         '<button class="mp-safelock-btn ' + (getSettings().timelineAutoScan === false ? 'off' : 'on') + '" id="moon-phase-tl-autoscan">' + (getSettings().timelineAutoScan === false ? '关' : '开') + '</button>') +
       '<div style="height:4px;"></div>', true) +
       pocketFold('tl-edit', '自己补 / 改日期', 'AI 写漏了，或者日期读错了',
@@ -639,7 +643,7 @@
       const selectedName = panel.dataset.lcdCharacter || '';
       const latestCharacter = latestStat.角色 && latestStat.角色[selectedName];
       const characterView = panel.querySelector('.mp-lcd-character-view');
-      if (characterView) characterView.innerHTML = renderLcdCharacterDetails(latestCharacter);
+      if (characterView) characterView.innerHTML = renderLcdCharacterDetails(latestCharacter, selectedName);
       const eventView = panel.querySelector('#moon-event-status');
       if (eventView) eventView.innerHTML = renderEventStatusCard();
     }, 2500);
@@ -1066,7 +1070,7 @@ bindClick('#moon-phase-update', function() {
         const data = readMvuLatest();
         const character = data && data.stat_data && data.stat_data.角色 && data.stat_data.角色[lcdCharacterSelect.value];
         const view = panel.querySelector('.mp-lcd-character-view');
-        if (view) view.innerHTML = renderLcdCharacterDetails(character);
+        if (view) view.innerHTML = renderLcdCharacterDetails(character, lcdCharacterSelect.value);
       });
     }
     bindClick('#moon-phase-antisl', function() {
@@ -1104,6 +1108,8 @@ bindClick('#moon-phase-update', function() {
         });
       }
     })();
+    bindClick('#moon-phase-director', toggleMoonDirector);
+    bindClick('#moon-lcd-director', toggleMoonDirector);
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
     bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
@@ -1145,11 +1151,15 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-ai-detect', function() { openAiConflictDialog(panel); });
     bindClick('#moon-token-refresh', function() { refreshTokenCard(panel); });
     setTimeout(function() { if (panel.isConnected) { try { refreshTokenCard(panel); } catch (e) {} } }, 120);
+    bindClick('#moon-phase-outline',function(){openMoonOutlineDialog(panel);});
     bindClick('#moon-phase-scan-timeline', function() { openScanTimelineDialog(panel); });
     bindClick('#moon-phase-tl-on', function() {
       const s = getSettings();
       s.timelineEnabled = s.timelineEnabled === false;
       saveSettings(s);
+      moonDirectorRevision++;
+      callSetPrompt(PROMPT_KEY + '_director','',0,0,false);
+      if(refreshDirectorPrompts)refreshDirectorPrompts();
       try { toast(s.timelineEnabled ? '时间线生效了：到点的事件会被排进剧情' : '时间线已关：条目还在，只是不再触发', 'info'); } catch (e) {}
       try { refreshPanel(); } catch (e) {}
     });
@@ -1157,7 +1167,7 @@ bindClick('#moon-phase-update', function() {
       const s = getSettings();
       s.timelineAutoScan = s.timelineAutoScan === false;
       saveSettings(s);
-      try { toast(s.timelineAutoScan ? '建档时会自动扫一遍世界书' : '已关：要搬的时候自己点「从世界书搬」', 'info'); } catch (e) {}
+      try { toast(s.timelineAutoScan ? '建档时会检查绑定书中待转写的条目' : '已关：要搬的时候自己点「读取绑定书」', 'info'); } catch (e) {}
       try { refreshPanel(); } catch (e) {}
     });
     bindClick('#moon-phase-tl-gen', function() { openTimelineGeneratorDialog(panel); });
@@ -1213,7 +1223,7 @@ bindClick('#moon-phase-update', function() {
     info('演绎规则：' + getCoreRuleHint());
     info('词条释义：' + getGlossaryHint());
     const pacingName = { Adi: 'Adagio · 柔板', And: 'Andante · 行板', All: 'Allegro · 快板' }[getEventPacing()] || getEventPacing();
-    info('推进节奏：' + pacingName);
+    info('全局事件导演 · ' + pacingName + ' · ' + (moonDirectorPause() || '按聊天推进'));
     info('同人台词补强：' + (getFanficEnhance() ? 'ON' : 'OFF'));
     info('安全锁：' + (getSafetyLock() ? 'ON' : '⚠ OFF'));
     info('锚定：' + (getAntiSL() ? 'ON' : '⚠ OFF'));
@@ -1383,16 +1393,15 @@ bindClick('#moon-phase-update', function() {
 
     lines.push('<div class="mp-log-subhead">【测试6】事件导演推进</div>');
     try {
-      const pacing = getEventPacing();
-      const rules = { Adi: { daily: 8, major: 15, cd: 3 }, And: { daily: 5, major: 10, cd: 3 }, All: { daily: 3, major: 5, cd: 3 } };
-      const rule = rules[pacing] || rules.And;
-      const mockEventState = { 当前事件: '测试事件', 事件类型: '日常', 剩余回合: 2, 冷却回合: 0 };
-      mockEventState.剩余回合 -= 1;
-      if (mockEventState.剩余回合 === 1) lines.push('✔ 事件推进仿真正确');
-      mockEventState.剩余回合 -= 1;
-      if (mockEventState.剩余回合 <= 0) { mockEventState.当前事件 = ''; mockEventState.冷却回合 = rule.cd; }
-      if (mockEventState.冷却回合 === rule.cd) lines.push('✔ 事件结束进入冷却');
-      else lines.push('✖ 事件结束仿真失败');
+      const rule = moonDirectorRule();
+      const stat = { 世界: {}, 角色: {} };
+      const view = { state: { 当前事件: '测试事件', 剩余回合: 2, 总回合: 2 }, completed: new Set() };
+      processEventSystem(stat, view, 1, '', [], rule);
+      view.state = stat.世界._eventState;
+      processEventSystem(stat, view, 1, '', [], rule);
+      lines.push(stat.世界._eventState.剩余回合 === 1 ? '✔ 空档也能推进，同一楼只算一次' : '✖ 全局剧情计数异常');
+      processEventSystem(stat, view, 2, '', [], rule);
+      lines.push(stat.世界._eventState.冷却回合 === rule.cd ? '✔ 全局事件结束进入冷却' : '✖ 事件结束仿真失败');
     } catch (e) { lines.push('✖ 事件导演仿真异常：' + (e.message || e)); }
 
     lines.push('<div class="mp-log-subhead">【测试7】LocalStorage 快照归档与回滚</div>');
@@ -1459,11 +1468,13 @@ bindClick('#moon-phase-update', function() {
           return null;
         };
         const curChars = (readMvuLatest()?.stat_data?.角色) || {};
-        const hasAnyRealChar = Object.keys(curChars).some(function(k) { return curChars[k] && !isCharSkeleton(curChars[k]); });
+        const hasAnyRealChar = Object.keys(moonReadyCharacters(curChars)).length > 0;
         const probe = [
           [PROMPT_KEY + '_core_rules', '核心规则', true],
-          [PROMPT_KEY + '_event', '状态与标签格式', hasAnyRealChar],
-          [PROMPT_KEY + '_voice', '心声提醒', hasAnyRealChar]
+          [PROMPT_KEY + '_event', '状态与标签格式', hasAnyRealChar && !moonEndingActive()],
+          [PROMPT_KEY + '_director', '全局事件导演', !moonDirectorPause()],
+          [PROMPT_KEY + '_voice', '本轮状态块提醒', !moonEndingActive()],
+          [PROMPT_KEY + '_bootstrap', '建档与双方人设', !moonEndingActive() && moonRoundPlan().needsBoot]
         ];
         const missing = [];
         const skipped = [];
@@ -1475,7 +1486,7 @@ bindClick('#moon-phase-update', function() {
           const pos = raw && typeof raw === 'object' ? Number(raw.position) : NaN;
           if (!val.trim()) {
             if (pair[2]) missing.push(pair[1]);
-            else skipped.push(pair[1] + '（尚无角色档案，首轮互动后自动注入）');
+            else skipped.push(pair[1] + '（当前不需要）');
           } else {
             sizes.push(pair[1] + ' ' + val.length + ' 字');
             if (pos === 0 || pos === 1 || pos === 2) { /* ok */ }
@@ -1485,18 +1496,18 @@ bindClick('#moon-phase-update', function() {
         if (missing.length) {
           lines.push('✖ 没进酒馆：' + missing.join('、') + '。先确认这一轮真的发过对话；仍然缺就是被别的插件或提示词管理器挤掉了。');
         } else {
-          lines.push('✔ 已进酒馆：' + (sizes.length ? sizes.join('｜') : '就绪') + (skipped.length ? '；待首轮：' + skipped.join('、') : ''));
+          lines.push('✔ 已进酒馆：' + (sizes.length ? sizes.join('｜') : '就绪') + (skipped.length ? '；已跳过：' + skipped.join('、') : ''));
         }
         if (illegal.length) {
-          lines.push('✖ 位置不合法、会被酒馆静默丢掉：' + illegal.join('、') + '。这一版已统一成 0，若仍看到说明有旧版本覆盖。');
+          lines.push('✖ 位置不合法、会被酒馆静默丢掉：' + illegal.join('、') + '。请检查是否重复启用了旧版。');
         } else {
-          lines.push('✔ 位置合法（0 = 系统提示区），不会被静默丢弃');
+          lines.push('✔ 位置合法（0 系统提示区，1 聊天记录，2 主提示词前）');
         }
         try {
           const rep = getInjectReport();
           const n = (rep && rep.items) ? rep.items.length : 0;
           lines.push(n
-            ? '✔ 本轮已写 ' + n + ' 段 / ' + (rep.total || 0) + ' 字；末尾还会再贴一条心声提醒（贴着最后一句）'
+            ? '✔ 本轮已写 ' + n + ' 段 / ' + (rep.total || 0) + ' 字' + (rep.checked ? '，已确认请求含月相提示' : '，尚未核对最终请求')
             : '· 还没有本轮写入记录：发一句话之后再看');
         } catch (e) {}
       }
@@ -1531,7 +1542,7 @@ bindClick('#moon-phase-update', function() {
     return lines.join('<br>');
   }
 
-  async function runConflictScan() {
+  async function runConflictScan(onStartup) {
     const lines = [];
     /* 这两个计数必须在这里声明：warn() 会自增 _nWarn，漏声明就是 ReferenceError，
        启动自检会直接崩成「扫描异常：_nWarn is not defined」。 */
@@ -1556,7 +1567,7 @@ bindClick('#moon-phase-update', function() {
 
     lines.push('<div class="mp-log-subhead">── 世界书条目检查 ──</div>');
     let entries = [];
-    try { entries = await getAllWorldbookEntries(); } catch (e) {}
+    try { entries = onStartup ? (moonCurrentTimelineBooks()?.entries || []) : await getAllWorldbookEntries(); } catch (e) {}
     const modeTitleMap = {};
     for (const e of entries) { if (e.title.indexOf('[Mode-') === 0) { if (!modeTitleMap[e.title]) modeTitleMap[e.title] = []; modeTitleMap[e.title].push(e.bookName); } }
     let dup = false;
@@ -1602,7 +1613,7 @@ bindClick('#moon-phase-update', function() {
       }
     } catch (e) {}
     try {
-      const books = await _collectAllWorldbooks();
+      const books = moonCurrentTimelineBooks()?.entries || [];
       for (const e of books) {
         const t = estimateTokens(e.content);
         const title = e.title || '';
@@ -1648,9 +1659,9 @@ bindClick('#moon-phase-update', function() {
       lines.push('<div style="color:#94a3b8;">掌机自己占的: <span style="color:#6ee7b7;">' + _fmtK(r.sysTotal) + '</span></div>');
       r.sys.forEach(function(item) { lines.push('<div style="color:#64748b;padding-left:12px;">· ' + item.key + ': <span style="color:#94a3b8;">' + _fmtK(item.tokens) + '</span></div>'); });
       lines.push('<div style="color:#94a3b8;">世界设定条目: <span style="color:#c084fc;">' + _fmtK(r.moonEntries) + '</span></div>');
-      lines.push('<div style="color:#94a3b8;">时间表: <span style="color:#f9a8d4;">' + _fmtK(r.timeline) + '</span></div>');
+      lines.push('<div style="color:#94a3b8;">绑定书时间表: <span style="color:#f9a8d4;">' + _fmtK(r.timeline) + '</span></div>');
       lines.push('<div style="color:#94a3b8;">你的全局设置' + (r.presetName ? '（' + String(r.presetName).replace(/</g,'&lt;') + '）' : '') + ': <span style="color:#fbbf24;">' + _fmtK(r.preset) + '</span></div>');
-      lines.push('<div style="color:#94a3b8;">其他设定: <span style="color:#fda4af;">' + _fmtK(r.worldbook) + '</span></div>');
+      lines.push('<div style="color:#94a3b8;">绑定书其他设定: <span style="color:#fda4af;">' + _fmtK(r.worldbook) + '</span></div>');
       lines.push('<div style="border-top:1px dashed rgba(148,163,184,0.25);margin:6px 0;"></div>');
       lines.push('<div style="color:#fde047;font-weight:600;">加起来: <span style="color:#fde047;">' + _fmtK(r.grand) + '</span></div>');
       lines.push('</div>');
@@ -1918,7 +1929,6 @@ bindClick('#moon-phase-update', function() {
         ch._invidia.大失败反噬值 = 0;
         ch._lastRoll = { 事件类型: '', 方向: '', 主维度: '', 基础值: 0 };
         ch._quota._debuff = { 冷战期: false, 冷却结束时间: '', 剩余掷骰次数: 3, 冷战期严重度: '' };
-        ch._quota._eventState = { 当前事件: '', 事件类型: '', 剩余回合: 0, 冷却回合: 0, 强制日常期: 0, 上次投掷内部天数: 0, 上次大事件内部天数: 0, 上次投掷回合: 0, 上次大事件游戏日: 0 };
         ch._quota.正冷却 = 0; ch._quota.负冷却 = 0; ch._quota.正连加 = 0; ch._quota.负连扣 = 0;
         try { syncStageWithAffection(ch); } catch (e) {}
         out.applied.push({ name: n, E: ch.好感度, P: ch.肉体值, I: ch.嫉妒值, R: ch.阶段值 });
@@ -2036,11 +2046,11 @@ bindClick('#moon-phase-update', function() {
       '<div style="margin-top:8px;font-size:10.5px;color:#64748b;line-height:1.6;">每点一次就重摇一次，可以一直摇到满意，再点「确认覆盖」。</div>';
     let pendingResult = null; const mode = getCurrentMode();
     function eventRangeOf(ch) {
-      const es = (ch && ch._quota && ch._quota._eventState) || {};
-      const type = String(es.事件类型 || '日常');
-      if (type === '关键') return { evt: '关键', range: [3.0, 5.0] };
-      if (type === '重大' || type === '彩蛋') return { evt: '重大', range: [6.0, 10.0] };
-      return { evt: '日常', range: [0.5, 2.0] };
+      // 重摇只参考所选角色的判定。旧版公式将“重要”称作“关键”。
+      const type = readLastRoll(ch)?.事件类型;
+      const evt = type === '重要' || type === '关键' ? '关键'
+        : (type === '重大' || type === '彩蛋' ? '重大' : '日常');
+      return { evt: evt, label: evt === '关键' ? '重要' : evt, range: MOON_FORMULA_PARAMS.eventBaseRange[evt] };
     }
     function tagRollForLatest(name) {
       const ext = extractBaseValueFromLatestAiMessage();
@@ -2075,10 +2085,10 @@ bindClick('#moon-phase-update', function() {
           const hasLr = !!lr.主维度;
           infoEl.innerHTML = '角色：<b style="color:#7dd3fc">' + escapeFeatureHtml(name) + '</b>　<span style="color:#64748b;">' + escapeFeatureHtml(String(ch.重要度 || '主要')) + (ch.在场 === false ? ' · 不在场' : '') + '</span><br>' +
             '当前：E' + (ch.好感度 || 0) + ' P' + (ch.肉体值 || 0) + ' R' + (ch.阶段值 || 0) + ' I' + (ch.嫉妒值 || 0) + '<br>' +
-            '本轮判断：' + (hasLr
+            '最近判定：' + (hasLr
               ? '<span style="color:#6ee7b7">已记录</span>（' + escapeFeatureHtml(lr.事件类型 || '') + ' ' + escapeFeatureHtml(lr.方向 || '') + ' ' + escapeFeatureHtml(lr.主维度 || '') + ' 基础' + (lr.基础值 || 0) + (lr._applied ? '｜已结算' : '｜待结算') + '）'
-              : '<span style="color:#fbbf24">无记录</span>（本楼层没有该角色的 Sylveina 标签，或已在其它楼层结算过）') + '<br>' +
-            '<span style="color:#64748b;font-size:10.5px;">当前事件档位：' + rangeInfo.evt + ' · 基础值区间 ' + rangeInfo.range[0] + '~' + rangeInfo.range[1] + '</span>';
+              : '<span style="color:#fbbf24">无记录</span>（可在下方手动补判）') + '<br>' +
+            '<span style="color:#64748b;font-size:10.5px;">该角色的互动档位：' + rangeInfo.label + ' · 手动补判参考值 ' + rangeInfo.range[0] + '~' + rangeInfo.range[1] + '</span>';
           if (!hasLr) { fillManual(name); manualBox.style.display = 'block'; }
           else manualBox.style.display = 'none';
           pendingResult = null; confirmBtn.disabled = true;
@@ -2191,7 +2201,7 @@ bindClick('#moon-phase-update', function() {
     { cat: 'number', q: '每周加分有上限吗？', keys: ['上限', '每周', '额度', '清零'],
       a: '<b>没有周额度了</b>（v5.21.2 取消）。聊多少轮就按多少轮结算，不再有「这周额度用完了、怎么聊都不动」。<br>节奏由<b>冷却</b>管：连着 3 次有效增长 → 锁 2 回合，那两轮会弹「+0（冷却中，还剩 N 回合）」；负向连扣 3 次仅在开保护锁时锁 1 回合，关锁允许连环扣。<br>单条回复不额外设硬封顶，总好感上限 100（灵魂伴侣）、下限 -100（死敌）。' },
     { cat: 'number', q: '事件太久没来了', keys: ['事件', '节奏', '频率', '没有事件'],
-      a: '大约每 <b>8~12 回合</b>来一个日常小事件。<br>嫌慢嫌快：<b>玩法与手感 → 小事件来得多勤</b>，慢 / 中 / 快三档都能调。' },
+      a: '在掌机的<b>事件</b>页查看本局剧情、剩余回合和下一个时间线节点。<br>在<b>编年与书 → 世界大事表 → 玩家大纲</b>每行写一个节点，AI 会判断各需几个事件。预览后采用。主线到期优先，大纲进度保留。每轮只推进一次，角色再多也一样。<br>在该页或<b>玩法与手感 → 事件导演</b>可随时开关，只影响当前聊天。关闭时保留进度、暂停剧情指引与时间线触发。<b>事件节奏</b>可选慢、中、快。' },
     { cat: 'number', q: '开局给的分太高 / 太低', keys: ['初见', '开局', '底分', '保底'],
       a: '<b>玩法与手感 → 初见骰子</b> 能切两种：<br><b>纯骰子</b>——第一次见面给多少全凭运气；<br><b>骰子 + 人设</b>——AI 只判断Ta吃不吃你这一套，数值仍由骰子定。<br>没过也有 1~4 点保底，不会一分不给。' },
 
@@ -2205,7 +2215,7 @@ bindClick('#moon-phase-update', function() {
     { cat: 'story', q: '沉浸模式怎么用？', keys: ['沉浸', 'gal', '全屏', '退出'],
       a: '主菜单点 <b>沉浸模式</b>，全屏读剧情，点一下往下走一句，像玩 Galgame。<br>想退出按 <b>Esc</b>，或者点右上角的退出按钮。' },
     { cat: 'story', q: '世界大事表要不要写？', keys: ['时间线', 'timeline', '主线', '大事表'],
-      a: '不写也能玩。<br>写了的话 AI 会照着上面的日期安排主线大事，世界更有目标感。<br>懒得写就让 AI 编一份：<b>冒险日志 → 让 AI 编一份</b>。<br>世界书里本来就有时间线？<b>建档完成时会自动扫一遍</b>，扫到的摆给你挑；也能在「冒险日志 → 从世界书搬」手动搬。不想让它生效，同一页有总开关。' },
+      a: '不写也能玩。<br>写了的话 AI 会照着上面的日期安排主线大事，世界更有目标感。<br>懒得写就让 AI 编一份：<b>冒险日志 → 让 AI 编一份</b>。<br>世界书里本来就有时间线？<b>建档完成时会自动扫一遍</b>，扫到的摆给你挑；也能在「冒险日志 → 读取绑定书」手动搬。不想让它生效，同一页有总开关。' },
 
     /* 出错了 */
     { cat: 'error', q: '面板打不开 / 白屏', keys: ['打不开', '白屏', '报错', '崩'],

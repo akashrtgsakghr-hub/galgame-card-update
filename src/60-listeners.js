@@ -1,30 +1,52 @@
   function setupListeners() {
+    const disposers = [];
     const trySubscribe = function(eventName, handler) {
-      const lower = eventName.toLowerCase(); const upper = eventName.toUpperCase();
-      // 酒馆助手的 eventOn 允许自定义事件，订阅拼错的名字也不会报错。
-      // CHAT_CHANGED 实际发出的是 chat_id_changed，助手和原生入口都先解析事件表。
+      const upper = eventName.toUpperCase();
       const ctx = getSTCtx();
-      const et = mainWin.event_types || window.event_types || (ctx && ctx.eventTypes);
+      const et = ctx?.eventTypes || mainWin.event_types || window.event_types;
       const helper = typeof tavern_events !== 'undefined' ? tavern_events : window.tavern_events;
-      const mappedKey = (helper && helper[upper]) || (et && (et[upper] || et[lower])) ||
-        (upper === 'CHAT_CHANGED' ? 'chat_id_changed' : lower);
-      try { if (typeof eventOn === 'function') { eventOn(mappedKey, handler); return true; } } catch (e) {}
+      const fallback = upper === 'CHAT_CHANGED' ? 'chat_id_changed' : upper === 'GENERATION_AFTER_COMMANDS' ? upper : eventName;
+      const mappedKey = (et && (et[upper] || et[eventName])) || (helper && helper[upper]) || fallback;
+      const es = ctx?.eventSource || mainWin.eventSource || window.eventSource;
+      // 原生监听可直接修改 ST 本次请求。只订阅一次；脚本被关闭时注销原生监听。
+      function nativeSubscribe() {
+        if (!es || typeof es.on !== 'function') return false;
+        es.on(mappedKey, handler);
+        disposers.push(function() {
+          if (typeof es.removeListener === 'function') es.removeListener(mappedKey, handler);
+          else if (typeof es.off === 'function') es.off(mappedKey, handler);
+        });
+        return true;
+      }
       try {
-        const es = mainWin.eventSource || window.eventSource || (ctx && ctx.eventSource);
-        if (es && typeof es.on === 'function') {
-          es.on(mappedKey, handler); return true;
+        if (['chat_completion_prompt_ready','generate_after_data','chat_completion_settings_ready','stream_token_received'].includes(eventName) &&
+          (es?.removeListener || es?.off) && nativeSubscribe()) return true;
+      } catch (e) {}
+      try {
+        if (typeof eventOn === 'function') {
+          const listener = eventOn(mappedKey, handler);
+          if (listener && typeof listener.stop === 'function') disposers.push(function() { listener.stop(); });
+          return true;
         }
       } catch (e) {}
-      return false;
+      try { return nativeSubscribe(); } catch (e) { return false; }
     };
-    /* 后台静默生成（成就命名、小抄重写、摘要、时间线）也是 GENERATION_STARTED，
-       类型是 quiet。它要的是 JSON，不是剧情——把我们那七节规则塞进去只会让它跑偏，
-       还白烧 token。所以 quiet 轮把注入全撤掉，正常轮再注回来。 */
+    let turn = null;
+    let sentView = null;
+    let pendingSettings = null;
+    let lastReceived = null;
     let _quietTurn = false;
+    function endMoonTurn() { turn = null; pendingSettings=null; _quietTurn = false; }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function() {
+      moonInvalidateTimeline();
+      endMoonTurn();
+      disposers.splice(0).forEach(function(stop) { try { stop(); } catch (e) {} });
+      clearMoonPrompts();
+    }, { once: true });
     trySubscribe('worldinfo_entries_loaded', function(lores) {
       try {
         if (!Array.isArray(lores)) return lores;
-        /* 记录本轮真正被酒馆激活的世界书条目，供新登场角色识别与时间线优先扫描使用 */
+        /* 记录本轮真正被酒馆激活的世界书条目，只供新登场角色等功能使用，不能作为时间线来源 */
         try {
           const snap = [];
           for (let li = 0; li < lores.length; li++) {
@@ -83,11 +105,17 @@
     });
     // 普通对话不弹街机：generation_started 是酒馆「每次 AI 生成回复」的事件。
     // 街机只由月相自己发起的长任务打开（见 callOpeningModel / 首次自检）。
-    trySubscribe('message_received', function() {
+    trySubscribe('message_received', function(index, type) {
       const scope = captureMoonChat();
-      if (!isMoonChatCurrent(scope)) return;
+      if (!isMoonChatCurrent(scope) || _quietTurn || ['quiet', 'impersonate', 'first_message'].includes(type)) return;
+      const latest = getLatestAiMessage();
+      if (!latest || latest.msg.is_system || (Number.isInteger(index) && index !== latest.idx)) return;
+      // 同一条回复可能被重复通知，清洗后的正文也要认作同一条，不能顶掉建档回执。
+      const signature = latest.idx + ':' + stableFeatureHash(normalizeClockSigText(latest.msg.mes));
+      if (!sentView && lastReceived && isMoonChatCurrent(lastReceived.scope) && lastReceived.signature === signature) return;
+      lastReceived = { scope, signature };
       isWaitingForExtraModel = false;
-      _quietTurn = false;
+      endMoonTurn();
       // 终幕 / 后日谈导演指令只作用于玩家发起结算后的那一轮生成。
       // 旧实现只在成功渲染 [GalgameEnding|...] 时清空，AI 若没输出合规标签，
       // 这条「最高优先级」指令会一直留在后续每轮 prompt 里，导致持续写结局 / 后日谈。
@@ -95,13 +123,13 @@
         callSetPrompt(PROMPT_KEY + '_ending_director', '', 0, 0, false);
         callSetPrompt(PROMPT_KEY + '_epilogue_director', '', 0, 0, false);
       } catch (e) {}
-      onGenerationEnd().then(function() {
+      const current = sentView && isMoonChatCurrent(sentView.scope) ? sentView : null;
+      const view = current ? current.view : undefined;
+      const sample = moonCaptureReply(latest,current);
+      sentView = null;
+      onGenerationEnd(view,sample).then(function() {
         if (!isMoonChatCurrent(scope)) return;
-        /* 回复处理完（变量已落盘）就立刻把下一轮要用的心声提醒写进去。
-           为什么不在 chat_completion_prompt_ready 里只注一次：那个事件在部分酒馆 /
-           酒馆助手版本里是「prompt 已经拼好」才触发，这时候改 extension_prompts
-           对本次请求已经晚了；提前一轮注入不依赖那个时序。 */
-        try { injectVoiceTagReminder(); } catch (e) {}
+        if (!turn && !_quietTurn) primeMoonChat();
       }).catch(function(e) { try { console.warn('[Doki] 回复后处理失败：', e); } catch (ignore) {} });
       // Galgame 沉浸层：只记记忆、接收第三方图片、刷新展示，不碰聊天记录
       try { onGalMessageReceived(galLatestAiIndex()); } catch (e) {}
@@ -111,7 +139,9 @@
     });
     /* generation_ended 比 message_received 更早一点点到，两个都挂上、内部去抖；
        有些酒馆版本没有这个事件，trySubscribe 订阅失败就只剩上面那一条。 */
+    trySubscribe('generation_stopped', function() { sentView = null; endMoonTurn(); });
     trySubscribe('generation_ended', function() {
+      endMoonTurn();
       try { if (typeof pocketAfterAiReply === 'function') pocketAfterAiReply('generation_ended'); } catch (e) {}
     });
     trySubscribe('character_message_rendered', function() {
@@ -125,79 +155,167 @@
     trySubscribe('mag_variable_update_ended', function() {
       isWaitingForExtraModel = false;
     });
-    /* ── 注入时序 ────────────────────────────────────────────────────────────
-       这一段以前只挂在 chat_completion_prompt_ready 上，而新版酒馆是「prompt 已经拼好」
-       才发这个事件——在这里写 extension_prompts，只对下一轮有效，第一轮干脆是空的。
-       现在主通道换成 generation_started（酒馆在拼 prompt **之前**发它），
-       prompt_ready 只留作兜底 + 把最后一句贴到 chat 末尾。 */
-    function runPromptInjectionSequence() {
-      if (!getChatStateKey()) { clearMoonPrompts(); _voiceTailNote = ''; return; }
-      /* 先清空「本轮注入了什么」的记录，再按顺序注；核心规则和词条放到最后，
-         这样它们能读到这一轮别人都往 prompt 里塞了些什么。 */
-      try { resetRoundInjectedText(); } catch (e) {}
-      injectCardModeNotice();
-      injectEventPrompt();
-      /* 攻略模式：角色侧那份「只存在于她心里」的提示。玩家侧永远不进 prompt。 */
-      try { injectReversePrompt(); } catch (e) {}
-      /* 副本：进本后顶掉常规状态段（好感冻结、世界时间冻结在这里说清楚） */
-      try { if (typeof injectDungeonPrompt === 'function') injectDungeonPrompt(); } catch (e) {}
-      injectFanficEnhanceNotice();
-      injectEnabledBios();
-      injectUserBio();
-      /* 月相自有世界书：酒馆只认识它自己目录里的书，
-         存在脚本里这些得自己拼进 prompt，否则玩家编辑半天等于没写。 */
-      try { injectMoonWorldbookPrompt(); } catch (e) {}
-      if (loadAnchor()) { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); }
-      injectCorePrompt();
-      injectGlossaryPrompt();
-      // 剧情记忆：三模式互斥，非内置时这里只会把旧注入清空
-      try { injectGalMemoryPrompt(); } catch (e) {}
-      // 放在最后注入，防止旧小抄/旧摘要把当前关系事实覆盖掉。
-      try { injectRelationshipFactsPrompt(); } catch (e) {}
-      // 掌机金手指转写的那本《后宫王神宠秘籍》：玩家点了金手指才有内容，没点就是空。
-      try { injectPocketWorldBook(); } catch (e) {}
-      /* 开局建档：表里没有档案时，注一段「在正文之后顺手把档案写出来」的指令。
-         放在心声提醒之前 —— 那一句是真正的最后一条，模型更容易记住。 */
-      try { if (typeof injectBootstrapPrompt === 'function') injectBootstrapPrompt(); } catch (e) {}
-      // 真正的最后一条：心声标签提醒。
-      try { injectVoiceTagReminder(); } catch (e) {}
-      try { saveInjectReport(); } catch (e) {}
-    }
-    /* 拼 prompt 之前：这一轮的规则必须在这时候就位。 */
-    let _lastInjectAt = 0;
-    trySubscribe('generation_started', function(type) {
-      if (String(type || '') === 'quiet') {
-        _quietTurn = true;
-        try { clearMoonPrompts(); } catch (e) {}
-        return;
+    // 在当前聊天中途启用不会再收到 CHAT_CHANGED。挂载时先预备，真正生成时按最新档案重建。
+    function prepareMoonOutput(scope) {
+      if (!isMoonChatCurrent(scope)) return null;
+      if (moonEndingActive()) {
+        callSetPrompt(PROMPT_KEY + '_director', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_bootstrap', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false);
+        return null;
       }
-      _quietTurn = false;
+      armBootstrapIfNeeded('inject');
+      const plan = moonRoundPlan();
+      const note = injectVoiceTagReminder(plan);
+      let evidence = '', compact = '';
+      if (plan.needsBoot) {
+        try {
+          const profiles = readMoonOpeningProfiles();
+          evidence = buildMoonEvidence(plan, profiles, false);
+          compact = buildMoonEvidence(plan, profiles, true);
+        } catch (e) { console.warn('[月相] 未能读取建档人设', e); }
+      }
+      injectBootstrapPrompt(plan, evidence);
+      let view = null, director = '';
       try {
-        runPromptInjectionSequence();
-        _lastInjectAt = Date.now();
-      } catch (e) {}
-    });
-    /* prompt 已拼好：正常情况下紧接着 generation_started 触发，
-       1.5 秒内重复跑一遍整条注入链（二十来个 injector、每个都要读存档拼文本）
-       纯属浪费，还会把这个窗口里的值再算一次。只有老版酒馆没发 generation_started 时
-       才在这里补注 —— 那种情况下 _lastInjectAt 还是很久以前的值。
-       心声那句无论如何都要贴到 chat 末尾。 */
-    trySubscribe('chat_completion_prompt_ready', function(chatData) {
+        view = moonDirectorView(readMvuLatest().stat_data);
+        director = moonDirectorPrompt(view);
+      } catch (e) { console.warn('[月相] 生成剧情指引失败', e); }
+      callSetPrompt(PROMPT_KEY + '_director', director, 0, 0, false);
+      return { scope: scope, note: note, evidence: compact, director: director, view: view, expect: plan.present.slice(), boot:plan.needsBoot };
+    }
+    function warmTimeline() {
+      if (!getChatStateKey() || moonDirectorPause() || getSettings().timelineEnabled === false) return;
+      const key = moonBookScope();
+      moonLoadCardTimeline(false).then(function(data) {
+        if(!data || !moonBooksCurrent(key) || turn || sentView || _quietTurn || moonDirectorPause())return;
+        callSetPrompt(PROMPT_KEY+'_director',moonDirectorPrompt(moonDirectorView(readMvuLatest().stat_data)),0,0,false);
+      }).catch(function(e) {console.warn('[月相] 读取当前卡时间线失败',e);});
+    }
+    function bindingChanged() {
+      moonInvalidateTimeline();
+      callSetPrompt(PROMPT_KEY+'_director','',0,0,false);
+      warmTimeline();
+    }
+    ['worldinfo_settings_updated','worldinfo_updated','character_edited'].forEach(function(ev){trySubscribe(ev,bindingChanged);});
+    function primeMoonChat() {
+      if (turn || _quietTurn || !getChatStateKey()) return;
+      try { prepareMoonOutput(captureMoonChat()); warmTimeline(); }
+      catch (e) { console.warn('[月相] 预备状态块失败', e); }
+    }
+    refreshDirectorPrompts = function() {
       if (_quietTurn) return;
-      if (Date.now() - _lastInjectAt > 1500) {
-        try { runPromptInjectionSequence(); _lastInjectAt = Date.now(); } catch (e) {}
+      // 即刻撤掉通用规则、词条里的相关引导。已排队的请求不能用补注把导演加回来。
+      if (turn) { turn.director = ''; turn.view = null; }
+      if (sentView) sentView.view = null;
+      if (_injectReport.items.some(function(i) { return i.key === CORE_PROMPT_KEY; })) injectCorePrompt();
+      if (_injectReport.items.some(function(i) { return i.key === GLOSSARY_PROMPT_KEY; })) injectGlossaryPrompt();
+      if (!turn && moonDirectorEnabled()) primeMoonChat();
+      saveInjectReport();
+    };
+    function runPromptInjectionSequence(scope) {
+      resetRoundInjectedText();
+      // 某条可选规则异常时不得中断本轮建档与格式提醒。
+      function run(fn) {
+        try { fn(); } catch (e) { console.warn('[月相] 提示注入失败', fn.name, e); }
       }
-      try { injectTailIntoFinalChat(chatData, typeof getVoiceTailNote === 'function' ? getVoiceTailNote() : ''); } catch (e) {}
+      if (!moonEndingActive()) {
+        run(injectCardModeNotice);
+        run(injectEventPrompt);
+      } else {
+        callSetPrompt(PROMPT_KEY + '_cardmode', '', 0, 0, false);
+        callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
+      }
+      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectEnabledBios,
+        injectUserBio, injectMoonWorldbookPrompt].forEach(run);
+      run(function restoreAnchor() { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); });
+      [injectCorePrompt, injectGlossaryPrompt, injectGalMemoryPrompt,
+        injectRelationshipFactsPrompt, injectPocketWorldBook].forEach(run);
+      turn = prepareMoonOutput(scope);
+      sentView = { scope: scope, view: turn?.view || null, request:turn };
+      _injectReport.checked = false;
+      _injectReport.repaired = false;
+      saveInjectReport();
+    }
+    function startMoonTurn(type, options, dryRun) {
+      if (dryRun || options?.dryRun) return;
+      turn = null;
+      sentView = null;
+      pendingSettings=null;
+      _quietTurn = ['quiet', 'impersonate'].includes(String(type || '').toLowerCase());
+      const scope = captureMoonChat();
+      if (_quietTurn || !scope.key) { clearMoonPrompts(); return; }
+      try { runPromptInjectionSequence(scope); }
+      catch (e) { console.warn('[月相] 准备本轮提示失败', e); }
+    }
+    trySubscribe('generation_started', startMoonTurn);
+    trySubscribe('generation_after_commands', async function(type, options, dryRun) {
+      if (dryRun || options?.dryRun) return;
+      // 支持只有后一个事件的宿主，以及命令执行期间被清空的扩展提示。
+      const ep = getSTCtx()?.extensionPrompts;
+      if (!turn || !isMoonChatCurrent(turn.scope) || (ep && !ep[PROMPT_KEY + '_voice']?.value)) {
+        startMoonTurn(type, options, dryRun);
+      }
+      // 首轮也等待当前卡的定向读取。只有仍在组装的这一个正常请求可以更新提示。
+      const active = turn;
+      if (!active || moonDirectorPause() || getSettings().timelineEnabled === false) return;
+      const revision = moonDirectorRevision;
+      try {
+        const data = await moonLoadCardTimeline(false);
+        if (!data || active!==turn || !isMoonChatCurrent(active.scope) || revision!==moonDirectorRevision || moonDirectorPause()) return;
+        if(getCoreRuleMode()==='auto') injectCorePrompt();
+        active.view = moonDirectorView(readMvuLatest().stat_data);
+        active.director = moonDirectorPrompt(active.view);
+        callSetPrompt(PROMPT_KEY+'_director',active.director,0,0,false);
+        sentView = {scope:active.scope,view:active.view,request:active};
+      } catch(e) {console.warn('[月相] 本轮未能读取绑定书',e);}
     });
-    trySubscribe('message_deleted', onMessageDeletedOrSwiped);
-    trySubscribe('message_swiped', onMessageDeletedOrSwiped);
+    // 现代 ST 的 generateRaw 也发 ready，但只有正常 Generate 会发 after_data。
+    // 避免斜杠命令内嵌的独立请求在普通轮开始后误收本聊天的人设。
+    function checkPreparedRequest(data,field) {
+      if (!turn || !verifyMoonPrompt(turn,data,field))return;
+      // ST 发送前会复制 messages 数组，但保留消息对象。只跟踪本次普通生成，避免把人设补进并发的独立请求。
+      if (Array.isArray(data[field])) {
+        const refs = new WeakSet(data[field].filter(function(m){return m && typeof m==='object';}));
+        pendingSettings = {request:turn, refs};
+      }
+    }
+    if (!getSTCtx()?.eventTypes?.GENERATE_AFTER_DATA) {
+      trySubscribe('chat_completion_prompt_ready',function(data){
+        try { checkPreparedRequest(data,'chat'); } catch(e) { console.warn('[月相] 检查聊天请求失败',e); }
+      });
+    }
+    trySubscribe('generate_after_data',function(data,dryRun){
+      if(dryRun || data?.dryRun)return;
+      try { checkPreparedRequest(data, data?.prompt!=null?'prompt':Array.isArray(data?.messages)?'messages':'input'); }
+      catch(e){console.warn('[月相] 检查组装请求失败',e);}
+      turn=null;
+    });
+    trySubscribe('chat_completion_settings_ready',function(data){
+      const match=pendingSettings;
+      if(!match || !Array.isArray(data?.messages) || data.dryRun || data.json_schema ||
+        ['quiet','impersonate'].includes(String(data.type || '').toLowerCase()) ||
+        !data.messages.some(function(m){return m && match.refs.has(m);}))return;
+      pendingSettings=null;
+      if(!isMoonChatCurrent(match.request.scope) || sentView?.request!==match.request)return;
+      try { verifyMoonPrompt(match.request,data,'messages'); }
+      catch(e){console.warn('[月相] 检查发送参数失败',e);}
+    });
+    // ST 的原生事件提供当前已生成的完整字符串，发生在 AI 输出正则之前。仅保留当前轮的尾部。
+    trySubscribe('stream_token_received',function(text){
+      if (!sentView?.request || typeof text!=='string' || _quietTurn)return;
+      sentView.streamTail=text.slice(-24576);
+    });
+    function resetReceivedMessage() { lastReceived = null; onMessageDeletedOrSwiped(); }
+    trySubscribe('message_deleted', resetReceivedMessage);
+    trySubscribe('message_swiped', resetReceivedMessage);
     trySubscribe('chat_changed', function(chatId) {
       // 先让旧任务失效。即使 A → B → A，旧 A 的模型结果也不能写回。
       const epoch = ++moonChatEpoch;
       moonAwaitingId = moonId(chatId);
-      _quietTurn = false;
-      _lastInjectAt = 0;
-      _voiceTailNote = '';
+      sentView = null;
+      moonInvalidateTimeline();
+      endMoonTurn();
       _endingFlowArmedAt = 0;
       clearMoonPrompts();
       resetRoundInjectedText();
@@ -218,6 +336,9 @@
           return;
         }
         moonAwaitingId = '';
+        // 部分宿主在切换回调结束后才换入实际聊天头。预读过早会把旧版缓存认领到临时文件。
+        // 若玩家立即发言，生成事件会同步准备本轮提示。
+        afterMoonChat(scope, function() { if (!sentView) primeMoonChat(); }, 0);
         refreshMoonChatUI();
         scheduleChatOpen(scope);
       }
@@ -258,6 +379,7 @@
       later(function() { refreshMessageSkins(); }, 1400);
       later(function() { try { injectUserBio(); injectGalMemoryPrompt(); injectRelationshipFactsPrompt(); refreshPanel(); } catch (e) {} }, 900);
     }
+    primeMoonChat();
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 600);
     setTimeout(function() { try { if (typeof cleanBogusCardTitleChars === 'function') cleanBogusCardTitleChars(); } catch (e) {} }, 1500);
     setTimeout(function() { beautifySylveinaTagsInDom(); }, 2200);
@@ -302,10 +424,9 @@
       const tailEnd = Math.max(lastNorm ? lastNorm.end : -1, lastJudgeEnd);
       if (tailEnd >= 0) {
         const suffix = mes.slice(tailEnd);
-        const backendPattern = /(?:^|\r?\n)\s*(?:角色\.[^\r\n=]+=[^\r\n]*|世界\.时间=[^\r\n]*|<UpdateVariable>[\s\S]*?<\/UpdateVariable>|<StatusPlaceHolderImpl\s*\/>)/i;
         const alreadyHasPlaceholder = /^\s*\r?\n\s*s\s*$/.test(suffix);
         const isAtEnd = /^\s*$/.test(suffix);
-        if (backendPattern.test(suffix) || (isAtEnd && !alreadyHasPlaceholder)) {
+        if (isAtEnd && !alreadyHasPlaceholder) {
           const cleanPrefix = mes.slice(0, tailEnd).replace(/[ \t]+$/, '');
           mes = cleanPrefix + '\ns';
           changed = true;

@@ -1,36 +1,38 @@
   function renderEventStatusCard() {
-    const data = readMvuLatest();
-    if (!data || !data.stat_data) return '<div class="mp-lcd-empty">（暂无变量数据）</div>';
-    const chars = data.stat_data.角色 || {};
-    const world = data.stat_data.世界 || {};
-    const internalDays = Number(world._内部流逝天数) || 0;
-    const gameDay = (world._游戏日 === undefined) ? Math.floor(internalDays) : Math.floor(Number(world._游戏日) || 0);
+    const stat = readMvuLatest()?.stat_data;
+    if (!stat || !getChatStateKey()) return '<div class="mp-lcd-empty">打开聊天后查看剧情指引</div>';
+    const world = stat.世界 || {};
+    const gameDay = Math.floor(Number(world._游戏日 ?? world._内部流逝天数) || 0);
     const turnNo = Math.floor(Number(world._回合) || 0);
-    const names = Object.keys(chars).filter(function(n) { return !isCharSkeleton(chars[n]); });
-    if (names.length === 0) return '<div class="mp-lcd-empty">（暂无角色事件记录）</div>';
-    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合 · <span style="opacity:.75">' + lcdEscape(String(world.时间 || '未记录').replace(/^(\d{4})年/, '$1·')) + '</span></div>';
-    names.forEach(function(name) {
-      const ch = chars[name] || {};
-      const q = ch._quota || {};
-      const es = q._eventState || null;
-      html += '<div class="mp-lcd-event-entry"><b>' + lcdEscape(name) + '</b>';
-      const days = Number(es && es._距离主线天数);
-      if (!isNaN(days) && isFinite(days)) {
-        if (days <= 0) html += '<div>主线已触发</div>';
-        else html += '<div>主线倒计时：约 ' + Math.floor(days) + ' 天</div>';
-      }
-      if (!es) html += '<div>· 状态未初始化</div>';
-      else {
-        const cur = String(es.当前事件 || '').trim();
-        const type = String(es.事件类型 || '').trim();
-        const remain = Number(es.剩余回合) || 0;
-        const cd = Number(es.冷却回合) || 0;
-        if (cur && remain > 0) html += '<div>事件：' + lcdEscape(cur) + (type ? '（' + lcdEscape(type) + '）' : '') + ' · 剩 ' + remain + ' 回合</div>';
-        else if (cd > 0) html += '<div>冷却中 · 剩 ' + cd + ' 回合</div>';
-        else html += '<div>待触发新事件</div>';
-      }
-      html += '</div>';
-    });
+    const view = moonDirectorView(stat);
+    const source = { outline:'玩家大纲', timeline: '时间线', random: '随机事件', opening: '开局', legacy: '旧档延续' }[view.source] || '';
+    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合';
+    if (world.时间) html += ' · ' + lcdEscape(world.时间);
+    html += '</div><div class="mp-lcd-event-entry">';
+    if (!moonDirectorEnabled()) {
+      const saved = world._eventState;
+      return html + '<b>事件导演已关闭</b><div>剧情指引与时间线触发已暂停。建档和好感结算照常。</div>' +
+        (saved?.当前事件 ? '<div>已保留「' + lcdEscape(saved.当前事件) + '」 · 剩 ' + lcdEscape(saved.剩余回合) + ' 回合</div>' : '') + '</div>';
+    }
+    if (view.paused) html += '<b>暂停推进 · ' + lcdEscape(view.paused) + '</b>';
+    if (view.name) {
+      html += '<b>' + lcdEscape(view.name) + '</b>';
+      const progress = [source, view.source === 'outline' ? '事件 '+view.state.大纲序号+' / '+view.state.大纲总数 : view.type, view.phase].filter(Boolean);
+      if(view.state.绑定书) progress.push('来自 '+view.state.绑定书);
+      if (view.remaining > 0) progress.push('剩 ' + view.remaining + ' 回合（含本轮）');
+      if (progress.length) html += '<div>' + lcdEscape(progress.join(' · ')) + '</div>';
+    } else if (!view.paused) {
+      if (view.cooldown > 0) html += '<b>事件冷却 · 还剩 ' + lcdEscape(view.cooldown) + ' 回合</b>';
+      else if (view.wait > 0) html += '<b>自由互动 · ' + lcdEscape(view.wait) + ' 回合后抽取事件</b>';
+      else html += '<b>自由互动</b>';
+    }
+    if (view.direction && !view.paused) html += '<div>' + lcdEscape(view.direction) + '</div>';
+    html += '</div>';
+    if (view.state.挂起大纲 && view.source==='timeline') html+='<div class="mp-lcd-event-meta">主线结束后继续玩家大纲</div>';
+    if (view.nextName) {
+      html += '<div class="mp-lcd-event-meta">下一节点 · ' + lcdEscape(view.nextName)
+        + (view.nextTime ? '<br>' + lcdEscape(view.nextTime) : '') + '</div>';
+    }
     return html;
   }
 
@@ -102,8 +104,10 @@
     return '<span class="mp-lcd-pixel-face" role="img" aria-label="心情 ' + lcdEscape(e) + '" title="心情：' + lcdEscape(e) + '">' + pixels.join('').replace(/./g, function(px) { return '<i class="' + (px === '#' ? 'on' : '') + '"></i>'; }) + '</span>';
   }
 
-  function renderLcdCharacterDetails(ch) {
-    if (!ch) return '<div class="mp-lcd-empty">NO CHARACTER DATA<br><b>未建立档案</b><br>发出第一句话并收到回复后，才会按实际剧情建立人物档案。</div>';
+  function renderLcdCharacterDetails(ch, selectedName) {
+    if (!ch) return '<div class="mp-lcd-empty"><b>未建立档案</b><br>' +
+      (getSettings().autoBootstrap === false ? '自动建档已关闭，可使用「一键建档」。' : '收到有效的建档标签后会在这里显示角色档案。') +
+      '</div>' + renderSettleTraceHtml(null, '');
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
@@ -117,12 +121,12 @@
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
       '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
       '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
-      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (ch.在场 === false ? '○ 不在场' : '● 在场') + '</span></div>' +
+      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (isCharAway(ch) ? '○ 不在场' : '● 在场') + '</span></div>' +
       '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
       playerAddressHtml +
       '<div class="mp-lcd-voice"><small>♥ 角色心声</small>' + voiceStatusHtml + '<div>' +
         (voice ? lcdEscape(voice) : '<span style="color:var(--k-lcd-muted);">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + renderSettleTraceHtml(ch) + '</div>';
+      '</div></div>' + renderSettleTraceHtml(ch, selectedName) + '</div>';
   }
 
   /* =========================================================
@@ -741,7 +745,7 @@
       if (getGalleryList().some(function(item) { return item.triggerKey === triggerKey; })) return;
       const sceneCtx = collectCurrentSceneContextForCg();
       const systemPrompt = '你是日系视觉小说的成就策划。请结合当前剧情画面上下文，只输出 JSON 对象，字段为 title、desc、prompt、uc。title 不超过 24 字，desc 为 15 至 40 字，prompt 是根据当前画面生成的英文横构图动漫场景描述（默认横构图：包含 horizontal composition, 16:9 aspect ratio, widescreen, cinematic anime visual novel CG），uc 是负面提示词。不要输出 HTML。';
-      const userPrompt = '角色：' + String(charName).slice(0, 100) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
+      const userPrompt = (charName === '全局剧情' ? '根据整个场景和实际参与者记录一次共同成就。' : '角色：' + String(charName).slice(0, 100)) + '\n事件：' + String(eventType).slice(0, 40) + '\n契机：' + String(triggerReason).slice(0, 160) + (sceneCtx.latestScene ? ('\n\n【当前最新画面正文】\n' + sceneCtx.latestScene) : '') + (sceneCtx.recentChat ? ('\n\n【近期对话上下文】\n' + sceneCtx.recentChat) : '') + '\n\n请按剧情中已经确立的关系写一枚值得收藏的剧情成就与默认横构图 CG 提示词。';
       let result = null;
       try { result = extractJson(await callOpeningModel(hasValidCustomAIConfig() ? 'custom' : 'main', systemPrompt, userPrompt)); } catch (e) {}
       if (!isMoonChatCurrent(scope)) return;
@@ -754,7 +758,7 @@
       }
       const item = {
         id: newFeatureId('ach'), triggerKey: triggerKey, char: String(charName),
-        title: String(result.title || '与' + charName + '的命定回响').slice(0, 80),
+        title: String(result.title || (charName === '全局剧情' ? triggerReason : '与' + charName + '的命定回响')).slice(0, 80),
         desc: String(result.desc || '在这个重要的瞬间，彼此的羁绊留下了新的印记。').slice(0, 300),
         prompt: rawPrompt.slice(0, 2500),
         uc: String(result.uc || 'worst quality, low quality, blurry, watermark').slice(0, 500),
@@ -1680,22 +1684,25 @@
     const stat = data && data.stat_data || {};
     const world = stat.世界 || {};
     const chars = stat.角色 || {};
-    const rawNames = Object.keys(chars).filter(function(name) { return !isCharSkeleton(chars[name]); });
+    const oldTitle = cardMode === 'multi' ? getAutoBootstrapCardName() : '';
+    const rawNames = Object.keys(chars).filter(function(name) {
+      return !isCharSkeleton(chars[name]) && !(name===oldTitle && moonWaitingForArchive(chars[name]));
+    });
     /* 在场角色排在前面，不在场角色紧随其后，方便滑动查看所有已建档人物 */
     const names = rawNames.slice().sort(function(a, b) {
-      const pa = (chars[a] && chars[a].在场 !== false) ? 0 : 1;
-      const pb = (chars[b] && chars[b].在场 !== false) ? 0 : 1;
+      const pa = !isCharAway(chars[a]) ? 0 : 1;
+      const pb = !isCharAway(chars[b]) ? 0 : 1;
       return pa - pb;
     });
     const selected = names.indexOf(panel.dataset.lcdCharacter || '') >= 0 ? panel.dataset.lcdCharacter : (names[0] || '');
-    if (selected) panel.dataset.lcdCharacter = selected;
+    panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
     const hasApi = hasValidCustomAIConfig();
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
     const activeMenuKey = panel.dataset.activeMenuKey || '';
-    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '接下来', '聊天字数'];
+    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '剧情指引', '聊天字数'];
     const shortLabels = [names.length ? '档案' : '主页', '详情', '事件', '字数'];
     function calcBar(val, maxVal) {
       const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
@@ -1727,7 +1734,7 @@
             const rV = Number(c.阶段值) || 0;
             const iV = Number(c.嫉妒值) || 0;
             const stg = getRStageFromE(eV);
-            const present = c.在场 !== false;
+            const present = !isCharAway(c);
             const voice = String(c.心声 || '').trim();
             const isFocus = name === selected;
             return '<div class="mp-lcd-dossier-card' + (isFocus ? ' is-focus' : '') + '" data-dossier-name="' + lcdEscape(name) + '">' +
@@ -1782,9 +1789,9 @@
       '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="单人详情">' +
       '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
       (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
-      '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch) + '</div></section>' +
-      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="接下来">' +
-      '<div class="mp-lcd-page-title">接下来会发生什么</div><div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div></section>' +
+      '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div></section>' +
+      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="剧情指引">' +
+      '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div><div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div></section>' +
       '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="字数">' +
       '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
       '<div id="moon-token-box">点右边「刷新」开始算</div></section></div>' +

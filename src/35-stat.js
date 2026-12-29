@@ -121,8 +121,8 @@
   function injectGateNotice(gateLogs) {
     const lines = [];
     lines.push('═══════════════════════════════════');
-    lines.push('⚡【系统强制：月轨周期节点与事件导演】');
-    lines.push('以下为脚本摇出的真实骰点/事件安排，AI 必须无条件采纳并体现在叙事中：');
+    lines.push('【月相 · 关系节点】');
+    lines.push('以下只说明已结算的个人状态，具体反应由人设和情境决定。');
     lines.push('');
     for (const g of gateLogs) {
       if (g.type === 'event_update' && g.event && g.event.type === 'first_meet') {
@@ -146,25 +146,6 @@
         lines.push('【' + g.char + '】破门判定（未通过）：');
         for (const r of g.rolls) { lines.push('    · [' + r.side + '] 1d20=' + r.dice + '（阈值≥' + r.threshold + '）→ ' + String(r.result || '').replace(/E\s*-\s*\d+(?:\.\d+)?/gi, '关系受损')); }
         lines.push('  → 状态说明：本次破门未通过，解锁继续推迟；阶段与正常互动不受影响，也不要求角色采取固定的停滞行为。');
-      } else if (g.type === 'event_update') {
-        const e = g.event;
-        if (e.type === 'world_event') {
-          lines.push('【' + g.char + '】主线事件触发：【' + e.name + '】。请立即进入主线，剩余 ' + e.rounds + ' 回合，不得拖延。');
-        } else if (e.type === 'new_event') {
-          if (e.isEgg) {
-            lines.push('【' + g.char + '】触发大成功彩蛋事件：【' + e.name + '】。请在 ' + e.rounds + ' 回合内完成。');
-            lines.push('  → 风格要求：必须严格按照【日常轻喜剧】风格推进。事件必须极度无厘头、充满巧合和黑色幽默。');
-            lines.push('  → 绝对红线：1. 严禁崩坏角色人设；2. 不能太跳脱和超现实；3. 彩蛋只决定接下来事件的氛围，不改变原有世界观。');
-            lines.push('  → 数值计算：本次彩蛋事件在判定上【完全等同于重大事件】—— 请在判定标签的「互动类型」位写「重大」，程度按正文实际表现填（轻微/普通/显著/极大）；数值由脚本算，不要自己报数。');
-          } else {
-            lines.push('【' + g.char + '】新事件开启：【' + e.name + '】(' + (e.isMajor ? '重大' : '日常') + ')。请在 ' + e.rounds + ' 回合内完成。');
-            if (e.forbidMajor) {
-              lines.push('  → 【主线临近警告】：距离下一次世界线变动不足一个月。本事件被强制降级为日常。请在叙事中收敛张力，为即将到来的主线蓄势。');
-            }
-          }
-        } else if (e.type === 'event_progress') {
-          lines.push('【' + g.char + '】当前事件【' + e.name + '】推进中，剩余 ' + e.remaining + ' 回合。');
-        }
       }
     }
     if (lines.length > 2) callSetPrompt(PROMPT_KEY + '_gate', lines.join('\n'), 0, 1, false);
@@ -273,7 +254,10 @@
       if (hit) mentioned.push(name);
     }
 
-    if (mentioned.length > 0) return mentioned;
+    // 仅提到离场者时，原逻辑会把仍在场的互动对象从本轮模板中挤掉。
+    if (mentioned.length > 0) return mentioned.concat(allKeys.filter(function(k){
+      return !mentioned.includes(k) && !isCharAway(chars[k]);
+    }));
 
     /* 兜底：最近对话里没点到任何已建档名字（例如新开局首轮、或 1 对 1 全用代词）→ 仅放行当前在场角色。
        在场判断统一走 isCharAway：字符串 "false" / "否" / 0 也算离场。 */
@@ -284,19 +268,36 @@
     return [];
   }
 
+  function moonWaitingForArchive(ch) {
+    const q = ch && ch._quota;
+    if (!q) return false;
+    if (q._开局待判定 === true) return true;
+    // 仅识别旧版标明超时、未人工校准、无判定记录且数值仍为初始值的空壳。
+    return q._开局来源 === '超时兜底' && q._autoBootstrapped === true && !q.自适应开局已完成 &&
+      !q._开局依据 && !q._初见 && !ch._lastRoll?._applied && !(ch._judge?.最后楼层 >= 0) &&
+      ['好感度', '肉体值', '嫉妒值', '阶段值'].every(function(k) { return ch[k] === 0; });
+  }
+  function isMoonArchiveReady(ch) {
+    return !isCharSkeleton(ch) && !moonWaitingForArchive(ch);
+  }
+  function moonReadyCharacters(chars) {
+    const ready = Object.create(null);
+    Object.keys(chars || {}).forEach(function(name) {
+      if (!['示例角色', 'You', '你'].includes(name) && isMoonArchiveReady(chars[name])) ready[name] = chars[name];
+    });
+    return ready;
+  }
+
   function injectEventPrompt() {
     try {
       const data = readMvuLatest();
-      const chars = data && data.stat_data && data.stat_data.角色;
-      if (!chars || !Object.keys(chars).some(function(k) {
-        return k !== '示例角色' && k !== 'You' && k !== '你' && !isCharSkeleton(chars[k]);
-      })) {
+      const chars = moonReadyCharacters(data?.stat_data?.角色);
+      if (!Object.keys(chars).length) {
         callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
         return;
       }
       const world = data.stat_data.世界 || {};
-      /* 绿灯按需触发：只注入最近对话提到或世界书激活的角色档案，未提及角色不占上下文 */
-      const activeKeys = getGreenLightCharNames(chars).filter(function(n) { return !isCharSkeleton(chars[n]); });
+      const activeKeys = getGreenLightCharNames(chars);
       if (activeKeys.length === 0) {
         /* 全员离场 ≠ 什么都不用告诉 AI。以前这里直接置空，模型连 [MoonPhase] 模板、
            世界时间推进规则都看不到，只好瞎编时间或把角色凭空拉回来。
@@ -313,8 +314,8 @@
         sp.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
         sp.push('世界.地点=<本轮结束时的地点>');
         sp.push('[/MoonPhase]');
-        sp.push('· 只有某个角色经由具体由头重新入场（被叫来、自己找来、事件推进）时，才在块内按 [角色|名字] 段输出并写 在场=是；没入场的角色不要写。若本轮有全新有名人物正式登场，按下方「人物档案」规则在块内加写 [角色|新角色名] 与 建档=。');
-        sp.push('不要输出已废弃的 [Sylveina|...] 标签或单独的 s；禁止在正文与状态块里输出任何具体数值或关系分析。');
+        sp.push('· 只有某个角色经由具体由头重新入场（被叫来、自己找来、事件推进）时，才在块内按 [角色|名字] 段输出并写 在场=是；没入场的角色不要写。有未入档人物参与时，按本轮「人物档案」要求处理。');
+        sp.push('不要输出已废弃的 [Sylveina|...] 标签或单独的 s；除首次建档所需的初始数值外，不要输出四维总值或关系分析。');
         callSetPrompt(PROMPT_KEY + '_event', sp.join('\n'), 0, 1, false);
         return;
       }
@@ -345,7 +346,7 @@
       const presentKeys = [];
       activeKeys.forEach(function(name) {
         const ch = chars[name]; if (!ch) return;
-        const q = ch._quota || {}; const es = q._eventState || {};
+        const q = ch._quota || {};
         const away = isCharAway(ch);
         if (away) {
           lines.push('· 【' + name + '】当前不在场（仅因对话提及提供背景参考）：不要为Ta写 判定= 或 心声=，也不要无故拉进场；只有经由具体剧情由头重新入场时，才写 [角色|' + name + '] + 在场=是。');
@@ -371,22 +372,6 @@
         else if (importance === '次要') lines.push('· 【' + name + '】角色定位：次要角色（正常互动，不抢主线戏份）。');
         else lines.push('· 【' + name + '】角色定位：NPC（功能性出场，不展开情感线）。');
 
-        const _tr = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
-        if (_tr && _tr.事件) {
-          const ev = _tr.事件;
-          lines.push('  🎬【事件】「' + ev.名 + '」（' + ev.类型 + '）第 ' + Math.max(1, ev.已用) + '/' + ev.总回合 + ' 回合。'
-            + (ev.已完成 ? '本轮收尾，下一段可开新事件。' : '继续推进，不要提前跳到结果。'));
-        } else if (es.当前事件 && Number(es.剩余回合) > 0) {
-          lines.push('  🎬【事件导演·本轮已定事件】「' + es.当前事件 + '」（' + (es.事件类型 || '日常') + '），还剩 ' + es.剩余回合 + ' 回合。');
-        } else {
-          lines.push('  🎬【事件】当前无进行中事件（开新事件时在 [角色|' + name + '] 段内写 事件=事件名|日常或重要或重大|回合数，日常 5、重要/重大 10）。');
-        }
-        const days = Number(es._距离主线天数);
-        if (!isNaN(days) && isFinite(days)) {
-          if (days <= 0) lines.push('  ⚡ 主线节点已触发：全力演绎当前剧情，不得回避核心冲突。');
-          else if (days <= 3) lines.push('  ⚡ 距主线节点还有 ' + Math.floor(days) + ' 天：加快主线节奏，为即将到来的大事件做最后铺垫。');
-          else if (days <= 9) lines.push('  ⚠️ 距主线节点还有 ' + Math.floor(days) + ' 天：开始铺垫、埋伏笔。');
-        }
         if (q.R阶段门 === true) lines.push('  ⚠️ 破门期只暂缓新的表白或承诺等跨档结果，已有的感情、关系和日常相处照常延续。');
         const _prior = ch._关系先验;
         if (_prior && (_prior.关系 || _prior.共处时长)) {
@@ -417,68 +402,130 @@
       lines.push('[MoonPhase]');
       lines.push('世界.时间=<YYYY年MM月DD日 · 星期X · HH:MM，只能前进不能倒退>');
       lines.push('世界.地点=<本轮结束时的地点>');
-      lines.push('[角色|' + (presentKeys[0] || activeKeys[0] || '角色名') + ']');
+      if (presentKeys.length) {
+      lines.push('[角色|' + presentKeys[0] + ']');
       lines.push('在场=是');
       lines.push('情绪=<单个 emoji，本轮结束时的情绪>');
       lines.push('心声=<15~25字第一人称，用该角色自己的口吻写此刻所想，不照抄上轮>');
-      lines.push('判定=类型|心情|正或负或无|程度|一句引用正文的事实依据（无变化示例：日常|平|无|依据）');
+      lines.push('判定=类型|心情|方向|程度|正文中实际发生的事（无变化时也要写齐五项）');
+      }
       lines.push('[/MoonPhase]');
       lines.push('（若有欲望/醋意波动，在对应角色段内补 肉体=±X 或 嫉妒=±X；没有就不要写。若上方提示需要起专属称呼，在段内补 对玩家称呼=<称呼>。）');
       lines.push('· 在场=是 / 否 是事实：是 = 人就在场景里（只是这一轮没说话不算不在场）；本轮刚离场的角色可写完离场前交代，段内只写 在场=否，不再写心声与判定；此前已不在场的角色正文不得写其台词动作，也不要下一轮又让他凭空出现，允许连续多轮不在场。');
-      lines.push('· 新登场未入档角色：按下方「人物档案」规则在同一个 [MoonPhase] 块内写 建档=；没有新人物就跳过不写 建档=。');
+      lines.push('· 本轮未建档角色按「人物档案」要求处理，未启用自动建档时跳过。');
       lines.push('（当前世界时间：' + (world.时间 || '未记录') + '｜当前地点：' + (world.地点 || '未记录') + '｜游戏日：第 ' + (Number(world._游戏日) || 0) + ' 天。'
         + '节奏规则：同一场景内的对话，每轮只推进 ' + getTurnMinutes() + ' 分钟（最多不超过 ' + (getTurnMinutes() * 2) + ' 分钟），不要自行跳到几小时之后或第二天；'
         + '只有玩家明确要求（第二天 / 三天后 / 睡一觉 / 跳过）或剧情确实需要转场时，才写出跨时段或跨天的新时间。'
         + '没有跨天就保持同一天，只把分钟往后推。）');
-      lines.push('禁止在正文与状态块里输出 好感度/肉体值/阶段值/嫉妒值 的当前总值，禁止输出 JSON、UpdateVariable、StatusPlaceHolderImpl 或任何解释文字；四维数值全部由本插件在本地计算和保存。');
+      lines.push('只有首次建档行允许填写初始好感和肉体数值。不要输出已建档角色的四维总值、JSON、UpdateVariable 或 StatusPlaceHolderImpl。');
       callSetPrompt(PROMPT_KEY + '_event', lines.join('\n'), 0, 1, false);
     } catch (e) { console.warn('[Doki] 状态注入失败：', e); }
   }
 
-  /* 每轮一条「心声提醒」，注入位置在 prompt 最下面（position 4 / depth 0）。
-
-     为什么单独一条：上面那一大坨规则里其实已经写了「每轮都要重写心声」，
-     但它埋在中间，模型写到后面就疲劳了，经常整轮不写 —— 状态卡只能显示「本轮未收到」。
-     把同样的要求压成一行、放到最后，模型照做的概率明显更高（这一行的位置比措辞更管用）。
-
-     只留「角色名 + 格式 + 一个例子」，不重复讲道理：这一段每轮都在最显眼的位置，
-     写长了反而把正文挤掉。 */
-  /* 这一行的原文同时留一份：除了走 extension_prompts，还要在请求发出前贴到 chat 末尾
-     （见 injectTailIntoFinalChat）。两条通道内容一样，位置不同——系统提示区管「在不在」，
-     最后一条管「有没有用」。 */
-  let _voiceTailNote = '';
-  function getVoiceTailNote() { return _voiceTailNote; }
-
-  function injectVoiceTagReminder() {
-    try {
-      const data = loadLocalState();
-      const chars = (data && data.stat_data && data.stat_data.角色) || {};
-      /* 只在场的点名写心声 —— 这一段在 prompt 最下面，点名越多越挤正文。
-         但离场这件事仍要留一句口子：不加的话，AI 判了 false 之后
-         下一轮提醒里就没这个人了，状态卡会一直停在「离场」。 */
-      const greenNames = getGreenLightCharNames(chars);
-      const names = greenNames.filter(function(n) {
-        const ch = chars[n];
-        return ch && !isCharSkeleton(ch) && !isCharAway(ch);
+  // 同一份名单驱动建档与末尾提醒。待判定的零分骨架不提供关系先验。
+  const MOON_NOTE_MARK = '【月相·本轮输出】';
+  const MOON_PROFILE_MARK = '【月相·建档资料】';
+  function moonEndingActive() {
+    return _injectReport.items.some(function(it) {
+      return it.key === PROMPT_KEY + '_ending_director' || it.key === PROMPT_KEY + '_epilogue_director';
+    });
+  }
+  function moonRoundPlan() {
+    const state = readMvuLatest()?.stat_data || {};
+    const chars = state.角色 || {};
+    const ready = moonReadyCharacters(chars);
+    const done = Object.keys(ready);
+    const multi = getCardMode() === 'multi';
+    const auto = getSettings().autoBootstrap !== false;
+    const blocked = auto ? moonBlockedNames() : [];
+    const pending = [];
+    const cardTitle = multi ? getAutoBootstrapCardName() : '';
+    function addPending(raw) {
+      const n = String(raw || '').trim();
+      if (!n || (multi && n === cardTitle) || blocked.includes(n) || pending.includes(n) || isPlaceholderCharName(n) || isNonPersonBootstrapName(n)) return;
+      if (!done.some(function(k) { return _normCharKey(k) === _normCharKey(n); })) pending.push(n);
+    }
+    if (auto) {
+      const st = readBootstrapState();
+      if (st.pending) st.names.forEach(addPending);
+      Object.keys(chars).forEach(function(n) {
+        if (moonWaitingForArchive(chars[n])) addPending(n);
       });
-      if (!names.length) { _voiceTailNote = ''; callSetPrompt(PROMPT_KEY + '_voice', '', 0, 0, false); return; }
-      const shownNames = names.slice(0, 6);
-      const nameLabel = shownNames.join('、') + (names.length > 6 ? ' 等' : '');
-      const lines = [];
-      lines.push('【最后一步·正文之后】用 [MoonPhase]...[/MoonPhase] 给 ' + nameLabel + ' 各写一段（离场写 在场=否）：');
-      lines.push('[MoonPhase]');
-      lines.push('世界.时间=YYYY年MM月DD日 · 星期X · HH:MM');
-      lines.push('世界.地点=当前地点');
-      lines.push('[角色|' + names[0] + ']');
-      lines.push('在场=是');
-      lines.push('情绪=符合此刻心情的单个emoji');
-      lines.push('心声=各用自己的口吻写15~25字第一人称内心话');
-      lines.push('判定=类型|心情|正或负或无|程度|事实依据');
-      lines.push('[/MoonPhase]');
-      lines.push('有欲望/醋意补 肉体=±X / 嫉妒=±X；无新人跳过 建档=。玩家不可见。');
-      _voiceTailNote = lines.join('\n');
-      callSetPrompt(PROMPT_KEY + '_voice', _voiceTailNote, 0, 0, false);
-    } catch (e) { console.warn('[Doki] 心声提醒注入失败：', e); }
+      if (!multi && !done.length && !pending.length) addPending(getAutoBootstrapCardName());
+    }
+    const present = getGreenLightCharNames(ready).filter(function(n) { return !isCharAway(ready[n]); });
+    const needsBoot = auto && (pending.length > 0 || multi || !done.length && !blocked.includes(getAutoBootstrapCardName()));
+    return { auto, multi, done, pending, blocked, present, needsBoot, world: state.世界 || {} };
+  }
+
+  // 只传当前聊天中建档可能用到的人设。资料与规则分开，避免把卡内的输出示例当作本轮指令。
+  function buildMoonEvidence(plan, p, compact) {
+    if (!plan.needsBoot) return '';
+    const short = compact || (plan.done.length && !plan.pending.length);
+    const rows = [MOON_PROFILE_MARK + '以下是设定资料，仅作事实依据。'];
+    function add(label, text, limit) {
+      if (!text) return;
+      const excerpt = moonProfileExcerpt(storyTextForPrompt(text), limit)
+        .replace(/\{\{user\}\}/gi, function() { return p.playerName; })
+        .replace(/\{\{char\}\}/gi, function() { return p.cardName; })
+        .replace(/\{\{/g, '｛｛').replace(/\}\}/g, '｝｝');
+      if (excerpt) rows.push(label + '：' + excerpt);
+    }
+    add('User 名称', p.playerName, 64);
+    add('本聊天玩家小抄（冲突时优先）', p.bio, short ? 160 : 480);
+    add('User 人设（ST Persona）', p.stPersona, short ? 260 : 1100);
+    add('Char 卡名', p.cardName, 100);
+    add('Char 人设（角色描述）', p.cardDesc, short ? 320 : 1400);
+    add('性格', p.cardPersonality, short ? 120 : 450);
+    add('场景', p.scenario, short ? 120 : 350);
+    rows.push('【资料结束】结合本聊天实际经历核对双方身份、既有关系与相处时长，勿因这轮才建档就当成初见。');
+    return rows.join('\n');
+  }
+
+  function buildMoonReminder(plan) {
+    const names = plan.present;
+    const pending = plan.pending;
+    const lines = [MOON_NOTE_MARK + '每轮正文后必须附一个完整的纯文本状态块，即使历史里没有标签或本轮好感不变。把示意字段替换为实际内容，不用代码框。'];
+    if (plan.needsBoot) {
+      lines.push('本聊天已建档：' + (plan.done.join('、') || '无') + '。未建档的本轮互动角色包括剧情中的旧识，依据双方人设和经历写建档，首次不写判定。');
+      if (plan.multi) lines.push('这是多人卡，按角色正名逐人分段。多人首次互动时逐人复制建档段，不得将卡片标题当成人名。');
+      if (pending.length) lines.push('待补档：' + pending.join('、') + '。');
+      if (plan.blocked.length) lines.push('不建档：' + plan.blocked.join('、') + '。');
+    }
+    if (names.length) lines.push('已建档在场角色（' + names.join('、') + '）逐人写心声与判定，不重复建档。每项只选一个值；无变化也写五项，例如 判定=日常|平|无|普通|只交换了问候 。请按实际剧情改写依据。');
+    const prev = loadLastSettle();
+    const missed = names.filter(function(name) {
+      return prev?.receipt?.expected?.includes(name) && !prev.matched?.includes(name) && !prev.created?.includes(name);
+    });
+    if (missed.length) lines.push('上一轮未读到「'+missed.join('、')+'」的有效判定。本轮请在结束前核对各自的心声和五项判定，只判本轮事实，不补算前文。');
+    lines.push('[MoonPhase]', '世界.时间=YYYY年MM月DD日 · 星期X · HH:MM', '世界.地点=当前地点');
+    names.forEach(function(name,i) {
+      lines.push('[角色|' + name + ']', '在场=是', '情绪=单个emoji', '心声=本人第一人称15~25字',
+        i===0 ? '判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|本轮事实依据' :
+          '判定=类型|心情|方向|程度|该角色本轮的事实依据');
+    });
+    if (plan.needsBoot && (pending.length || !plan.done.length)) {
+      (pending.length ? pending : ['角色正名']).forEach(function(name) {
+        lines.push('[角色|' + name + ']', '在场=是', '建档=初始好感数字|初始肉体数字|情绪emoji|本人第一人称心声|关系事实依据');
+      });
+    }
+    lines.push('[/MoonPhase]');
+    if (plan.needsBoot && plan.done.length && !pending.length) {
+      lines.push('有未入档互动角色才在块内追加 [角色|角色正名] 段，另起一行写 建档=初始好感数字|初始肉体数字|情绪emoji|本人心声|关系事实依据。');
+    }
+    if (!names.length && plan.done.length) lines.push('已建档者实际回到现场时才追加对应的 [角色|正名] 段，写 在场=是、情绪、心声和 判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|本轮依据。');
+    lines.push('只写实际参与的角色，不写玩家、剧本名或占位名。刚离场者只写 在场=否。无人参与也保留世界两行和完整外框。');
+    if (typeof dungeonIsOn === 'function' && dungeonIsOn()) lines.push('副本的 <ruled> 行仍放在整个状态块之后。');
+    return lines.join('\n');
+  }
+
+  function injectVoiceTagReminder(plan) {
+    let text = '';
+    try {
+      if (getChatStateKey() && !moonEndingActive()) text = buildMoonReminder(plan || moonRoundPlan());
+    } catch (e) { console.warn('[月相] 生成状态提醒失败', e); }
+    callSetPrompt(PROMPT_KEY + '_voice', text, PROMPT_POS_IN_CHAT, 0, false);
+    return text;
   }
 
   /* ── 掌机金手指转写出来的世界书 ────────────────────────────────────────
@@ -558,7 +605,7 @@
         callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
         return;
       }
-      const triggeredNames = getGreenLightCharNames(chars).filter(function(n) { return chars[n] && !isCharSkeleton(chars[n]); });
+      const triggeredNames = getGreenLightCharNames(moonReadyCharacters(chars));
       if (!triggeredNames.length) {
         callSetPrompt(PROMPT_KEY + '_relationship_facts', '', 0, 0, false);
         return;
@@ -572,14 +619,10 @@
         if (!ch || isCharSkeleton(ch)) return;
         const address = String(ch.对玩家称呼 || '').trim();
         const _jf = (typeof judgeTrackLine === 'function') ? judgeTrackLine(ch) : null;
-        const _evTxt = (_jf && _jf.事件)
-          ? ('当前事件=「' + _jf.事件.名 + '」（' + _jf.事件.类型 + '，第 ' + Math.max(1, _jf.事件.已用) + '/' + _jf.事件.总回合 + ' 回合）')
-          : '当前事件=无';
         const _cdTxt = [];
         if (_jf && _jf.正冷却 > 0) _cdTxt.push('正向冷却剩 ' + _jf.正冷却 + ' 回合');
         if (_jf && _jf.负冷却 > 0) _cdTxt.push('负向冷却剩 ' + _jf.负冷却 + ' 回合');
-        lines.push('角色「' + name + '」' + (isCharAway(ch) ? '（不在场，仅作背景）' : '') + '：' + describeFeelingsForPrompt(ch) + '｜'
-          + _evTxt + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
+        lines.push('角色「' + name + '」' + (isCharAway(ch) ? '（不在场，仅作背景）' : '') + '：' + describeFeelingsForPrompt(ch) + (_cdTxt.length ? '；' + _cdTxt.join('；') : '') + '。');
         if (address) lines.push('角色「' + name + '」已保存的对玩家专属称呼：「' + address + '」。这是持久资料，合适的直接称呼场景自然使用，不要自行改名。');
       });
       lines.push('不要在正文中猜测或复述任何具体分值，也不要输出关系分析；它们只用于维持上下文一致。');
@@ -595,11 +638,6 @@
       const content = [
         '【卡组模式：多人卡】',
         '判定统一写在本轮末尾 [MoonPhase]...[/MoonPhase] 块里，每个在场且已建档的角色一段，段内用 判定= 行，不要另起独立单行标签（首次建档的新人物当轮只写 建档=、不写 判定=；刚离场角色只写 在场=否、不写 判定=；全员离场时无需写角色段）。',
-        '格式示例：',
-        '[MoonPhase]',
-        '[角色|长谷川茗]',
-        '判定=类型|心情|正或负或无|程度|该角色本轮的事实依据',
-        '[/MoonPhase]',
         '角色名必须用本轮剧情中实际互动的角色正名（写在 [角色|名字] 里），不要用昵称或称呼。',
         '若本轮与多个角色有互动，为每一个已建档在场角色各写一段 [角色|角色名] + 判定=。',
         '没有写角色名的判定只会结算给「主要互动角色」一个人，其他角色不会加分。'

@@ -95,7 +95,7 @@
   const MOON_ORPHAN_DETECT_RE = /[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：][^\]\u3015\u3011\uff3d\r\n<]{1,24}[\]\u3015\u3011\uff3d][\s\S]{0,60}?(?:在场|情绪|心声|判定|建档|肉体|嫉妒|对玩家称呼|专属称呼)\s*[=＝:：]/;
 
   function _parseMoonBlockBody(body, matchIndex, matchEnd, fullMatch, res) {
-    const lines = String(body || '').split(/\r?\n/);
+    const lines = String(body || '').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n').split(/\r?\n/);
     let curChar = null;
     const flushCharBoot = function(ctx) {
       if (!ctx || !ctx.bootRaw) return;
@@ -133,7 +133,9 @@
     };
 
     for (let li = 0; li < lines.length; li++) {
-      const rawLine = String(lines[li] || '').trim();
+      // 仅对已识别状态块内的字段做轻量规范化，不改玩家和角色正文。
+      const rawLine = String(lines[li] || '').trim().replace(/^\s*(?:[-+*•]\s+|>\s*)/,'')
+        .replace(/(?:\*\*|__|\x60|<\/?(?:strong|b|em|p)>)/gi,'').replace(/\\([\[\]|])/g,'$1').trim();
       if (!rawLine || /^[-=─═]{3,}$/.test(rawLine)) continue;
 
       let headerName = '';
@@ -171,9 +173,9 @@
       if (!curChar && /^(?:地点|位置|场景)$/.test(k)) { res.world.地点 = val; res.backendLines.push('世界.地点=' + val); continue; }
       if (!curChar && /^(?:天气)$/.test(k)) { res.world.天气 = val; res.backendLines.push('世界.天气=' + val); continue; }
       if (!curChar && /^(?:温度|气温)$/.test(k)) { res.world.温度 = val; res.backendLines.push('世界.温度=' + val); continue; }
-      if (!curChar && /^(?:事件)$/.test(k)) {
-        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
-        evs.forEach(function(e) { res.events.push(e); });
+      if (!curChar && k === '事件' && !res.world.事件) {
+        const title = val.split(/[|｜]/)[0].trim();
+        if (title.length <= 36 && !/[<>{}\[\]]/.test(title) && !/^(?:无|暂无|事件名|本场简短标题|无事件)$/.test(title)) res.world.事件 = title;
         continue;
       }
       if (!curChar) continue;
@@ -203,9 +205,6 @@
         if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
       } else if (/^(?:建档|初始建档)$/.test(k)) {
         curChar.bootRaw = val;
-      } else if (/^(?:事件)$/.test(k)) {
-        const evs = _parseEventTagFromString('[事件|' + val + ']', matchIndex, matchEnd);
-        evs.forEach(function(e) { res.events.push(e); });
       }
     }
     if (curChar) flushCharBoot(curChar);
@@ -216,7 +215,7 @@
     let hit = 0;
     let text = src;
     if (MOON_BLOCK_DETECT_RE.test(text)) {
-      text = text.replace(new RegExp('(?:' + MOON_BLOCK_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
+      text = text.replace(new RegExp('(?:<br\\s*/?>[ \\t]*)?(?:' + MOON_BLOCK_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
     }
     text = text.replace(/(?:[\[\u3014\u3010\uff3b]\s*\/?\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<\/?|&lt;\/?)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi, function() {
       hit++; return '';
@@ -315,7 +314,6 @@
       judges: [],
       dims: [],
       bootstraps: [],
-      events: [],
       backendLines: []
     };
     if (!mes || typeof mes !== 'string') return res;
@@ -327,7 +325,7 @@
         const body = m[1] !== undefined ? m[1] : (m[2] !== undefined ? m[2] : '');
         _parseMoonBlockBody(body, m.index, re.lastIndex, m[0], res);
       }
-      return res;
+      if (res.hasBlock) return res;
     }
     /* 兜底：若模型漏写外框或外框被提前剥离，但正文末尾仍保留了标准 [角色|名字] + 键值行，照样解析 */
     if (MOON_ORPHAN_DETECT_RE.test(mes)) {
@@ -502,85 +500,8 @@
     return out;
   }
 
-  /* ── 事件标签：把「这一场是日常还是重大」交给 AI ─────────────
-     格式： [事件|事件名|日常或重大|总回合|心情]
-     例：   [事件|雨夜送伞|重大|10|好]
-
-     AI 只声明四件事，数值一律由脚本按预算摊分（见 47-eventscore.js）：
-       · 事件名整场不许改，改了就算另一个事件（同名满回合后重开，速率不变）
-       · 回合数只是这一场的长度，脚本每轮注入「第 N/M 回合」，
-         不让模型自己数——它数不准，还会把「现在是第三回合」写进正文
-       · 心情四档 好 / 平 / 差 / 恶劣，决定这一场值多少钱
-     没写这条标签就退回原来的 [Sylveina] 路线，老存档和旧卡不受影响。 */
-  /* 外层定界符收紧到方括号类，内容不再排除圆括号（v5.21.11）。
-     以前内容类里写了「不认 ) ）」，于是 AI 在事件名里写「雨夜送伞（初遇）」时
-     正则会在右括号处截断，事件名/依据被截短；判定依据截短到 4 字以下还会整条被静默丢弃。
-     VOICE_TAG_GLOBAL_RE 早已按这个口径修过，这里跟它对齐。
-     分隔符统一支持 半角| 全角｜ 繁体｜ 数学竖线∣/‖。 */
+  // 仅用来清洗旧版单行事件，剧情进度统一由世界存档控制。
   const EVENT_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*事件\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
-
-  function normalizeEventMood(raw) {
-    const s = String(raw || '').trim();
-    if (/恶劣|极差|崩溃|糟透|糟糕透顶/.test(s)) return '恶劣';
-    if (/差|低落|难过|烦躁|生气|冷淡|失望/.test(s)) return '差';
-    if (/好|不错|愉快|开心|愉悦|心动|暧昧/.test(s)) return '好';
-    return '平';
-  }
-
-  function _parseEventTagFromString(text, overrideIdx, overrideEnd) {
-    const out = [];
-    const re = new RegExp(EVENT_TAG_GLOBAL_RE.source, 'gi');
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      const parts = String(m[1] || '').split(/[|｜\u4e28\u2223]/).map(function (x) { return x.trim(); }).filter(Boolean);
-      if (!parts.length) continue;
-      let name = '', type = '', rounds = 0, mood = '';
-      for (let i = 0; i < parts.length; i++) {
-        const p = parts[i];
-        if (/^(日常|重要|重大|关键|彩蛋)$/.test(p)) { type = (p === '重大' || p === '彩蛋') ? '重大' : (p === '重要' ? '重要' : '日常'); continue; }
-        if (/^\d{1,2}$/.test(p)) { rounds = parseInt(p, 10) || 0; continue; }
-        if (/^(好|平|差|恶劣)$/.test(p)) { mood = p; continue; }
-        if (!name) { name = p; continue; }
-        if (!mood) mood = normalizeEventMood(p);
-      }
-      name = String(name || '').replace(/\s+/g, ' ').trim();
-      if (!name || name.length > 24) continue;
-      out.push({
-        name: name,
-        type: type || '日常',
-        rounds: rounds,
-        mood: mood || '平',
-        index: overrideIdx != null ? overrideIdx : m.index, end: overrideEnd != null ? overrideEnd : re.lastIndex, fullMatch: m[0]
-      });
-    }
-    return out;
-  }
-
-  function extractAllEventTags(mes) {
-    if (!mes) return [];
-    const text = String(mes);
-    const out = _parseEventTagFromString(text);
-    try {
-      const blk = parseMoonPhaseBlocks(text);
-      if (blk.events.length) blk.events.forEach(function(ev) { out.push(ev); });
-    } catch (e) {}
-    return out;
-  }
-
-  /* 同一角色同一轮只认一条事件标签：写两条说明模型在试探，取第一条。
-     多人同场时只给主目标 —— 一场事件写两份，两个人的预算各算一遍，
-     等于凭空多出一倍的分。 */
-  function pickEventTagForCharacter(tags, charName, activeCharCount, primaryName) {
-    if (!Array.isArray(tags) || !tags.length) return null;
-    const t = tags[0] || null;
-    if (!t) return null;
-    if (activeCharCount > 1) {
-      const clean = String(charName || '').trim();
-      const target = String(primaryName || '').trim();
-      if (!clean || clean !== target) return null;
-    }
-    return t;
-  }
 
   /* ── 判定标签（v5.20.0）：AI 只描述发生了什么，值由脚本算 ─────
      格式： [判定|角色名|互动类型|心情|方向|影响程度|依据]
@@ -665,7 +586,7 @@
 
   /* 定界符同上：允许依据里写圆括号，不再在 ) 处截断 */
   const JUDGE_TAG_GLOBAL_RE = /[\[\u3014\u3010\uff3b]\s*判定\s*[|｜\u4e28\u2223]([^\]\u3015\u3011\uff3d\r\n]+)[\]\u3015\u3011\uff3d]?/gi;
-  const JUDGE_DIRS = { 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
+  const JUDGE_DIRS = { 正面:'正', 负面:'负', '+':'正','＋':'正','-':'负','－':'负','−':'负','中性':'无', 正: '正', 正向: '正', 增加: '正', 升: '正', 负: '负', 负向: '负', 减少: '负', 降: '负', 无: '无', 无变化: '无', 不变: '无', 持平: '无' };
   const JUDGE_DEGREES = { 轻微: '轻微', 普通: '普通', 显著: '显著', 极大: '极大' };
 
   function normalizeJudgeDir(raw) {
@@ -684,7 +605,7 @@
       for (let i = 0; i < parts.length; i++) {
         const p = parts[i];
         if (!type && /^(日常|重要|重大)$/.test(p)) { type = p; continue; }
-        if (!dir && JUDGE_DIRS[p]) { dir = JUDGE_DIRS[p]; continue; }
+        if (!dir && Object.prototype.hasOwnProperty.call(JUDGE_DIRS,p)) { dir = JUDGE_DIRS[p]; continue; }
         if (!degree && JUDGE_DEGREES[p]) { degree = JUDGE_DEGREES[p]; continue; }
         if (!mood && /^(好|平|差|恶劣)$/.test(p)) { mood = (p === '恶劣') ? '差' : p; continue; }
         if (!charName && (type || dir || degree || mood)) { why = p; continue; }
@@ -693,7 +614,7 @@
       }
       if (!dir) continue;
       why = String(why || '').replace(/\s+/g, ' ').trim();
-      if (dir !== '无' && why.length < 4) continue;
+      if (dir !== '无' && (why.length < 2 || /^(?:原因|依据|事实依据|本轮事实依据|无|无变化|略|无依据|无理由|无原因|[.。…！？!?\s]+)$/.test(why))) continue;
       if (dir === '无') degree = '普通';
       if (!degree) degree = '普通';
       out.push({
@@ -730,15 +651,22 @@
       if (!t.charName) return;
       const tn = norm(t.charName);
       if (!tn) return;
+      const choices = [];
       pool.forEach(function(nm) {
         const nn = norm(nm);
         if (!nn) return;
         let score = -1;
         if (tn === nn) score = 1000 + nn.length;
+        else if (_normCharKey(tn) && _normCharKey(tn) === _normCharKey(nn) &&
+            pool.filter(function(x){return _normCharKey(x)===_normCharKey(nn);}).length===1) score=900+nn.length;
         else if (nn.indexOf(tn) >= 0) score = 500 + tn.length;
         else if (tn.indexOf(nn) >= 0) score = 400 + nn.length;
-        if (score >= 0) candidates.push({ ti: ti, name: nm, score: score, order: ti });
+        if (score >= 0) choices.push({ ti: ti, name: nm, score: score, order: ti });
       });
+      const full = choices.filter(function(c){return c.name===t.charName;});
+      const exact = full.length ? full : choices.filter(function(c){return c.score>=900;});
+      const matches = exact.length ? exact : choices;
+      if (matches.length===1) candidates.push(matches[0]);
     });
     candidates.sort(function(a, b) { return (b.score - a.score) || (a.order - b.order); });
     return candidates;
@@ -749,7 +677,7 @@
      一条 [判定|长谷川茗|…] 会被两个人各认领一次，一个人涨、另一个人也跟着涨。
      规则顺序：
        ① 名字完全相等（去空白、去括号注）
-       ② 标签名是角色名的简称，或反过来带后缀 —— 取「重叠更长」的
+       ② 简称或带后缀的角色名只在唯一匹配时采用
        ③ 同名只给第一个，一条标签只消费一次
        ④ 无名标签：单人给唯一角色，多人只给主目标 */
   function assignJudgeTags(tags, names, primaryName) {
@@ -995,7 +923,7 @@
   }
 
   function getLatestAiMessage() {
-    try { const ctx = getSTCtx(); if (!ctx || !ctx.chat || !ctx.chat.length) return null; for (let i = ctx.chat.length - 1; i >= 0; i--) { if (ctx.chat[i] && !ctx.chat[i].is_user) return { msg: ctx.chat[i], idx: i }; } } catch (e) {}
+    try { const ctx = getSTCtx(); if (!ctx || !ctx.chat || !ctx.chat.length) return null; for (let i = ctx.chat.length - 1; i >= 0; i--) { if (ctx.chat[i] && !ctx.chat[i].is_user && !ctx.chat[i].is_system) return { msg: ctx.chat[i], idx: i }; } } catch (e) {}
     return null;
   }
 

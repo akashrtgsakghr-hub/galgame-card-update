@@ -549,9 +549,15 @@
     scheduleSkinRefresh({ onlyLast: true });
   }
 
-  async function onGenerationEnd() {
+  async function onGenerationEnd(view,sample) {
     const scope = captureMoonChat();
-    if (!isMoonChatCurrent(scope)) return;
+    const received = getLatestAiMessage();
+    function stillCurrent() {
+      if (!received || !isMoonChatCurrent(scope)) return false;
+      const latest = getLatestAiMessage();
+      return latest && latest.idx === received.idx && latest.msg === received.msg;
+    }
+    if (!stillCurrent()) return;
     /* 只有开场白、玩家还没发过一句话时，不把它当成「上一轮 AI 回复」来结算。 */
     if (typeof countAiReplies === 'function' && countAiReplies() < 1) return;
     callSetPrompt(PROMPT_KEY + '_gate', '', 0, 0, false);
@@ -562,15 +568,16 @@
     //    （必须先于 ①：否则后台变量和后面的掷骰都找不到角色，整轮被跳过）
     //    真人物名单由主 AI 按注入指令判断并在回复标签里给出；
     //    这里只处理单人卡卡名骨架 / AI 标签里点到的角色。
-    try { await autoBootstrapCharacter('first-reply'); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    try { await autoBootstrapCharacter('first-reply',sample); } catch (e) {}
+    if (!stillCurrent()) return;
     /* ⓪b 开局建档：主 AI 可能按注入的指令在正文后面写了 [建档|…]。
        先把它收成档案，再摄入后台变量 —— 顺序反过来，心声/在场会找不到人。 */
-    try { await tickBootstrapAfterReply(); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    const created = [];
+    try { await tickBootstrapAfterReply(created,sample); } catch (e) {}
+    if (!stillCurrent()) return;
     // ① 等建档落盘后再摄入本轮后台变量，避免新角色的旧快照覆盖刚收到的心声。
-    try { await applyBackendVariablesFromLatest(); } catch (e) {}
-    if (!isMoonChatCurrent(scope)) return;
+    try { await applyBackendVariablesFromLatest(sample); } catch (e) {}
+    if (!stillCurrent()) return;
     /* 攻略模式：四件事都放在标签清洗之前 —— 先处理正文，再动标签。
        ① 任务板「[板]标题|说明|奖励|回合|进度」：收进待接取池，然后把这一整行删掉
           （玩家不该看见它，否则像在读后台日志）；
@@ -600,32 +607,32 @@
     afterMoonChat(scope, function() { try { beautifySylveinaTagsInDom(); } catch (e) {} }, 2000);
     // ② 先完成本轮时钟推进与常规关系结算，再检查倒计时/周周期，最后掷时间跳跃好感骰。
     // 这样长时间跳跃会先完整换算成游戏日，倒计时与周额度不会晚一轮，也不会吃旧额度。
-    afterMoonChat(scope, function() {
-      let _calcOut = null;
-      Promise.resolve(runMoonCalculation()).then(async function(calcResult) {
-        if (!isMoonChatCurrent(scope)) return;
-        _calcOut = calcResult;
-        const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
-        const jumpInfo = await checkTimeJump();
-        if (!isMoonChatCurrent(scope)) return;
-        if (jumpInfo) { injectTimeJump(jumpInfo); }
-        else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
-        injectCountdownActions(countdownActions);
-        injectEventPrompt();
-      }).catch(function(e) {
-        try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
-      }).finally(function() {
-        if (!isMoonChatCurrent(scope)) return;
-        sanitizeSylveinaRegexTail();
-        /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
-           状态栏里有最终好感度，正文不需要再挂第二遍。
-           无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
-           （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
-           标签就留在气泡里。剥标签不该依赖结算成不成功。 */
-        try { stripSylveinaTagsFromMessage(); } catch (e) {}
-        beautifySylveinaTagsInDom();
-      });
-    }, 600);
+    // 变量写入已经逐项等待完成，直接结算本轮，避免延时回调误读下一条回复。
+    if (!stillCurrent()) return;
+    try {
+      const calcResult = await runMoonCalculation(created, view,sample);
+      if (!stillCurrent()) return;
+      const countdownActions = calcResult && Array.isArray(calcResult.countdownActions) ? calcResult.countdownActions : checkAllCountdowns();
+      const jumpInfo = await checkTimeJump();
+      if (!stillCurrent()) return;
+      if (jumpInfo) { injectTimeJump(jumpInfo); }
+      else { callSetPrompt(PROMPT_KEY + '_jump', '', 0, 0, false); }
+      injectCountdownActions(countdownActions);
+      injectEventPrompt();
+    } catch (e) {
+      try { console.warn('[Doki] 时间/关系结算流程异常：', e); } catch (ignore) {}
+    } finally {
+      if (!stillCurrent()) return;
+      sanitizeSylveinaRegexTail();
+      /* 结算已经拿到数据了，现在把标签从正文里彻底删掉 ——
+         状态栏里有最终好感度，正文不需要再挂第二遍。
+         无条件跑：以前只在 _calcOut 为真时剥，而「本轮没有任何有效角色」
+         （多人卡刚建档、全员不在场）会让 runMoonCalculation 直接 return undefined，
+         标签就留在气泡里。剥标签不该依赖结算成不成功。 */
+      try { stripSylveinaTagsFromMessage(); } catch (e) {}
+      beautifySylveinaTagsInDom();
+    }
+    if (!stillCurrent()) return;
     const nowTriggered = isFateCollapseTriggered();
     const existingAnchor = loadAnchor();
     if (nowTriggered && !existingAnchor) {

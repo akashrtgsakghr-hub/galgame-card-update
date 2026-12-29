@@ -217,35 +217,12 @@
      （ST 的 persona，或者本插件自己的玩家档案），开场白里一个字没有。
      所以这里两处人设都读，合起来按「人设 > 世界书 > 开场白」的优先级用。 */
   function moonPlayerDossier() {
-    const ctx = getSTCtx() || {};
-    let cardName = '', cardDesc = '', cardPersonality = '', scenario = '', opening = '';
-    try {
-      const ch = ctx.characters && ctx.characterId != null ? ctx.characters[ctx.characterId] : null;
-      if (ch) {
-        cardName = String(ch.name || '');
-        cardDesc = String(ch.description || '').slice(0, 1500);
-        cardPersonality = String(ch.personality || '').slice(0, 600);
-        scenario = String(ch.scenario || '').slice(0, 800);
-        opening = String(ch.first_mes || '').slice(0, 1500);
-      }
-    } catch (e) {}
-    let stPersona = '', playerName = '';
-    try {
-      const p = collectCurrentPlayerPersona();
-      stPersona = String(p.persona || '');
-      playerName = String(p.name || '');
-    } catch (e) {}
-    let bio = '';
-    try {
-      const b = (typeof getEnabledUserBio === 'function') ? getEnabledUserBio() : null;
-      if (b && b.versions && b.versions.current) bio = String(b.versions.current.content || '');
-    } catch (e) {}
-    /* 两份人设接在一起给。人设是主要证据，长度给足——截得太短，
-       「相处三年」这种关键句就正好被切掉。 */
-    const personaMerged = [bio, stPersona].filter(Boolean).join('\n---\n').slice(0, 2600);
+    const p = readMoonOpeningProfiles();
     return {
-      cardName: cardName, cardDesc: cardDesc, cardPersonality: cardPersonality,
-      scenario: scenario, opening: opening, personaMerged: personaMerged, playerName: playerName
+      cardName: p.cardName, cardDesc: moonProfileExcerpt(p.cardDesc, 1500),
+      cardPersonality: moonProfileExcerpt(p.cardPersonality, 600),
+      scenario: moonProfileExcerpt(p.scenario, 800), opening: moonProfileExcerpt(p.opening, 1500),
+      personaMerged: moonPlayerText(p, 2600), playerName: p.playerName
     };
   }
 
@@ -255,7 +232,7 @@
      所以先摘要、再定档：摘要这一步只做抽取，不碰数值。 */
   async function moonSummarizeRelations(dossier) {
     const d = dossier || moonPlayerDossier();
-    if (!d.personaMerged && !d.opening) return '';
+    if (!d.personaMerged && !d.opening && !d.cardDesc && !d.cardPersonality && !d.scenario) return '';
     const SYS = '你是剧情资料整理员。只做抽取和归纳，不评价、不给数值、不编造没写的东西。'
       + '【用户人设是最高优先级】：人设里写过的旧情、共处时长、共同经历，一律以人设为准，开场白只作补充。';
     const USER = '【玩家人设】（最高优先级）\n' + (d.personaMerged || '(无)')

@@ -13,7 +13,7 @@
     '· 本套规则由脚本随每轮请求自动注入，与角色卡共同构成演绎约束，不需要另外安装世界书。\n' +
     '· 月相脚本是数值、状态、结算与存档的唯一事实来源。\n' +
     '· 本规则只约束 AI 的角色演绎、叙事风格和脚本要求的输出格式。\n' +
-    '· AI 不计算、保存或回写 E/P/R/I 四维当前总值。不得在可见正文中展示后台字段、JSON 或系统说明；所有供脚本读取的状态与判定一律收拢在正文末尾的 [MoonPhase]...[/MoonPhase] 块内。\n' +
+    '· 仅首次建档的 建档= 行填写两项初值。AI 不计算、保存或回写已有档案的四维总值。不得在可见正文中展示后台字段、JSON 或系统说明；所有供脚本读取的状态与判定一律收拢在正文末尾的 [MoonPhase]...[/MoonPhase] 块内。\n' +
     '【四维概念】\n' +
     '· 好感度 E：描述角色对玩家的感情厚度，包括信任、牵挂或隔阂。亲情、友情、同伴情和爱情都可以很深。\n' +
     '· 肉体值 P：欲望（色欲）的强度，与好感独立，上限 100。\n' +
@@ -35,7 +35,7 @@
     '· 不要把状态块拆成散落的零碎单行标签或裸写的「角色.X.心声=…」行。\n' +
     '【判定与维度字段】\n' +
     '· 好感变化在对应 [角色|名] 段内写 判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|一句引用正文的事实依据。\n' +
-    '· 仅判定本轮已经发生的事；写不出具体依据就判「无」，不得为了给分硬凑理由。最终增减由脚本按规则自动计算，AI 不得自行报数或计算总值。\n' +
+    '· 仅判定本轮已经发生的事；写不出具体依据就判「无」，不得为了给分硬凑理由。最终增减由脚本按规则自动计算，判定行不得自行报数或计算总值。\n' +
     '· 本轮确实出现欲望或醋意波动时，才在段内补充 肉体=±X 或 嫉妒=±X（没有变化则省略，不要写 +0）。\n' +
     '【其他脚本识别标签】\n' +
     '· 仅当脚本本轮明确提示某角色需输出初见加成档位时，才在正文末尾额外输出 [初见|优势+X|劣势-Y]；未收到该提示时切勿主动输出。\n' +
@@ -109,7 +109,8 @@
     '· 若脚本明确使用 JSON 或其他生成格式，严格以当次生成器提示为准；标记「重大」只用于确实会改变主线、角色关系或后续选择的事件。\n' +
     '【事件导演协作】\n' +
     '· 1d20、1d4 的实际结果由脚本生成；必须采纳脚本明确提供的骰点和结果，不得自己重掷、改写或补算。\n' +
-    '· 事件导演提供事件类型、剩余回合、主线事件或彩蛋要求时，按其推进；柔板/行板/快板、难度档位和时间跳跃由脚本控制，不要自行解释或修改。\n' +
+    '· 每次回复只推进本对话的一条总体剧情。依照事件导演给出的情境、阶段与剩余回合安排场景变化，保留玩家的选择。谁参与、如何回应取决于在场情况、人设与实际行动。\n' +
+    '· 角色段不另设剧情事件。对每个已建档在场者按实际互动独立判定，不能用剧情的重大程度推断好感变化。',
     '【时间跳跃与锚定】\n' +
     '· 时间跳跃成功与否、跳过天数及锚定是否生效由脚本判定；只按注入结果继续叙事。\n' +
     '· 若脚本提示世界线已锚定，不得通过叙事擅自解除或回滚；锚定解除由脚本设置与状态控制。',
@@ -133,6 +134,9 @@
 
   ];
   const CORE_RULE_TEXT = CORE_RULE_SECTIONS.join('\n\n');
+  const CORE_RULE_NO_DIRECTOR = CORE_RULE_SECTIONS.filter(function(s) {
+    return !s.startsWith('[时间线与事件导演协作]');
+  }).join('\n\n');
 
   /* 旧世界书的指纹：以 [Mode- 开头、正文提到月相系统的条目。
      命中任意一条就认为「世界书还在」，默认让位，避免两套规则叠加。 */
@@ -143,75 +147,21 @@
     return body.indexOf('月相') >= 0 || body.indexOf('Sylveina') >= 0;
   }
 
-  function _scanCoreWorldbookSync() {
-    const found = [];
-    let raw = null;
-    try { raw = (mainWin && mainWin.world_info) || (window && window.world_info) || null; } catch (e) { raw = null; }
-    raw = asWorldInfoObj(raw);
-    if (!raw) { try { const ctx = getSTCtx(); raw = asWorldInfoObj(ctx && ctx.world_info); } catch (e) { raw = null; } }
-    /* 拿不到世界书对象（新版酒馆把它藏进异步上下文）时返回 null，
-       交给 boot 时预热过的异步结果兜底。 */
-    if (!raw) return null;
-    const books = [];
-    try {
-      if (Array.isArray(raw)) {
-        raw.forEach(function(b) { if (b && typeof b === 'object') books.push(b); });
-      } else if (typeof raw === 'object') {
-        for (const k in raw) {
-          if (k.indexOf('jQuery') === 0 || k.indexOf('__') === 0) continue;
-          const b = raw[k];
-          if (!b || typeof b !== 'object') continue;
-          if (b.entries || b.name || b.originalData) books.push(b);
-        }
-      }
-    } catch (e) { return found; }
-    for (let bi = 0; bi < books.length; bi++) {
-      const book = books[bi];
-      if (book.enabled === false || book.disable === true) continue;
-      let list = [];
-      try { list = _extractEntries(book.entries || book) || []; } catch (e) { list = []; }
-      for (let i = 0; i < list.length; i++) {
-        const e = list[i];
-        if (!e || typeof e !== 'object') continue;
-        if (e.disable === true || e.enabled === false) continue;
-        const title = String(e.comment || e.name || '');
-        const content = String(e.content || e.value || '');
-        if (_looksLikeCoreWorldbookEntry(title, content)) {
-          found.push({ book: String(book.name || book.comment || '未命名世界书'), title: title });
-        }
-      }
+  function getCoreWorldbookEntries() {
+    // 核心规则检测可复用已绑定和酒馆主动送来的规则，不再为此加载所有世界书。
+    const rows = (moonCurrentTimelineBooks()?.entries || []).slice();
+    const active = mainWin.__moonActivatedWorldEntries;
+    if (Array.isArray(active)) active.forEach(function(e) {if (e && String(e.title).startsWith('[Mode-')) rows.push(e);});
+    try { wbAppendOwnBooks(rows,false); } catch(e) {}
+    const seen=new Set(),found=[];
+    for (const item of rows) {
+      if (!_looksLikeCoreWorldbookEntry(item.title,item.content)) continue;
+      const k=JSON.stringify([item.bookName,item.title]);
+      if (seen.has(k))continue;
+      seen.add(k);
+      found.push({book:item.bookName,title:item.title});
     }
     return found;
-  }
-
-  let _coreWorldbookCache = { at: 0, found: null };
-  function getCoreWorldbookEntries() {
-    let found = null;
-    try { found = _scanCoreWorldbookSync(); } catch (e) { found = null; }
-    if (Array.isArray(found)) {
-      _coreWorldbookCache = { at: Date.now(), found: found };
-      return found;
-    }
-    /* 同步读不到世界书对象时，用 boot 时预热过的异步结果。 */
-    if (_coreWorldbookCache.found && _coreWorldbookCache.found.length) return _coreWorldbookCache.found;
-    return [];
-  }
-
-  function refreshCoreWorldbookCache() {
-    try {
-      const all = _collectAllWorldbooks();
-      if (all && typeof all.then === 'function') {
-        all.then(function(list) {
-          const found = [];
-          (list || []).forEach(function(e) {
-            if (_looksLikeCoreWorldbookEntry(e && e.title, e && e.content)) {
-              found.push({ book: (e && e.bookName) || '未命名世界书', title: (e && e.title) || '' });
-            }
-          });
-          _coreWorldbookCache = { at: Date.now(), found: found };
-        }).catch(function() {});
-      }
-    } catch (e) {}
   }
 
   function getCoreRuleMode() {
@@ -254,7 +204,7 @@
          若直接混进 _roundInjectedText，会让紧随其后的 injectGlossaryPrompt() 在每轮
          自动误命中一大半词条。写入前拍快照，写完立刻还原。 */
       const snapshot = getRoundInjectedText();
-      callSetPrompt(CORE_PROMPT_KEY, head + '\n\n' + CORE_RULE_TEXT, 0, 1, false);
+      callSetPrompt(CORE_PROMPT_KEY, head + '\n\n' + (moonDirectorPause() ? CORE_RULE_NO_DIRECTOR : CORE_RULE_TEXT), 0, 1, false);
       setRoundInjectedText(snapshot);
       return true;
     } catch (e) { return false; }
@@ -370,7 +320,7 @@
       id: 'pacing', label: '节奏档', priority: 58,
       keys: ['柔板', '行板', '快板', 'adagio', 'andante', 'allegro'],
       title: '柔板 / 行板 / 快板',
-      body: '· 这是事件导演多久出一次事件的频率档，不是叙事速度，也不是情绪基调。\n' +
+      body: '· 节奏档控制本对话的事件间隔和持续回合，角色人数不影响进度。\n' +
         '· 柔板：很久才来一次，把日常写厚、写细。\n' +
         '· 行板：正常间隔，隔几轮来一次。\n' +
         '· 快板：事件接连不断，少写闲笔，快速推进。'
@@ -387,12 +337,11 @@
 
     {
       id: 'event', label: '事件导演', priority: 90,
-      keys: ['事件导演', '剩余回合', '主线节点', '当前事件=「'],
-      title: '事件导演 · 当前事件',
-      body: '· 这一轮该演什么、演多久，是脚本掷骰定的，不是你临时想的。\n' +
-        '· 拿到「当前事件」就围着它写：场面、对话、心理、细节写足，每轮只推进一小步。\n' +
-        '· 剩余回合是硬约束，剩 1 回合就得收束，不要拖成三回合，也不要提前收尾。\n' +
-        '· 主线临近时收敛张力，别在这个窗口里搞大喜大悲。'
+      keys: ['事件导演', '剧情指引', '剩余回合', '主线节点'],
+      title: '事件导演 · 本局剧情',
+      body: '· 全场沿同一条剧情线推进。让人物按自身动机自然参与，允许旁观、拒绝或离场。\n' +
+        '· 每轮推进一个情节，最后一轮收束当前事件，给玩家留下下一步选择。\n' +
+        '· 主线临近时为下一节点铺垫。各人的互动判定只依据本轮事实。'
     },
 
     {
@@ -475,7 +424,7 @@
 
   function injectGlossaryPrompt() {
     try {
-      const hits = scanGlossaryHits();
+      const hits = scanGlossaryHits().filter(function(hit) { return hit.id !== 'event' || !moonDirectorPause(); });
       if (!hits.length) {
         callSetPrompt(GLOSSARY_PROMPT_KEY, '', 0, 1, false);
         _glossaryLast = { ids: [], labels: [], chars: 0, at: Date.now() };

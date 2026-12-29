@@ -350,27 +350,7 @@ function reverseTickBuffs() {
 
   /* ── 提示注入（5.1 ~ 5.4） ── */
 /* ── 提示注入（5.1 ~ 5.4） ────────────────────────────── */
-/* 任务期间暂停随机事件：不改 processEventSystem 本体，换成一层拦截 */
-let _reverseEventPausePatched = false;
-function reversePatchEventPause() {
-  if (_reverseEventPausePatched) return;
-  try {
-    if (typeof processEventSystem !== 'function') return;
-    const origin = processEventSystem;
-    processEventSystem = function() {
-      try {
-        if (isReverseModeOn()) {
-          const role = getRoleState();
-          const player = getPlayerState();
-          if ((role.task && role.task.status === 'active') || (player.task && player.task.status === 'active')) return Promise.resolve(null);
-        }
-      } catch (e) {}
-      return origin.apply(null, arguments);
-    };
-    _reverseEventPausePatched = true;
-  } catch (e) {}
-}
-/* 只读诊断：随机事件暂停有没有装上、现在是不是该暂停 */
+/* 剧情指引与进度使用同一个暂停条件。 */
 function reverseEventPauseState() {
   let active = false;
   try {
@@ -378,7 +358,7 @@ function reverseEventPauseState() {
     const player = getPlayerState();
     active = !!((role.task && role.task.status === 'active') || (player.task && player.task.status === 'active'));
   } catch (e) {}
-  return { patched: _reverseEventPausePatched, active: active };
+  return { active: active };
 }
 function reverseBuffPromptLines(owner) {
   const list = getActiveBuffs(owner);
@@ -399,7 +379,6 @@ function reverseFlushTail() {
   return txt;
 }
 function injectReversePrompt() {
-  try { reversePatchEventPause(); } catch (e) {}
   try {
     if (!isReverseModeOn()) {
       callSetPrompt(REVERSE_PROMPT_KEY, '', 0, 0, false);

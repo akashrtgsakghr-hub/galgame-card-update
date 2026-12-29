@@ -156,7 +156,7 @@ function getTimelineKeywords() {
     const raw = mainWin.localStorage.getItem(TIMELINE_KEYWORDS_KEY);
     if (raw) {
       const list = JSON.parse(raw);
-      if (Array.isArray(list) && list.length) return list;
+      if (Array.isArray(list) && list.length) return list.filter(function(k){return typeof k==='string' && k.trim();});
     }
   } catch (e) {}
   return DEFAULT_TIMELINE_KEYWORDS.slice();
@@ -165,37 +165,26 @@ function setTimelineKeywords(list) {
   try { mainWin.localStorage.setItem(TIMELINE_KEYWORDS_KEY, JSON.stringify(list)); } catch (e) {}
 }
 
-// 优先从「已被激活的世界书」通过关键词匹配选出时间线条目，其余已启用 / 禁用书排在后面
+// 只从本卡主书与附加书的启用条目中筛选。标准条目直接调度，非标准候选交给玩家选择。
 async function scanAllTimelineEntries(opts) {
   opts = opts || {};
   const tag = getTimelineTag();
   const keywords = getTimelineKeywords();
-  const activeSnaps = (mainWin && Array.isArray(mainWin.__moonActivatedWorldEntries)) ? mainWin.__moonActivatedWorldEntries : [];
-  const rawAll = await _collectAllWorldbooks(opts.activeOnly ? false : true);
-  /* 把本轮真实激活的世界书条目置顶并合并，避免被未启用的大库淹没 */
-  const all = [];
-  const mergedKeys = Object.create(null);
-  const addPool = function(e, isActivated) {
-    if (!e || !e.content) return;
-    const k = String(e.bookName || '') + '||' + String(e.title || '') + '||' + String(e.content || '').slice(0, 60);
-    if (mergedKeys[k]) return;
-    mergedKeys[k] = true;
-    all.push(Object.assign({}, e, { activated: !!(isActivated || e.activated) }));
-  };
-  for (const ae of activeSnaps) addPool(ae, true);
-  for (const e of rawAll) addPool(e, false);
-
+  const data = await moonLoadCardTimeline(!!opts.force);
+  if (!data || !moonBooksCurrent(data.key)) return [];
+  const all = data.entries;
   const results = [];
   const seen = Object.create(null);
   const push = function(e, matchType, priority, extra) {
-    const key = e.bookName + '||' + e.title;
+    const key = JSON.stringify([e.bookName,e.uid,e.title]);
     if (seen[key]) return;
     seen[key] = true;
-    const isAct = !!e.activated;
+    const isAct = false;
     const isOn = !!(e.enabled !== false && e.bookEnabled !== false);
     const activeTier = isAct ? 0 : (isOn ? 1 : 2);
     const item = {
-      bookName: e.bookName, title: e.title, content: e.content,
+      bookName: e.bookName, uid:e.uid, title: e.title, content: e.content,
+      direct:_parseWorldbookTimelineEvents([e]).length,
       keys: Array.isArray(e.keys) ? e.keys : [],
       enabled: e.enabled !== false, bookEnabled: e.bookEnabled !== false,
       activated: isAct, activeTier: activeTier,
@@ -213,8 +202,8 @@ async function scanAllTimelineEntries(opts) {
   // ② [Timeline] / [WorldTimeline] 前缀
   for (const e of all) {
     const t = String(e.title || '');
-    if (t.indexOf('[Timeline]') === 0) push(e, 'prefix-timeline', 1);
-    else if (t.indexOf('[WorldTimeline]') === 0) push(e, 'prefix-worldtimeline', 1);
+    if (/^\[Timeline\]/i.test(t)) push(e, 'prefix-timeline', 1);
+    else if (/^\[WorldTimeline\]/i.test(t)) push(e, 'prefix-worldtimeline', 1);
   }
   // ③ 关键词（标题 + 条目关键词 + 正文）/ 时间模式
   for (const e of all) {
@@ -237,18 +226,24 @@ async function scanAllTimelineEntries(opts) {
   return results;
 }
 
-async function openScanTimelineDialog(panel) {
-  showLoadingDialog('扫描世界书中...');
-  let entries = [];
-  try { entries = await scanAllTimelineEntries(); } catch (e) {}
-  closeLoadingDialog();
-
+async function openScanTimelineDialog(panel, suggested) {
+  const key = moonBookScope();
+  if (!key.chat.key) {toast('请先打开聊天','info');return;}
+  let entries = suggested || [];
+  if (!suggested) {
+    showLoadingDialog('正在读取本卡绑定的世界书…');
+    try { entries = await scanAllTimelineEntries({force:true}); } catch(e) {}
+    if (!isMoonChatCurrent(key.chat)) return;
+    closeLoadingDialog();
+  }
+  if (!moonBooksCurrent(key)) return;
+  const label=escapeFeatureHtml(moonTimelineBookLabel(moonCurrentTimelineBooks()));
   const curTag = getTimelineTag();
   const curKw = getTimelineKeywords();
 
   if (!entries.length) {
     showModalDialog('🔎 扫描时间线',
-      '<div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">未找到任何与时间线相关的条目。</div>' +
+      '<div style="font-size:11.5px;color:#cbd5e1;line-height:1.7;">' + label + '<br>未找到可用时间线条目。</div>' +
       '<div style="margin-top:8px;font-size:11px;color:#64748b;">可以调整下方标签或关键词后再扫描。</div>' +
       '<div style="margin-top:14px;"><button id="moon-scan-tag-btn" style="width:100%;padding:9px;border-radius:8px;border:1px solid rgba(168,85,247,0.4);background:#2a1040;color:#c084fc;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;">📜 设置自定义标签</button></div>' +
       '<div style="margin-top:6px;"><button id="moon-scan-kw-btn" style="width:100%;padding:9px;border-radius:8px;border:1px solid rgba(56,189,248,0.4);background:#0c2540;color:#7dd3fc;font-size:11.5px;cursor:pointer;font-family:inherit;font-weight:600;">🔍 设置关键词</button></div>',
@@ -269,12 +264,12 @@ async function openScanTimelineDialog(panel) {
       'prefix-worldtimeline': '📌 [WorldTimeline]',
       'keyword': '🔍 关键词'
     })[e.matchType] || e.matchType;
-    const status = e.activated
+    const status = e.direct ? '<span style="font-size:10px;color:#6ee7b7">可直接读取 · ' + e.direct + ' 个节点</span>' : e.activated
       ? '<span style="font-size:9.5px;color:#34d399;font-weight:600;">★ 已激活</span>'
       : ((e.enabled && e.bookEnabled)
         ? '<span style="font-size:9.5px;color:#6ee7b7;">● 启用</span>'
         : '<span style="font-size:9.5px;color:#f87171;">○ 禁用</span>');
-    const preChecked = (e.activated || (e.enabled && e.bookEnabled)) ? ' checked' : '';
+    const preChecked = !e.direct && e.matchType !== 'keyword' ? ' checked' : '';
     const preview = String(e.content).replace(/</g, '&lt;');
     return '<div class="moon-tl-item" data-idx="' + idx + '" style="padding:10px 12px;background:#171a22;border:1px solid rgba(148,163,184,0.15);border-radius:9px;margin-bottom:6px;">' +
       '<label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">' +
@@ -292,7 +287,7 @@ async function openScanTimelineDialog(panel) {
 
   const html =
     '<div style="font-size:11px;color:#94a3b8;line-height:1.6;margin-bottom:10px;">' +
-      '共发现 <b style="color:#7dd3fc;">' + entries.length + '</b> 个疑似时间线条目（已激活世界书优先排在最前并默认勾选）。' +
+      label + '<br>标准节点会自动载入，勾选需要 AI 转写的条目即可。' +
     '</div>' +
     '<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">' +
       '<button id="moon-tl-selectall" style="flex:1;min-width:70px;padding:6px;border-radius:7px;border:1px solid rgba(148,163,184,0.25);background:#1e293b;color:#cbd5e1;font-size:10.5px;cursor:pointer;font-family:inherit;font-weight:600;">全选 / 全不选</button>' +
@@ -301,7 +296,7 @@ async function openScanTimelineDialog(panel) {
     '</div>' +
     '<div style="max-height:46dvh;overflow-y:auto;padding-right:4px;margin-bottom:10px;">' + rows + '</div>' +
     '<div style="font-size:10.5px;color:#64748b;line-height:1.6;">' +
-      '转写会把选中条目合并后交给 AI 整理成系统标准格式。' +
+      '只有勾选的条目会交给 AI。确认保存后成为可独立编辑的本地副本。' +
     '</div>';
 
   showModalDialogCancelable('🔎 扫描时间线', html,
@@ -310,6 +305,7 @@ async function openScanTimelineDialog(panel) {
       const ids = [];
       mask.querySelectorAll('.moon-tl-check').forEach(function(ck) { if (ck.checked) ids.push(Number(ck.getAttribute('data-idx'))); });
       if (!ids.length) { toast('未勾选任何条目', 'info'); return; }
+      if(!moonBooksCurrent(key)) {toast('角色卡或绑定已变化，请重新扫描。','warning');return;}
       const selected = ids.map(function(i) { return entries[i]; }).filter(Boolean);
       try { mask.remove(); } catch (e) {}
       await runTimelineMultiConvert(panel, selected);
