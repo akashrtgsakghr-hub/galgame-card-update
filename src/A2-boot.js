@@ -55,13 +55,15 @@
     }
     let panel = mask.querySelector('#moon-phase-panel');
     if (!panel) { panel = mainDoc.createElement('div'); panel.id = 'moon-phase-panel'; mask.appendChild(panel); }
-    /* 渲染失败也必须把面板打开：以前 renderPanel 抛异常会停在 classList.add 之前，
-       玩家看到的就是「点了月相系统没反应，得刷新一次」。现在出错就把错误摊开讲清楚。 */
+    /* 只有成功渲染才显示遮罩；失败时撤掉遮罩，避免没有关闭按钮的空面板挡住酒馆。 */
     try {
       renderPanel(panel);
     } catch (e) {
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
+      try { stopMoonPanelActivities(panel); } catch (e2) {}
+      mask.classList.remove('open');
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
+      return;
     }
     // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483650+）与提示条
     try { mask.style.zIndex = '2147483644'; } catch (e) {}

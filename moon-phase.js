@@ -35,13 +35,11 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.21.18';
-  const MOON_FORMULA_CHANGELOG = "【v5.21.18 对话中途建档、多人判定与全局事件导演】\n" +
-    "现有聊天可直接继续。开启自动建档后，系统会结合玩家人设、角色卡和聊天经历判断关系。前几轮没收到档案，之后仍会提醒。\n" +
-    "每轮检查状态块提示，按在场角色分别请求心声与判定。在「单人详情」可查看上轮是否收到判定、触发冷却或缺少状态块。\n" +
-    "修复单人卡切回多人卡后残留的待建档卡名，以及相似人名合档、短依据被漏读和面板滞后一轮的问题。\n" +
-    "事件导演按整局剧情推进，在「剧情指引」随时暂停或恢复。时间线只读取当前卡绑定的主书和附加书。\n" +
-    "在「编年与书 → 世界大事表 → 玩家大纲」添加节点，让 AI 规划所需事件，确认后按剧情进度安排。";
+  const MOON_FORMULA_VERSION = '5.21.19';
+  const MOON_FORMULA_CHANGELOG = "【v5.21.19 魔法棒面板卡死修复】\n" +
+    "补齐挑战难度的残月像素图标，修复打开月相面板时的 join 报错。\n" +
+    "面板渲染异常时自动停止面板活动、撤掉模糊遮罩，保留错误提示，避免酒馆被遮住无法操作。\n" +
+    "本次不调整难度计算、好感结算或存档逻辑。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
   // 官方直连排在它后面：挂了梯子的机器走 raw 更可信，但国内不挂梯子时它基本不通。
@@ -24582,7 +24580,8 @@ var worldData = (rawVars && rawVars['世界']) || {};
       easy: ['..SSS..', '.SLLLS.', 'SLLLLLS', 'SLLLLLS', 'SLLLLLS', '.SLLLS.', '..SSS..'],
       normal: ['..SSS..', '.SLLLS.', 'SLLLSSS', 'SLLLSSS', 'SLLLSSS', '.SLLLS.', '..SSS..'],
       hard: ['..SSS..', '.SLLSS.', 'SLLSSS.', 'SLLSSS.', 'SLLSSS.', '.SLLSS.', '..SSS..'],
-      hell: ['..LLL..', '.LSSSL.', 'LSSSSSL', 'LSSSSSL', 'LSSSSSL', '.LSSSL.', '..LLL..']
+      hell: ['..LLL..', '.LSSSL.', 'LSSSSSL', 'LSSSSSL', 'LSSSSSL', '.LSSSL.', '..LLL..'],
+      challenge: ['..LSS..', '.LSSSS.', 'LSSSSSS', 'LSSSSSS', 'LSSSSSS', '.LSSSS.', '..LSS..']
     }[key];
     const title = LUNAR_META[key].title;
     const cells = patterns.join('').split('').map(function(cell) {
@@ -39325,13 +39324,15 @@ function openTimelineKeywordDialog(panel, onDone) {
     }
     let panel = mask.querySelector('#moon-phase-panel');
     if (!panel) { panel = mainDoc.createElement('div'); panel.id = 'moon-phase-panel'; mask.appendChild(panel); }
-    /* 渲染失败也必须把面板打开：以前 renderPanel 抛异常会停在 classList.add 之前，
-       玩家看到的就是「点了月相系统没反应，得刷新一次」。现在出错就把错误摊开讲清楚。 */
+    /* 只有成功渲染才显示遮罩；失败时撤掉遮罩，避免没有关闭按钮的空面板挡住酒馆。 */
     try {
       renderPanel(panel);
     } catch (e) {
       try { console.warn('[月相] 面板渲染失败：', e); } catch (e2) {}
+      try { stopMoonPanelActivities(panel); } catch (e2) {}
+      mask.classList.remove('open');
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
+      return;
     }
     // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483650+）与提示条
     try { mask.style.zIndex = '2147483644'; } catch (e) {}

@@ -48,7 +48,8 @@
       easy: ['..SSS..', '.SLLLS.', 'SLLLLLS', 'SLLLLLS', 'SLLLLLS', '.SLLLS.', '..SSS..'],
       normal: ['..SSS..', '.SLLLS.', 'SLLLSSS', 'SLLLSSS', 'SLLLSSS', '.SLLLS.', '..SSS..'],
       hard: ['..SSS..', '.SLLSS.', 'SLLSSS.', 'SLLSSS.', 'SLLSSS.', '.SLLSS.', '..SSS..'],
-      hell: ['..LLL..', '.LSSSL.', 'LSSSSSL', 'LSSSSSL', 'LSSSSSL', '.LSSSL.', '..LLL..']
+      hell: ['..LLL..', '.LSSSL.', 'LSSSSSL', 'LSSSSSL', 'LSSSSSL', '.LSSSL.', '..LLL..'],
+      challenge: ['..LSS..', '.LSSSS.', 'LSSSSSS', 'LSSSSSS', 'LSSSSSS', '.LSSSS.', '..LSS..']
     }[key];
     const title = LUNAR_META[key].title;
     const cells = patterns.join('').split('').map(function(cell) {
