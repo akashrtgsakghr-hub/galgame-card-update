@@ -226,8 +226,8 @@
         callSetPrompt(PROMPT_KEY + '_cardmode', '', 0, 0, false);
         callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
       }
-      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectEnabledBios,
-        injectUserBio, injectMoonWorldbookPrompt].forEach(run);
+      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectSafetyLockStatus,
+        injectEnabledBios, injectUserBio, injectMoonWorldbookPrompt].forEach(run);
       run(function restoreAnchor() { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); });
       [injectCorePrompt, injectGlossaryPrompt, injectGalMemoryPrompt,
         injectRelationshipFactsPrompt, injectPocketWorldBook].forEach(run);
@@ -503,9 +503,9 @@
   }
 
   const GALGAME_ENDING_BRACKET_RE = /[\[\u3014\u3010\uff3b]\s*GalgameEnding\s*[|｜:\uff1a]([\s\S]*?)[\]\u3015\u3011\uff3d]/gi;
-  const GALGAME_ENDING_XML_RE = /(?:<|&lt;)GalgameEnding(?:\s+[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEnding(?:>|&gt;)/gi;
+  const GALGAME_ENDING_XML_RE = /(?:<|&lt;)GalgameEnding(?:\s+(?:(?!&gt;)[^>])*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEnding(?:>|&gt;)/gi;
   const GALGAME_EPILOGUE_BRACKET_RE = /[\[\u3014\u3010\uff3b]\s*GalgameEpilogue\s*[|｜:\uff1a]([\s\S]*?)[\]\u3015\u3011\uff3d]/gi;
-  const GALGAME_EPILOGUE_XML_RE = /(?:<|&lt;)GalgameEpilogue(\s+[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEpilogue(?:>|&gt;)/gi;
+  const GALGAME_EPILOGUE_XML_RE = /(?:<|&lt;)GalgameEpilogue(\s+(?:(?!&gt;)[^>])*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEpilogue(?:>|&gt;)/gi;
 
   const ENDING_ROUTE_META = {
     TE: { badge: 'TRUE END · 命定真结局', jp: '― トゥルーエンド · 世界線の収束 ―', accent: '#f472d0', subAccent: '#7dd3fc', border: '#f472d0', bgGlow: 'rgba(244,114,208,0.22)' },

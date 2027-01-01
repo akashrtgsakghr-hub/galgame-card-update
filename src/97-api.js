@@ -108,7 +108,7 @@
           proxy_password: key
         })
       });
-      if (proxyRes && !proxyRes.ok) { proxyNote = '代理线路返回 HTTP ' + proxyRes.status; }
+      if (proxyRes && !proxyRes.ok) { lastErr = new Error('代理线路返回 HTTP ' + proxyRes.status); }
       if (proxyRes && proxyRes.ok) {
         const proxyData = await proxyRes.json();
         const proxyIds = extractModelIdsFromPayload(proxyData);

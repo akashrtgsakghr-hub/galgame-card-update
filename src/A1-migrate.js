@@ -236,7 +236,7 @@
     const chars = data.stat_data.角色 || {};
     const names = Object.keys(chars);
     const actions = [];
-    decision.keep.forEach(function(n) { if (names.indexOf(n) >= 0) actions.push({ type: 'keep', from: n, to: n, reason: '保留' }); });
+    decision.keep.forEach(function(n) { if (names.indexOf(n) >= 0) actions.push({ type: 'keep', from: n, to: n, noReset: true, reason: '保留' }); });
     decision.rename.forEach(function(item) { if (item && names.indexOf(item.from) >= 0) actions.push({ type: 'rename', from: item.from, to: item.to, reason: item.reason || '' }); });
     decision.delete.forEach(function(item) { if (item && names.indexOf(item.name) >= 0) actions.push({ type: 'delete', from: item.name, reason: item.reason || '' }); });
     decision.merge.forEach(function(item) {
@@ -327,8 +327,8 @@
 
   function cloneCharWithResetQuota(src, now, noReset) {
     const clone = JSON.parse(JSON.stringify(src));
-    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (noReset) return clone;
+    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (!clone._quota || typeof clone._quota !== 'object') clone._quota = {};
     const q = clone._quota;
     q.好感度周上限已用 = 0;

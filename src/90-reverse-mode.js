@@ -372,8 +372,15 @@ function reverseBuffPromptLines(owner) {
 /* 本轮「贴在最末尾」的那两句话：惩罚演出 + 玩家动作。两者都必须压到最后一条消息后面，
    所以合成一条发出去；谁先写谁在前，不互相覆盖（之前玩家动作和惩罚会各自写一次，
    后写的那次把前一次顶掉）。 */
-const _reverseTailParts = { punish: '', action: '', status: '' };
+const _reverseTailParts = { punish: '', action: '', status: '', chatKey: '' };
 function reverseFlushTail() {
+  const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+  if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+    _reverseTailParts.punish = '';
+    _reverseTailParts.action = '';
+    _reverseTailParts.status = '';
+  }
+  if (curKey) _reverseTailParts.chatKey = curKey;
   const txt = [_reverseTailParts.punish, _reverseTailParts.action, _reverseTailParts.status].filter(Boolean).join('\n');
   try { callSetPrompt(REVERSE_PLAYER_PROMPT_KEY, txt, 0, 0, false); } catch (e) {}
   return txt;
@@ -386,8 +393,16 @@ function injectReversePrompt() {
       _reverseTailParts.punish = '';
       _reverseTailParts.action = '';
       _reverseTailParts.status = '';
+      _reverseTailParts.chatKey = '';
       return false;
     }
+    const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+    if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+      _reverseTailParts.punish = '';
+      _reverseTailParts.action = '';
+      _reverseTailParts.status = '';
+    }
+    if (curKey) _reverseTailParts.chatKey = curKey;
     const rs = getReverseSettings();
     const role = getRoleState();
     const lines = [];
@@ -506,6 +521,12 @@ function injectReversePlayerAction(text) {
     const line = '【本轮开场】玩家刚刚做了这件事：' + t +
       '\n请在正文开头自然演出它引起的反应（对方注意到 / 气氛变化 / 东西本身带来的效果）。' +
       '只写剧情，不要解释机制，也不要复述这句话。';
+    const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+    if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+      _reverseTailParts.punish = '';
+      _reverseTailParts.status = '';
+    }
+    if (curKey) _reverseTailParts.chatKey = curKey;
     _reverseTailParts.action = line;
     reverseFlushTail();
     return true;

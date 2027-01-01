@@ -31,9 +31,9 @@
     if (!host) {
       host = mainDoc.createElement('div');
       host.id = 'moon-pocket-host';
-      /* z-index 必须高过面板遮罩（#moon-phase-mask 是 2147483645），
+      /* z-index 必须高过面板遮罩（#moon-phase-mask 是 2147483600），
          否则掌机会被那层半透明模糊遮罩盖住，看上去就是一块黑。 */
-      host.style.cssText = 'position:fixed;z-index:2147483646;background:#0d0910;overflow:hidden;' +
+      host.style.cssText = 'position:fixed;z-index:2147483602;background:#0d0910;overflow:hidden;' +
         'box-shadow:0 0 0 1px rgba(13,9,16,.6);'   /* 带色相的近黑，不用纯黑（护眼 E02） */;
       frame = mainDoc.createElement('iframe');
       frame.id = 'moon-pocket-frame';

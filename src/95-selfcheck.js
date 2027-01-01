@@ -245,18 +245,18 @@
     const guide = !hasRoster
       ? {
           ok: false,
-          eyebrow: '开箱即用 · 不用手动配置',
-          title: '回酒馆直接聊天，会自动建档',
-          desc: '第一句发出去后，系统会自动把出场人物和好感记下来。如果想提前手工校准，也可以点右边。',
-          cta: '提前建档案',
+          eyebrow: '不用设置 · 装好就能玩',
+          title: '直接回去聊天就好，角色会自己被记下来',
+          desc: '什么都不用调，你照常和角色说话就行。聊完第一句就会自动记好人物和好感；想提前建好点右边。',
+          cta: '帮我先记好角色',
           act: 'adapt',
           link: '先看 30 秒怎么玩'
         }
       : {
           ok: true,
-          eyebrow: '已经可以玩了',
-          title: '回到酒馆正常聊天就行',
-          desc: 'Ta涨多少由这台小机器算，AI 看不到数字，也不会自己编。想全屏看剧情就点右边。',
+          eyebrow: '已经在记分啦',
+          title: '已经在记分啦，回去接着聊',
+          desc: '好感度会按对话自动算好并显示在状态卡里，不用你操心。想全屏像视觉小说一样看剧情，点右边。',
           cta: '全屏看剧情',
           act: 'gal',
           link: '看 30 秒怎么玩'
@@ -370,12 +370,14 @@
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
     const settingsCardHtml = '<div class="mp-card">' +
       pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件导演',
+        pocketRow('一键恢复推荐设置', '调乱了想恢复默认？只重置玩法开关，绝不删你的角色存档、好感度和世界书',
+          '<button type="button" class="mp-safelock-btn" id="moon-phase-reset-recommended">恢复推荐</button>') +
         '<div class="mp-set-block"><div class="mp-set-title">游戏难度</div>' +
         '<div class="mp-set-desc">' + currentMeta.detail + '</div>' +
         renderDifficultyPicker(selectedLevel, false) + '</div>' +
         pocketRow('这张卡有几个人', (cardMode === 'multi' ? '好几个人都能攻略：谁在场就算谁的分' : '只有一个人：所有加减都算在Ta头上') + (cardModeInfo.auto ? '（已按当前卡自动识别，手动点一下可改并单独记住）' : '（会按每张角色卡单独记住）'),
           '<button class="mp-cardmode-btn ' + (cardMode === 'multi' ? 'on' : '') + '" id="moon-phase-cardmode">' + (cardMode === 'multi' ? '多人卡' : '单人卡') + '</button>') +
-        pocketRow('自动建档', autoBoot ? 'Ta第一次说话就自动建好档案，之后每轮有新角色也会补进来' : '关掉了：不点「开局适配」就一直不建档',
+        pocketRow('自动建档', autoBoot ? 'Ta第一次说话就自动建好档案，之后每轮有新角色也会补进来' : '关掉了：不点「一键建档案」就一直不建档',
           '<button class="mp-safelock-btn ' + (autoBoot ? 'on' : 'off') + '" id="moon-phase-autobootstrap">' + (autoBoot ? '开' : '关') + '</button>') +
         pocketRow('初见骰子', (firstMeetMode() === 'dice' ? '只看骰子：第一次见面给多少全凭运气' : '骰子 + 人设：AI 只判断Ta吃不吃你这一套，数值仍由骰子定') + (firstMeetFloorOn() ? '，没过也给 1~4 点' : ''),
           '<button class="mp-safelock-btn ' + (firstMeetMode() === 'dice' ? 'off' : 'on') + '" id="moon-phase-firstmeet">' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI') + '</button>') +
@@ -435,18 +437,34 @@
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机</button>' : '') +
       '</div>';
 
+    const introStripHtml = '<div class="mp-intro-strip" id="moon-intro-strip" style="' + (activeMenuKey ? 'display:none' : '') + '">' +
+      '<div class="mp-intro-brand"><b>月相系统 = 恋爱记分本</b><small>装好就能玩，3 步看懂</small></div>' +
+      '<div class="mp-intro-steps">' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('play') + '</i><span>① 你正常聊天</span></span>' +
+        '<span class="mp-intro-sep" aria-hidden="true">›</span>' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('heart') + '</i><span>② 它自动记下谁喜欢你</span></span>' +
+        '<span class="mp-intro-sep" aria-hidden="true">›</span>' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('journal') + '</i><span>③ 点这里看进度</span></span>' +
+      '</div>' +
+    '</div>';
+
     const menuHomeHtml = '<section class="mp-menu-home" id="moon-menu-home">' +
-      '<div class="mp-menu-label"><span>功能入口</span><small>点击直接进入，不绕弯子</small></div><div class="mp-menu-grid">' +
-      '<button type="button" class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span class="mp-menu-txt"><b>角色与存档' + (endingReady ? endingDot : '') + '</b><small>好感进度 · 玩家身份 · 回忆与结局</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span class="mp-menu-txt"><b>建档与搬档</b><small>一键建档案 · 换聊天搬档 · 重摇本轮</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span class="mp-menu-txt"><b>剧情与事件</b><small>世界大事表 · 玩家大纲 · 事件导演</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" id="moon-home-wb-open"><span class="mp-menu-icon">' + uiIco('book') + '</span><span class="mp-menu-txt"><b>世界书管理</b><small>写自有设定书 · 接管酒馆外部书</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('compass') + '</span><span class="mp-menu-txt"><b>副本与战绩</b><small>主神空间怪谈 · 跨对话档案与后日谈</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span class="mp-menu-txt"><b>全屏玩剧情</b><small>开启沉浸式 Galgame 对话视窗</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="settings" data-os-view="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span class="mp-menu-txt"><b>设置与自检</b><small>难度 · 8套状态卡皮肤 · 系统自检修复</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<div class="mp-menu-label"><span>常用功能</span><small>大白话直达，一看就懂</small></div><div class="mp-menu-grid">' +
+      '<button type="button" class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span class="mp-menu-txt"><b>谁喜欢我' + (endingReady ? endingDot : '') + '</b><small>看每个人的好感、心里话和结局</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span class="mp-menu-txt"><b>记下新角色</b><small>一键建档 · 换个聊天把进度带走</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span class="mp-menu-txt"><b>接下来发生什么</b><small>剧情大事表 · 自己写故事大纲</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span class="mp-menu-txt"><b>全屏看剧情</b><small>像玩视觉小说一样看对话</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="settings" data-os-view="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span class="mp-menu-txt"><b>设置 / 出问题点这里</b><small>难度 · 状态卡样式 · 一键体检</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '</div>' +
+      '<div class="mp-menu-more">' +
+      pocketFold('home-more', '更多玩法', '设定书（进阶） · 副本冒险（进阶）',
+        '<div class="mp-menu-grid">' +
+        '<button type="button" class="mp-menu-card" id="moon-home-wb-open"><span class="mp-menu-icon">' + uiIco('book') + '</span><span class="mp-menu-txt"><b>设定书（进阶）</b><small>自己写设定书 · 接管酒馆世界书</small></span><i class="mp-menu-arrow">›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('compass') + '</span><span class="mp-menu-txt"><b>副本冒险（进阶）</b><small>怪谈副本挑战 · 跨对话存档与后日谈</small></span><i class="mp-menu-arrow">›</i></button>' +
+        '</div>', false) +
       '</div></section>';
 
-    const subPageTitle = { adventure: '建档与搬档', characters: '角色与存档', timeline: '剧情与事件', system: '系统自检', settings: '设置与自检', dungeon: '主神空间', archive: '跨对话档案' }[activeMenuKey] || '功能页';
+    const subPageTitle = { adventure: '记下新角色', characters: '谁喜欢我', timeline: '接下来发生什么', system: '一键体检', settings: '设置与体检', dungeon: '副本冒险', archive: '跨对话档案' }[activeMenuKey] || '功能页';
 
     const subpageSectionHtml = '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
       '<div class="mp-menu-page-head"><button type="button" class="mp-menu-back" id="moon-menu-back">← 返回星盘主页</button><div class="mp-menu-page-meta"><small>月相书页</small><b id="moon-menu-page-title">' + subPageTitle + '</b></div></div>' +
@@ -478,9 +496,9 @@
       pocketFold('adv-build', '建档案 / 搬存档', '第一次玩，或者换了新聊天还想接着玩',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-adapt"><span>一键建档案</span><small>AI 读一遍聊天记录，把人和现在的数值填好</small></button>' +
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
-      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷战、破门还有几次',
+      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷却与事件进度',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
-        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
+        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷却到期与当前事件进度</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="characters" style="display:' + (activeMenuKey === 'characters' ? 'block' : 'none') + '"><div class="mp-sub-label">角色与存档</div>' +
       pocketFold('chr-files', '人物档案', '认错人、说话不像、想手改数值',
@@ -525,7 +543,7 @@
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-selfcheck"><span>系统自检</span><small>一条条列给你：哪项正常、哪项不正常</small></button>' +
         '<button class="mp-btn" id="moon-phase-simtest"><span>拿假数据试算</span><small>不碰你的存档，只验证算法跑不跑得通</small></button></div>', true) +
       pocketFold('sys-repair', '数据修复', '数值卡住不动、正文里还留着标签，来这里',
-        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-data-repair"><span>重置维度 / 清残留</span><small>改 E/P/I，并把聊天里的旧标签真的删掉</small></button></div>', true) +
+        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-data-repair"><span>重置维度 / 清残留</span><small>手调好感与欲望值，并清理聊天里残留的旧标签</small></button></div>', true) +
       pocketFold('sys-conflict', '查打架', '怀疑和别的插件/世界书撞了',
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-conflict"><span>冲突扫描</span><small>查世界书里有没有重复、互相打架的条目</small></button>' +
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
@@ -593,6 +611,7 @@
         : (isPocketMode
           ? ('<div class="mp-card mp-lcd-card mp-pocket-card">' + renderPocketScreen() + (typeof renderPocketTools === 'function' ? renderPocketTools() : '') + '</div>')
           : ('<div class="mp-book-home' + (activeMenuKey ? ' is-subpage' : '') + '">' +
+              introStripHtml +
               '<div class="mp-card mp-lcd-card" style="' + (activeMenuKey ? 'display:none' : '') + '">' +
                 renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, '', { guideHtml: guideHtml }) +
               '</div>' +
@@ -658,7 +677,7 @@
       const latest = readMvuLatest();
       const latestStat = latest && latest.stat_data || {};
       const timeEl = panel.querySelector('.mp-lcd-world-time');
-      if (timeEl) timeEl.textContent = '游戏时间：' + String((latestStat.世界 && latestStat.世界.时间) || '还没开始');
+      if (timeEl) timeEl.textContent = '手帐时间：' + String((latestStat.世界 && latestStat.世界.时间) || '还没开始');
       const selectedName = panel.dataset.lcdCharacter || '';
       const latestCharacter = latestStat.角色 && latestStat.角色[selectedName];
       const characterView = panel.querySelector('.mp-lcd-character-view');
@@ -952,6 +971,30 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-cardmode', function() { const next = (getCardMode() === 'multi') ? 'single' : 'multi'; setCardMode(next); refreshPanel(); });
     bindClick('#moon-phase-safetylock', function() { const s2 = getSettings(); s2.safetyLock = !getSafetyLock(); saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-autobootstrap', function() { const s2 = getSettings(); s2.autoBootstrap = (s2.autoBootstrap === false); saveSettings(s2); if (s2.autoBootstrap) { setTimeout(function() { autoBootstrapCharacter('first-reply'); }, 120); } refreshPanel(); });
+    bindClick('#moon-phase-reset-recommended', function() {
+      showModalDialogCancelable(
+        '一键恢复推荐设置',
+        '<div style="line-height:1.8;">确定把玩法开关恢复成最省心的推荐默认吗？<br><br>' +
+          '只重置这几项：<b>标准难度 · 自动建档（开） · 事件导演（开） · 常规节奏（中） · 安全锁（开） · 初见（骰子+AI）</b>。<br>' +
+          '<span style="color:#6ee7b7">放心：你的角色档案、好感度、聊天记录和世界书都会原封不动保留。</span></div>',
+        function() {
+          const s2 = getSettings();
+          s2.mode = 'normal';
+          s2.autoBootstrap = true;
+          s2.eventPacing = 'And';
+          s2.safetyLock = true;
+          s2.firstMeetMode = 'hybrid';
+          saveSettings(s2);
+          try {
+            if (getChatStateKey() && !moonDirectorEnabled()) toggleMoonDirector();
+          } catch (e) {}
+          toast('已恢复推荐设置（存档与好感原封不动）', 'success');
+          refreshPanel();
+        },
+        null,
+        { confirmText: '确认恢复', cancelText: '算了' }
+      );
+    });
     bindClick('#moon-phase-firstmeet', function() {
       const s2 = getSettings();
       s2.firstMeetMode = (s2.firstMeetMode === 'dice') ? 'hybrid' : 'dice';
@@ -983,7 +1026,20 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-lcd-director', toggleMoonDirector);
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
-    bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
+    bindClick('#moon-phase-countdown', function() {
+      const actions = checkAllCountdowns();
+      const statusEl = panel.querySelector('#moon-phase-status');
+      let html = '';
+      if (actions.length === 0) {
+        html = '<div style="line-height:1.8;"><span style="color:#6ee7b7">✔ 巡检完成：目前没有到期的事件或冷却。</span></div>';
+      } else {
+        html = '<div style="line-height:1.8;"><b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>';
+        actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + escapeFeatureHtml(a.type) + ']</span> ' + escapeFeatureHtml(a.char) + '<br>'; });
+        html += '</div>';
+      }
+      if (statusEl) statusEl.innerHTML = html;
+      showResultDialog(SYSTEM_UI_NAME + ' · 巡检状态', html);
+    });
     bindClick('#moon-phase-selfcheck', async function() {
       const epoch = moonChatEpoch;
       const statusEl = panel.querySelector('#moon-phase-status');

@@ -1,16 +1,20 @@
     const lib = getUserBioLibrary();
-    Object.values(lib.userBios || {}).forEach(function(b) { if (b) { b.enabled = false; b.updatedAt = Date.now(); } });
     const id = genUserBioId(); const now = Date.now();
     const ctx = getSTCtx(); const cardName = getCurrentCardName();
     let userName = '(未命名玩家)';
     try { userName = (ctx && (ctx.name1 || ctx.name)) || '(未命名玩家)'; } catch (e) {}
+    /* 玩家小抄按当前聊天绑定（chat-scoped），不再设全局 enabled:true 以免串到其他聊天 */
     lib.userBios[id] = {
-      id: id, userName: userName, cardName: cardName || '', wordLimit: bioLimit, enabled: true, createdAt: now, updatedAt: now,
+      id: id, userName: userName, cardName: cardName || '', wordLimit: bioLimit, enabled: false, createdAt: now, updatedAt: now,
       versions: { original: { content: bio, generatedAt: now, wordLimit: bioLimit }, current: { content: bio, generatedAt: now, wordLimit: bioLimit } },
       audition: { latest: { content: audition, generatedAt: now } }
     };
     const ok = saveUserBioLibrary(lib);
-    if (ok) { toast('玩家小抄已保存并启用', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) {
+      try { saveChatPlayerIdentity({ bioId: id }); injectUserBio(); } catch (e) {}
+      toast('玩家小抄已保存并仅在当前聊天启用', 'success');
+      try { refreshPanel(); } catch (e) {}
+    }
     else toast('保存失败：localStorage 可能已满', 'warning');
   }
 
@@ -279,7 +283,7 @@
     if (mask) { try { mask.remove(); } catch (e) {} }
     mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
     mask.className = 'mp-pixel-modal';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483610;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;font-family:sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">🎬 试镜中</div>' +
       '<div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:6px;">' + html + '</div></div>';

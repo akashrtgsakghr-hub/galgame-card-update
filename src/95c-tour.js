@@ -17,34 +17,34 @@
   function tourSteps() {
     return [
       {
-        sel: '.mp-lcd-card',
-        title: '这台小机器只做一件事',
-        text: '记住Ta对你<b>动了多少心</b>、走到哪一步。你什么都不用点，回酒馆正常聊天就行。'
+        sel: '.mp-intro-strip',
+        title: '这个插件是干什么的',
+        text: '它就像一本<b>恋爱记分本</b>：你照常聊天，它自动记住谁喜欢你。'
       },
       {
         sel: '.mp-lcd-screen',
-        title: '屏幕上是Ta现在的样子',
-        text: '上面四个页签：<b>状态</b>看总览，<b>角色</b>看每个人，<b>事件</b>看接下来会发生什么，<b>字数</b>看这段聊天有多长。'
+        title: '左边是你的角色手帐本',
+        text: '点上面四个书签，随时翻看<b>星盘难度</b>、<b>角色日记</b>和<b>故事进展</b>。'
       },
       {
         sel: '.mp-guide',
-        title: '不知道点哪，就看这一条',
-        text: '粉色的这条永远只说一件事：<b>现在最该做什么</b>。它让你点哪个按钮，点那个就对了。'
+        title: '不知道点哪，看这一条',
+        text: '这一条永远只说<b>现在最该做的事</b>，照着右边按钮点就不会错。'
       },
       {
-        sel: '[data-menu-open="adventure"]',
-        title: '其余功能都在下面这几个格子里',
-        text: '改数值、换攻略对象，进<b>角色与存档</b>；点不动、数字不对，进<b>系统检修</b>。<b>每日签到</b>和攻略模式开关在<b>游戏设置</b>里。这些不点也照样能玩。'
+        sel: '[data-menu-open="characters"]',
+        title: '想看谁喜欢你，点这里',
+        text: '点<b>谁喜欢我</b>，能看每个人的好感和心里话，也能改档案或看结局。'
       },
       {
-        sel: '[data-gal-open]',
-        title: '想全屏看剧情',
-        text: '点<b>沉浸模式</b>，像玩 Galgame 一样点着往下走。右上角随时能回到这个面板。'
+        sel: '[data-gal-open="1"]',
+        title: '想全屏像游戏一样看',
+        text: '点<b>全屏看剧情</b>，画面会变成视觉小说对话框，右上角随时切回来。'
       },
       {
         sel: '#moon-phase-tutorial',
-        title: '以后想再看，点这里',
-        text: '随时能把这段引导重看一遍。遇到具体问题，去<b>系统选项 → 遇到问题</b>，那里按情况分好类了。'
+        title: '忘了怎么玩，随时重看',
+        text: '点右上角<b>新手说明</b>能重播引导；遇到问题进<b>设置</b>点一键体检。'
       }
     ];
   }
@@ -57,6 +57,7 @@
     try { mainWin.removeEventListener('resize', st.reposition); } catch (e) {}
     try { if (mainWin.visualViewport) mainWin.visualViewport.removeEventListener('resize', st.reposition); } catch (e) {}
     try { if (st.resizeObs) st.resizeObs.disconnect(); } catch (e) {}
+    try { if (st.scroller) st.scroller.removeEventListener('scroll', st.reposition); } catch (e) {}
     try { panelOf(st) && panelOf(st).removeEventListener('scroll', st.reposition); } catch (e) {}
     try { mainDoc.removeEventListener('keydown', st.onKey, true); } catch (e) {}
     /* 关闭后把焦点送回打开引导的那个按钮。不回的话焦点掉回 body，
@@ -121,8 +122,10 @@
     /* 与主面板同级，避开面板滚动裁切和主题的独立图层。 */
     mountMoonOverlay(layer);
 
+    const scroller = panel.querySelector('#moon-os-main') || panel;
     const st = {
       panel: panel,
+      scroller: scroller,
       layer: layer,
       spot: spot,
       card: card,
@@ -159,14 +162,16 @@
     try { mainWin.addEventListener('resize', st.reposition); } catch (e) {}
     /* 手机上底部地址栏收起 / 软键盘弹出走的是 visualViewport，不触发 window.resize */
     try { if (mainWin.visualViewport) mainWin.visualViewport.addEventListener('resize', st.reposition); } catch (e) {}
-    try { panel.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {}
+    try { scroller.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {}
+    if (scroller !== panel) { try { panel.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {} }
     try { mainDoc.addEventListener('keydown', st.onKey, true); } catch (e) {}
     /* 折叠块展开、提示条换了文案都会让面板长高，聚光灯框得跟着挪。
        以前只在 260ms 后补量一次，量完再变就永远错位。 */
     try {
       if (typeof ResizeObserver === 'function') {
         st.resizeObs = new ResizeObserver(function() { positionTour(st); });
-        st.resizeObs.observe(panel);
+        st.resizeObs.observe(scroller);
+        if (scroller !== panel) st.resizeObs.observe(panel);
       }
     } catch (e) {}
 

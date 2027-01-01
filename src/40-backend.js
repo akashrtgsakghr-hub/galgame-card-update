@@ -87,6 +87,16 @@
           if (!v) continue;
           statData.世界.地点 = v;
           applied.push('地点→' + v);
+        } else if (field === '天气') {
+          const v = _cleanBackendValue(rawValue).slice(0, 24);
+          if (!v) continue;
+          statData.世界.天气 = v;
+          applied.push('天气→' + v);
+        } else if (field === '温度') {
+          const v = _cleanBackendValue(rawValue).slice(0, 16);
+          if (!v) continue;
+          statData.世界.温度 = v;
+          applied.push('温度→' + v);
         }
         continue;
       }
@@ -100,6 +110,10 @@
         const v = _cleanBackendValue(rawValue).slice(0, 8);
         if (!v) continue;
         ch.情绪 = v; applied.push(charName + '.情绪');
+      } else if (field === '服饰' || field === '装束' || field === '衣着' || field === '穿着') {
+        const v = _cleanBackendValue(rawValue).slice(0, 80);
+        if (!v) continue;
+        ch.服饰 = v; applied.push(charName + '.服饰');
       } else if (field === '心声' || field === '内心话' || field === '独白') {
         const v = _cleanBackendValue(rawValue).slice(0, 300);
         if (!v) continue;
@@ -128,12 +142,12 @@
     if (!parts || !parts.length) return 'keep';
     if (scope === '世界') {
       const f = parts[0];
-      if (f === '时间' || f === '当前时间' || f === 'time' || f === '地点') return 'apply';
+      if (f === '时间' || f === '当前时间' || f === 'time' || f === '地点' || f === '天气' || f === '温度') return 'apply';
       return 'keep';
     }
     const f = parts[1];
     if (!f) return 'keep';
-    if (['情绪', '心情', '表情', '心声', '内心话', '独白', '在场', '重要度', '角色定位', '对玩家称呼', '专属称呼'].indexOf(f) >= 0) return 'apply';
+    if (['情绪', '心情', '表情', '服饰', '装束', '衣着', '穿着', '心声', '内心话', '独白', '在场', '重要度', '角色定位', '对玩家称呼', '专属称呼'].indexOf(f) >= 0) return 'apply';
     if (['好感度', '好感', '肉体值', '肉体', '阶段值', '阶段', '嫉妒值', '嫉妒'].indexOf(f) >= 0) return 'strip';
     return 'keep';
   }

@@ -578,8 +578,8 @@
     dungeonSave(st);
     try { dungeonStripRuled(); } catch (e) {}
 
-    /* 玩家血归零或严重违规 → 强制退出，算失败 */
-    if (r.hp <= 0 || v.hit === 'fatal') {
+    /* 玩家血归零或玩家严重违规 → 强制退出，算失败（同伴严重违规已化作幽灵，副本继续） */
+    if (r.hp <= 0 || (v.hit === 'fatal' && who === 'player')) {
       const res = dungeonFinish('lose', { reason: v.hit === 'fatal' ? 'fatal' : 'hp' });
       return { hit: v.hit, who: who, dmg: dmg, down: down, exited: true, finish: res };
     }
@@ -1200,19 +1200,22 @@
       });
     });
 
-    /* 「看结算」：把后台写好的那段旁白调出来 */
-    panel.addEventListener('click', function (ev) {
-      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-dg-narr]') : null;
-      if (!btn) return;
-      ev.preventDefault();
-      const rid = btn.getAttribute('data-dg-narr');
-      const h = (dungeonState().history || []).filter(function (x) { return x.runId === rid; })[0];
-      if (!h || !h.settleText) return;
-      showModalDialog(escapeFeatureHtml(h.name) + ' · 结算',
-        '<div style="max-height:50vh;overflow:auto;padding:12px;background:var(--k-sur-0,#100a13);border:1px solid var(--k-frame,#693253);font-size:12px;line-height:1.95;white-space:pre-wrap">' +
-        escapeFeatureHtml(h.settleText) + '</div>',
-        null, { confirmText: '关闭' });
-    });
+    /* 「看结算」：把后台写好的那段旁白调出来（只绑一次，防止 refreshPanel 叠加监听） */
+    if (panel.dataset.dgNarrBound !== '1') {
+      panel.dataset.dgNarrBound = '1';
+      panel.addEventListener('click', function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-dg-narr]') : null;
+        if (!btn) return;
+        ev.preventDefault();
+        const rid = btn.getAttribute('data-dg-narr');
+        const h = (dungeonState().history || []).filter(function (x) { return x.runId === rid; })[0];
+        if (!h || !h.settleText) return;
+        showModalDialog(escapeFeatureHtml(h.name) + ' · 结算',
+          '<div style="max-height:50vh;overflow:auto;padding:12px;background:var(--k-sur-0,#100a13);border:1px solid var(--k-frame,#693253);font-size:12px;line-height:1.95;white-space:pre-wrap">' +
+          escapeFeatureHtml(h.settleText) + '</div>',
+          null, { confirmText: '关闭' });
+      });
+    }
 
     /* 档案柜（跨对话）：点击 / 开关都用委托，面板重绘也不会重复绑 */
     archiveBind(panel);

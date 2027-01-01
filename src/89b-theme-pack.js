@@ -863,7 +863,7 @@
       current: getAppliedTheme,
       library: getThemeLibrary,
       builtins: builtinThemes,
-      css: function (theme) { return themeCss(normalizeTheme(theme).theme); },
+      css: function (theme) { var res = normalizeTheme(theme); return res && res.theme ? themeCss(res.theme) : ''; },
       open: openThemePackDialog,
       toPortable: themeToPortable,
       contrast: themeContrast,

@@ -16,7 +16,7 @@ function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
 
 function wbUiStyle() {
   return '<style id="moon-wb-style">' +
-    '.mpwb-mask{--wb-bg:#f3ece0;--wb-low:#ece3d3;--wb-mid:#e5dac6;--wb-ink:#2b2118;--wb-ink2:#5c4b3b;--wb-ink3:#85725e;--wb-pri:#4b382a;--wb-onpri:#f6efe4;--wb-brass:#7f5a30;--wb-line:#bfa98e;--wb-soft:#d6c6ad;--wb-warn:#943d2e;--wb-mask:rgba(28,22,16,.76);position:fixed;inset:0;z-index:2147483652;background:var(--wb-mask);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    '.mpwb-mask{--wb-bg:#f3ece0;--wb-low:#ece3d3;--wb-mid:#e5dac6;--wb-ink:#2b2118;--wb-ink2:#5c4b3b;--wb-ink3:#85725e;--wb-pri:#4b382a;--wb-onpri:#f6efe4;--wb-brass:#7f5a30;--wb-line:#bfa98e;--wb-soft:#d6c6ad;--wb-warn:#943d2e;--wb-mask:rgba(28,22,16,.76);position:fixed;inset:0;z-index:2147483620;background:var(--wb-mask);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
     ':root[data-mp-parchment="night"] .mpwb-mask,.mpwb-mask[data-mp-theme="night"]{--wb-bg:#1e1813;--wb-low:#261e18;--wb-mid:#2f261e;--wb-ink:#ede3d2;--wb-ink2:#c5b59e;--wb-ink3:#968571;--wb-pri:#cfa666;--wb-onpri:#1e160e;--wb-brass:#d4ad6c;--wb-line:#5e4d3b;--wb-soft:#43372b;--wb-warn:#d26d54;--wb-mask:rgba(14,10,7,.84);}' +
     '.mpwb-wrap{width:100%;max-width:820px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:var(--wb-bg);color:var(--wb-ink);border:1px solid var(--wb-line);border-radius:6px;box-shadow:inset 0 0 0 6px var(--wb-bg),inset 0 0 0 7px var(--wb-soft),0 24px 60px rgba(18,13,9,.52);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
     '.mpwb-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--wb-soft);flex:0 0 auto;background:var(--wb-low);}' +
@@ -94,7 +94,7 @@ function openWorldbookManager(initialPage) {
   mask.id = 'moon-wb-mask';
   mask.className = 'mpwb-mask';
   const isNarrow = (mainWin && mainWin.innerWidth ? mainWin.innerWidth : 1280) <= 640;
-  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483652 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '16px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.84) 0%,rgba(10,7,13,.94) 100%) !important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
+  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483620 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '16px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.84) 0%,rgba(10,7,13,.94) 100%) !important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
   mask.innerHTML =
     '<div class="mpwb-wrap" id="moon-wb-wrap" style="width:100%;max-width:' + (isNarrow ? '100vw' : '780px') + ';height:' + (isNarrow ? '100dvh' : '86dvh') + ';max-height:' + (isNarrow ? '100dvh' : 'calc(100dvh - 28px)') + ';display:flex;flex-direction:column;">' +
     '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
@@ -320,7 +320,6 @@ function wbUiDetailHtml(book) {
       (e.constant === true ? '<span class="mpwb-tag moon">常驻</span> ' : '') +
       'order ' + wbEntryOrder(e) + (keys ? ' · 关键词 ' + wbUiEsc(keys.slice(0, 40)) : ' · 无关键词') + '</span>' +
       '<div class="mpwb-kv">' + wbUiEsc(body || '(空正文)') + '</div>' +
-      '</div>' +
       '</div>' +
       '<div class="mpwb-acts">' +
       '<button class="mpwb-bt pri" data-act="edit-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">编辑</button>' +

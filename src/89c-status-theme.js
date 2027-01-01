@@ -299,10 +299,10 @@
       var lightDecl = statusVarBlock(map, theme.tokens, map.alpha, theme.images);
       if (!lightDecl) return;
       out.push(map.root + '{' + lightDecl + ';}');
-      /* 内置皮肤自己有昼/夜两套变量，覆盖两层才不会「一翻夜就变回原色」 */
-      out.push(map.root + '[data-theme="night"],' + map.root + '[data-mpp-theme="night"]{'
+      /* 内置皮肤自己有昼/夜两套变量，覆盖 night/dark 与 day/light 两种命名才不会「一翻夜就变回原色」 */
+      out.push(map.root + '[data-theme="night"],' + map.root + '[data-theme="dark"],' + map.root + '[data-mpp-theme="night"]{'
         + statusVarBlock(map, theme.night || theme.tokens, map.alpha, theme.images) + ';}');
-      out.push(map.root + '[data-theme="day"],' + map.root + '[data-mpp-theme="day"]{'
+      out.push(map.root + '[data-theme="day"],' + map.root + '[data-theme="light"],' + map.root + '[data-mpp-theme="day"]{'
         + lightDecl + ';}');
       if (id === 'calista') {
         out.push(calistaSurfaceCss());
@@ -580,7 +580,7 @@
       current: getAppliedStatusTheme,
       library: getStatusThemeLibrary,
       open: openStatusThemeDialog,
-      css: function (t) { return statusThemeCss(normalizeStatusTheme(t).theme); },
+      css: function (t) { var res = normalizeStatusTheme(t); return res && res.theme ? statusThemeCss(res.theme) : ''; },
       skins: Object.keys(STATUS_SKIN_MAP)
     };
   } catch (e) {}

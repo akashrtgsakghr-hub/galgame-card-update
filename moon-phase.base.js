@@ -35,12 +35,13 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.22.2';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.22.2 修复更新后自动刷新、魔棒入口消失与新人物顺手建档】\n" +
-    "这是一次专门针对更新体验和多人建档稳定性的修复更新，老存档、世界书、星罗仪盘、状态卡与卡带机全部原样兼容，直接更新即可。\n" +
-    "- **更新完成后稳稳自动刷新一次**：修好了先前「点一键更新后旧脚本提前清掉刷新标记、导致页面没自动刷只能手动刷」的竞态问题，写入完成后自动刷新一次生效，不会反复死循环。\n" +
-    "- **修复更新后魔棒菜单找不到「🌕 月相系统」**：修好了版本更新重启分支漏挂魔棒入口的问题，并给魔棒菜单加上了防丢自动补回守卫；就算手机端用了自定义魔棒图标或美化主题重绘菜单，点开也能立刻看到入口。\n" +
-    "- **初登场新人物顺手建档更稳、不再出现有名字没数值没心声**：放宽了「建档=」数字格式解析（主 AI 顺手写上「好感5 / 肉体0 / 5分」也能照常识别），并自动合并同一角色段里分行写的情绪与心声；同时加强了多人卡中途新人物出场的提醒，若某轮漏写建档，面板上会明确标出「等待下轮补齐初始建档」。\n" +
+  const MOON_FORMULA_VERSION = '5.22.3';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.22.3 法式旅行手帐角色日记 + 新手傻瓜化升级 + 手机星盘流畅化与多项修复】\n" +
+    "这一版把左侧显示屏重做成了「法式复古旅行手帐（角色观察日记）」，把首页和设置理得一看就懂，优化了手机转星罗盘的流畅度，并一次性修好了「木椅」等物品误建档及 16 项日常问题。老存档、世界书、7 套状态卡和卡带机全部原样兼容，直接更新即可。\n" +
+    "- **左侧换成「法式旅行手帐 · 角色观察日记」**：去掉旧版电子点阵和方块马赛克脸，换成横线日记纸、左侧装订环孔、四枚书签页签（星盘 / 角色日记 / 故事进展 / 字数）、圆形火漆细线心情章、带阶段刻度的钢笔墨水好感条、四栏手写账目，以及贴着胶带的「偷偷记下的心里话」便签纸条，日夜双模式同步护眼。\n" +
+    "- **打开就懂的傻瓜化布局 + 一键恢复推荐设置**：首页顶部新增三步一句话说明；聊天里已有角色时打开面板直接翻到「角色日记」看大家的好感和心里话；右侧精简为 5 个大白话入口，设定书和副本收进「更多玩法」抽屉（功能一个没少）；设置里新增「一键恢复推荐设置」，只恢复玩法开关，绝不碰存档、好感和世界书。\n" +
+    "- **手机转星盘更顺手 + 根治「木椅」等物件误建档**：星罗盘底图与旋转指针拆开独立加速、去掉手机全屏面板底下多余的背景模糊，手机拖动星盘不再卡顿；堵住把「木椅」「病房」等场景词误建成 0 分陌生人的漏洞，更新后打开旧聊天会自动把残留的假角色清干净，真角色好感分毫不动。\n" +
+    "- **一口气修好 16 项细节毛病**：修复周目结算图导出失败、提示条被弹窗挡住、巡检状态点完没弹窗、后日谈关不掉面板、关面板后台仍在走秒、天气/温度/服饰未写进状态卡、AI 漏写收尾标签误吞正文、跨对话档案满额丢新结局、AI 搬档重置事件进度、副本同伴倒地误判玩家失败、世界书搜索按钮漏在外面、票根日夜图标不显示、安全锁漏注入及玩家小抄跨聊天串档等问题。\n" +
     "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板顶部点版本徽章直接一键更新。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
@@ -1542,6 +1543,9 @@
      改用纯文本方括号 [MoonPhase]...[/MoonPhase] 不会被 DOMPurify 破坏；同时继续兼容解析和剥离
      旧版 <MoonPhase>...</MoonPhase>，以及外框被剥后残留的孤立 [角色|名字] + 键值行块。 */
   const MOON_BLOCK_RE = /(?:[\[\u3014\u3010\uff3b]\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]([\s\S]*?)(?:[\[\u3014\u3010\uff3b]\s*\/\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|$)|(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;)|$))/gi;
+  /* 仅匹配完整闭合的 [MoonPhase]...[/MoonPhase] / <MoonPhase>...</MoonPhase>：
+     清洗正文时必须用闭合正则，否则模型漏写闭合标签且把开标签写在正文开头/中间时会一路吃到文末，把整段剧情删空。 */
+  const MOON_BLOCK_CLOSED_RE = /(?:[\[\u3014\u3010\uff3b]\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]([\s\S]*?)[\[\u3014\u3010\uff3b]\s*\/\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi;
   const MOON_BLOCK_DETECT_RE = /(?:[\[\u3014\u3010\uff3b]\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<|&lt;)\s*(?:MoonPhase|MoonStatus|月相状态)(?:\s[^>&]*)?(?:>|&gt;))/i;
   const MOON_ORPHAN_HEADER_LINE_RE = /^[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：]\s*([^\]\u3015\u3011\uff3d\r\n<]{1,24}?)\s*[\]\u3015\u3011\uff3d]$/;
   const MOON_ORPHAN_FIELD_LINE_RE = /^(?:在场|出场|情绪|神情|心情|服饰|装束|衣着|穿着|心声|内心|内心话|判定|好感判定|肉体|欲望|肉体值|嫉妒|醋意|嫉妒值|建档|初始建档|事件|对玩家称呼|专属称呼|世界\s*[.．]\s*(?:时间|地点|天气|温度))\s*[=＝:：]/;
@@ -1611,9 +1615,11 @@
         headerName = String(hm3[1] || '').trim();
       }
       if (headerName) {
+        if (typeof isNonPersonBootstrapName === 'function' && isNonPersonBootstrapName(headerName)) {
+          continue;
+        }
         if (curChar) flushCharBoot(curChar);
-        curChar = { name: headerName, emoji: '', voice: '', bootRaw: '' };
-        if (res.names.indexOf(headerName) < 0) res.names.push(headerName);
+        curChar = { name: headerName, emoji: '', voice: '', bootRaw: '', active: false };
         continue;
       }
 
@@ -1643,29 +1649,44 @@
       if (!curChar) continue;
 
       const cn = curChar.name;
+      const touchChar = function() {
+        if (!curChar.active) {
+          curChar.active = true;
+          if (res.names.indexOf(cn) < 0) res.names.push(cn);
+        }
+      };
       if (/^(?:在场|出场)$/.test(k)) {
+        touchChar();
         const away = /^(?:否|不在场|离场|不在|缺席|false|0|no|off)$/i.test(val);
         res.backendLines.push('角色.' + cn + '.在场=' + (away ? 'false' : 'true'));
       } else if (/^(?:情绪|神情|心情)$/.test(k)) {
+        touchChar();
         curChar.emoji = val;
         res.backendLines.push('角色.' + cn + '.情绪=' + val);
       } else if (/^(?:服饰|装束|衣着|穿着)$/.test(k)) {
+        touchChar();
         res.backendLines.push('角色.' + cn + '.服饰=' + val);
       } else if (/^(?:对玩家称呼|专属称呼)$/.test(k)) {
+        touchChar();
         res.backendLines.push('角色.' + cn + '.对玩家称呼=' + val);
       } else if (/^(?:心声|内心|内心话)$/.test(k)) {
+        touchChar();
         curChar.voice = val;
         res.voices.push({ name: cn, text: val, fullMatch: rawLine, index: matchIndex, end: matchEnd });
       } else if (/^(?:判定|好感判定|好感)$/.test(k)) {
+        touchChar();
         const jList = _parseJudgeTagFromString('[判定|' + cn + '|' + val + ']', matchIndex, matchEnd);
         jList.forEach(function(j) { res.judges.push(j); });
       } else if (/^(?:肉体|欲望|肉体值|亲密)$/.test(k)) {
+        touchChar();
         const d = _parseMoonDimLine(cn, 'P', '肉体', val);
         if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
       } else if (/^(?:嫉妒|醋意|暗涌|嫉妒值)$/.test(k)) {
+        touchChar();
         const d = _parseMoonDimLine(cn, 'I', '嫉妒', val);
         if (d) { d.index = matchIndex; d.end = matchEnd; res.dims.push(d); }
       } else if (/^(?:建档|初始建档)$/.test(k)) {
+        touchChar();
         curChar.bootRaw = val;
       }
     }
@@ -1677,7 +1698,7 @@
     let hit = 0;
     let text = src;
     if (MOON_BLOCK_DETECT_RE.test(text)) {
-      text = text.replace(new RegExp('(?:<br\\s*/?>[ \\t]*)?(?:' + MOON_BLOCK_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
+      text = text.replace(new RegExp('(?:<br\\s*/?>[ \\t]*)?(?:' + MOON_BLOCK_CLOSED_RE.source + ')(?:[ \\t]*\\r?\\n[ \\t]*s[ \\t]*(?=\\r?\\n|$))?', 'gi'), function() { hit++; return ''; });
     }
     text = text.replace(/(?:[\[\u3014\u3010\uff3b]\s*\/?\s*(?:MoonPhase|MoonStatus|月相状态)\s*[\]\u3015\u3011\uff3d]|(?:<\/?|&lt;\/?)\s*(?:MoonPhase|MoonStatus|月相状态)\s*(?:>|&gt;))/gi, function() {
       hit++; return '';
@@ -1719,7 +1740,7 @@
     if (!html || typeof html !== 'string') return html || '';
     let out = html;
     if (MOON_BLOCK_DETECT_RE.test(out)) {
-      out = out.replace(new RegExp('(?:' + MOON_BLOCK_RE.source + ')(?:\\s*(?:<br\\s*\\/?>|\\r?\\n|<\\/p>\\s*<p[^>]*>)?\\s*s(?=\\s*(?:<\\/p>|<\\/div>|<br\\s*\\/?>|$)))?', 'gi'), '');
+      out = out.replace(new RegExp('(?:' + MOON_BLOCK_CLOSED_RE.source + ')(?:\\s*(?:<br\\s*\\/?>|\\r?\\n|<\\/p>\\s*<p[^>]*>)?\\s*s(?=\\s*(?:<\\/p>|<\\/div>|<br\\s*\\/?>|$)))?', 'gi'), '');
     }
     /* 兜底清理 DOMPurify 吃掉 <MoonPhase> 外壳后残留的孤立 [角色|名字] + 键值行块（兼容 <br> / </p><p> / 表情 img） */
     const sep = '(?:\\s*<br\\s*\\/?>\\s*|\\s*<\\/p>\\s*<p[^>]*>\\s*|\\s*<\\/div>\\s*<div[^>]*>\\s*|\\r?\\n)+';
@@ -2454,7 +2475,7 @@
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
-      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483610;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
       mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-modal-confirm" style="flex:1;padding:10px;border-radius:9px;border:1px solid transparent;background:#0369a1;color:#f4f1ea;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认') + '</button></div></div>';
       const closeThis = function() { try { mask.remove(); } catch (e) {} };
       const onEsc = function(ev) {
@@ -2485,7 +2506,7 @@
       let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
       mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
       mask.className = 'mp-pixel-modal';
-      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+      mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483610;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
       mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:460px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-modal-cancel" style="flex:1;padding:10px;border-radius:9px;border:1px solid rgba(148,163,184,0.3);background:#1e293b;color:#cbd5e1;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.cancelText || '取消') + '</button><button id="moon-modal-confirm" style="flex:1.4;padding:10px;border-radius:9px;border:1px solid transparent;background:#0369a1;color:#f4f1ea;font-size:12px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认') + '</button></div></div>';
       const closeCancel = function() { if (typeof onCancel === 'function') { try { onCancel(); } catch (e) {} } try { mask.remove(); } catch (e) {} };
       const onEsc = function(ev) {
@@ -2530,7 +2551,7 @@
         let mask = mainDoc.getElementById('moon-modal-mask'); if (mask) { try { mask.remove(); } catch (e) {} }
         mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
         mask.className = 'mp-pixel-modal';
-        mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+        mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483610;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
         mask.innerHTML = '<div style="position:relative;background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:86dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Roboto,sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8),0 0 30px rgba(99,102,241,0.18);box-sizing:border-box;">' + MOON_MODAL_X_BTN + '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;letter-spacing:1.2px;">' + title + '</div><div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:18px;max-height:60dvh;overflow-y:auto;">' + html + '</div><div style="display:flex;gap:8px;"><button id="moon-step-next" style="flex:1;padding:11px;border-radius:9px;border:1px solid transparent;background:linear-gradient(135deg,#0369a1,#0c4a6e);color:#f4f1ea;font-size:12.5px;cursor:pointer;font-family:inherit;font-weight:600;">' + (opts.confirmText || '确认，进行下一步') + '</button></div></div>';
         mountMoonOverlay(mask);
         let resolved = false;
@@ -2684,7 +2705,7 @@
     closeLoadingDialog();
     const mask = mainDoc.createElement('div'); mask.id = 'moon-loading-mask';
     mask.className = withArcade ? 'moon-pixel-loading' : '';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483660;background:rgba(5,0,8,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483615;background:rgba(5,0,8,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;';
     mask.innerHTML = withArcade
       ? '<div class="mp-arcade-box" style="position:relative;"><button type="button" id="moon-arcade-dismiss" aria-label="收起小游戏" style="position:absolute;right:9px;top:9px;z-index:5;border:1px solid #bd82a9;background:#211525;color:#ffe8f5;padding:7px 10px;font:12px monospace;cursor:pointer;">收起 ×</button><div class="mp-arcade-brand">★ MOON ARCADE ★</div><div class="mp-arcade-title" id="moon-loading-text">' + text + '</div><div class="mp-arcade-hud"><span>SCORE <b id="moon-arcade-score">00000</b></span><span>HI <b id="moon-arcade-hi-score">' + String(getArcadeHighScore()).padStart(5, '0') + '</b></span></div><div class="mp-arcade-record-time" id="moon-arcade-record-time">RECORD TIME · ' + formatArcadeRecordTime(getArcadeRecord().achievedAt, getArcadeHighScore()) + '</div><iframe id="moon-arcade-frame" class="mp-arcade-frame" title="离线像素小游戏" sandbox="allow-scripts"></iframe><div class="mp-arcade-session-stats" id="moon-arcade-session-stats"></div><div class="mp-arcade-state" id="moon-arcade-state">空格 / ↑ / 点击游戏画面跳跃</div><div class="mp-arcade-foot">本地离线运行 · 成绩按当前聊天保存 · 收起后可从系统面板随时再玩</div></div>'
       : '<div class="mp-loading-box"><div style="margin-bottom:12px;" id="moon-loading-text">⏳ ' + text + '</div><div class="mp-loading-track"><div class="mp-loading-bar"></div></div><div style="font-size:10.5px;color:#d68cbd;margin-top:8px;">请稍候</div></div>';
@@ -3928,6 +3949,16 @@ async function _collectAllWorldbooks(includeDisabled) {
           if (!v) continue;
           statData.世界.地点 = v;
           applied.push('地点→' + v);
+        } else if (field === '天气') {
+          const v = _cleanBackendValue(rawValue).slice(0, 24);
+          if (!v) continue;
+          statData.世界.天气 = v;
+          applied.push('天气→' + v);
+        } else if (field === '温度') {
+          const v = _cleanBackendValue(rawValue).slice(0, 16);
+          if (!v) continue;
+          statData.世界.温度 = v;
+          applied.push('温度→' + v);
         }
         continue;
       }
@@ -3941,6 +3972,10 @@ async function _collectAllWorldbooks(includeDisabled) {
         const v = _cleanBackendValue(rawValue).slice(0, 8);
         if (!v) continue;
         ch.情绪 = v; applied.push(charName + '.情绪');
+      } else if (field === '服饰' || field === '装束' || field === '衣着' || field === '穿着') {
+        const v = _cleanBackendValue(rawValue).slice(0, 80);
+        if (!v) continue;
+        ch.服饰 = v; applied.push(charName + '.服饰');
       } else if (field === '心声' || field === '内心话' || field === '独白') {
         const v = _cleanBackendValue(rawValue).slice(0, 300);
         if (!v) continue;
@@ -3969,12 +4004,12 @@ async function _collectAllWorldbooks(includeDisabled) {
     if (!parts || !parts.length) return 'keep';
     if (scope === '世界') {
       const f = parts[0];
-      if (f === '时间' || f === '当前时间' || f === 'time' || f === '地点') return 'apply';
+      if (f === '时间' || f === '当前时间' || f === 'time' || f === '地点' || f === '天气' || f === '温度') return 'apply';
       return 'keep';
     }
     const f = parts[1];
     if (!f) return 'keep';
-    if (['情绪', '心情', '表情', '心声', '内心话', '独白', '在场', '重要度', '角色定位', '对玩家称呼', '专属称呼'].indexOf(f) >= 0) return 'apply';
+    if (['情绪', '心情', '表情', '服饰', '装束', '衣着', '穿着', '心声', '内心话', '独白', '在场', '重要度', '角色定位', '对玩家称呼', '专属称呼'].indexOf(f) >= 0) return 'apply';
     if (['好感度', '好感', '肉体值', '肉体', '阶段值', '阶段', '嫉妒值', '嫉妒'].indexOf(f) >= 0) return 'strip';
     return 'keep';
   }
@@ -6040,8 +6075,8 @@ function renderSettleTraceHtml(ch, selectedName) {
         callSetPrompt(PROMPT_KEY + '_cardmode', '', 0, 0, false);
         callSetPrompt(PROMPT_KEY + '_event', '', 0, 0, false);
       }
-      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectEnabledBios,
-        injectUserBio, injectMoonWorldbookPrompt].forEach(run);
+      [injectReversePrompt, injectDungeonPrompt, injectFanficEnhanceNotice, injectSafetyLockStatus,
+        injectEnabledBios, injectUserBio, injectMoonWorldbookPrompt].forEach(run);
       run(function restoreAnchor() { const anchor = loadAnchor(); if (anchor) injectFateCollapse(anchor); });
       [injectCorePrompt, injectGlossaryPrompt, injectGalMemoryPrompt,
         injectRelationshipFactsPrompt, injectPocketWorldBook].forEach(run);
@@ -6317,9 +6352,9 @@ function renderSettleTraceHtml(ch, selectedName) {
   }
 
   const GALGAME_ENDING_BRACKET_RE = /[\[\u3014\u3010\uff3b]\s*GalgameEnding\s*[|｜:\uff1a]([\s\S]*?)[\]\u3015\u3011\uff3d]/gi;
-  const GALGAME_ENDING_XML_RE = /(?:<|&lt;)GalgameEnding(?:\s+[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEnding(?:>|&gt;)/gi;
+  const GALGAME_ENDING_XML_RE = /(?:<|&lt;)GalgameEnding(?:\s+(?:(?!&gt;)[^>])*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEnding(?:>|&gt;)/gi;
   const GALGAME_EPILOGUE_BRACKET_RE = /[\[\u3014\u3010\uff3b]\s*GalgameEpilogue\s*[|｜:\uff1a]([\s\S]*?)[\]\u3015\u3011\uff3d]/gi;
-  const GALGAME_EPILOGUE_XML_RE = /(?:<|&lt;)GalgameEpilogue(\s+[^>&]*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEpilogue(?:>|&gt;)/gi;
+  const GALGAME_EPILOGUE_XML_RE = /(?:<|&lt;)GalgameEpilogue(\s+(?:(?!&gt;)[^>])*)?(?:>|&gt;)([\s\S]*?)(?:<\/|&lt;\/)GalgameEpilogue(?:>|&gt;)/gi;
 
   const ENDING_ROUTE_META = {
     TE: { badge: 'TRUE END · 命定真结局', jp: '― トゥルーエンド · 世界線の収束 ―', accent: '#f472d0', subAccent: '#7dd3fc', border: '#f472d0', bgGlow: 'rgba(244,114,208,0.22)' },
@@ -8832,18 +8867,22 @@ function openUpdateConfigDialog(panel) {
 
   function _ub_saveToLibrary(bio, audition, bioLimit, segLimit) {
     const lib = getUserBioLibrary();
-    Object.values(lib.userBios || {}).forEach(function(b) { if (b) { b.enabled = false; b.updatedAt = Date.now(); } });
     const id = genUserBioId(); const now = Date.now();
     const ctx = getSTCtx(); const cardName = getCurrentCardName();
     let userName = '(未命名玩家)';
     try { userName = (ctx && (ctx.name1 || ctx.name)) || '(未命名玩家)'; } catch (e) {}
+    /* 玩家小抄按当前聊天绑定（chat-scoped），不再设全局 enabled:true 以免串到其他聊天 */
     lib.userBios[id] = {
-      id: id, userName: userName, cardName: cardName || '', wordLimit: bioLimit, enabled: true, createdAt: now, updatedAt: now,
+      id: id, userName: userName, cardName: cardName || '', wordLimit: bioLimit, enabled: false, createdAt: now, updatedAt: now,
       versions: { original: { content: bio, generatedAt: now, wordLimit: bioLimit }, current: { content: bio, generatedAt: now, wordLimit: bioLimit } },
       audition: { latest: { content: audition, generatedAt: now } }
     };
     const ok = saveUserBioLibrary(lib);
-    if (ok) { toast('玩家小抄已保存并启用', 'success'); try { refreshPanel(); } catch (e) {} }
+    if (ok) {
+      try { saveChatPlayerIdentity({ bioId: id }); injectUserBio(); } catch (e) {}
+      toast('玩家小抄已保存并仅在当前聊天启用', 'success');
+      try { refreshPanel(); } catch (e) {}
+    }
     else toast('保存失败：localStorage 可能已满', 'warning');
   }
 
@@ -9112,7 +9151,7 @@ function openUpdateConfigDialog(panel) {
     if (mask) { try { mask.remove(); } catch (e) {} }
     mask = mainDoc.createElement('div'); mask.id = 'moon-modal-mask';
     mask.className = 'mp-pixel-modal';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483650;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483610;background:radial-gradient(circle at center,rgba(15,23,42,0.92) 0%,rgba(2,6,12,0.96) 100%);backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '<div style="background:linear-gradient(175deg,#141826 0%,#22262f 100%);color:#f1f5f9;border:1px solid rgba(148,163,184,0.25);border-radius:18px;padding:22px;width:100%;max-width:520px;max-height:88dvh;overflow-y:auto;font-family:sans-serif;box-shadow:0 20px 60px rgba(18, 20, 26, 0.8);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#fde047;text-align:center;margin-bottom:16px;border-bottom:1px solid rgba(148,163,184,0.18);padding-bottom:12px;">🎬 试镜中</div>' +
       '<div style="font-size:11.5px;line-height:1.8;color:#cbd5e1;margin-bottom:6px;">' + html + '</div></div>';
@@ -9177,7 +9216,7 @@ function openUpdateConfigDialog(panel) {
   function injectStyle() {
     let el = mainDoc.getElementById(STYLE_ID);
     if (!el) { el = mainDoc.createElement('style'); el.id = STYLE_ID; mainDoc.head.appendChild(el); }
-    el.textContent = '#moon-phase-mask{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483640;background:radial-gradient(circle at center,rgba(15,23,42,0.85) 0%,rgba(2,6,23,0.92) 100%);backdrop-filter:blur(12px);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}' +
+    el.textContent = '#moon-phase-mask{position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483600;background:radial-gradient(circle at center,rgba(15,23,42,0.85) 0%,rgba(2,6,23,0.92) 100%);backdrop-filter:blur(12px);display:none;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;}' +
       '#moon-phase-mask.open{display:flex;animation:moon-fade 0.28s cubic-bezier(0.16,1,0.3,1);}' +
       '#moon-phase-panel{background:linear-gradient(170deg,rgba(20,24,38,0.95) 0%,rgba(10,12,22,0.98) 100%);color:#e2e8f0;border:1px solid rgba(148,163,184,0.18);border-radius:20px;padding:22px;width:100%;max-width:460px;max-height:88dvh;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 25px 60px rgba(18, 20, 26, 0.75);box-sizing:border-box;}' +
       '#moon-phase-panel .mp-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.12);}' +
@@ -10281,7 +10320,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   transform: none !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
-  z-index: 2147483644 !important;
+  z-index: 2147483600 !important;
   background: var(--mp-backdrop, rgba(34, 26, 19, .62)) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
@@ -10294,7 +10333,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 .mp-tour-layer {
   position: fixed !important;
   inset: 0 !important;
-  z-index: 2147483655 !important;
+  z-index: 2147483630 !important;
   pointer-events: none !important;
 }
 .mp-tour-spot {
@@ -10642,7 +10681,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   margin: 0 auto;
 }
 
-/* ── 左栏：法式塔罗星罗仪盘主舞台（遵循 scroll.test.mjs：contain:paint + isolation + 仅 ::before 纸纹） ── */
+/* ── 左栏：法式复古旅行手帐本（严守 scroll.test.mjs：contain:paint + isolation + 横线与装订线全写在 ::before） ── */
 #moon-phase-mask #moon-phase-panel .mp-lcd-card {
   position: relative !important;
   background: transparent !important;
@@ -10659,13 +10698,14 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   overflow: hidden !important;
   contain: paint !important;
   isolation: isolate !important;
-  padding: 10px 12px 10px !important;
-  background: var(--mp-sur-low) !important;
+  padding: 10px 14px 10px 26px !important;
+  background: var(--mp-sur) !important;
   border: 1px solid var(--mp-outline) !important;
-  border-radius: 4px !important;
+  border-left: 4px solid var(--mp-brass) !important;
+  border-radius: 2px 6px 6px 2px !important;
   color: var(--mp-ink) !important;
-  font: 12px/1.5 var(--k-font-body) !important;
-  box-shadow: inset 0 0 0 3px var(--mp-sur-low), inset 0 0 0 4px var(--mp-outline-soft) !important;
+  font: 12px/1.55 var(--k-font-body) !important;
+  box-shadow: inset 3px 0 0 var(--mp-sur-low), inset 4px 0 0 var(--mp-outline-soft), 2px 3px 0 var(--mp-sur-mid) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen::before {
   content: '';
@@ -10673,35 +10713,60 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: radial-gradient(var(--mp-brass-soft) 1px, transparent 1px);
-  background-size: 6px 6px;
+  background-image:
+    linear-gradient(90deg, transparent 17px, var(--mp-brass-soft) 17px, var(--mp-brass-soft) 18px, transparent 18px),
+    repeating-linear-gradient(180deg, transparent 0, transparent 25px, var(--mp-outline-soft) 25px, var(--mp-outline-soft) 26px);
+  background-size: 100% 100%, 100% 26px;
+  opacity: .46;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-screen > * { position: relative; z-index: 1; }
+#moon-phase-mask #moon-phase-panel .mp-jrnl-spine {
+  position: absolute !important;
+  left: 5px; top: 48px; bottom: 44px; width: 8px;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  z-index: 2; pointer-events: none;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-spine i {
+  display: block; width: 7px; height: 7px; border-radius: 50%;
+  border: 1.25px solid var(--mp-brass);
+  background: var(--mp-sur-mid);
+  box-shadow: inset 0 1px 1px var(--mp-outline-soft);
+}
 
+/* 顶部四枚手帐书签索引页签 */
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tabs {
   display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   gap: 4px !important;
-  margin: 0 0 8px !important;
-  padding-bottom: 7px !important;
-  border-bottom: 1px solid var(--mp-outline-soft) !important;
+  margin: 0 0 10px !important;
+  padding: 0 0 0 !important;
+  border-bottom: 1px solid var(--mp-outline) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab {
-  min-height: 27px; padding: 3px 4px !important;
+  min-height: 29px; padding: 5px 4px 5px !important;
   border: 1px solid var(--mp-outline-soft) !important;
-  border-radius: 3px !important;
-  background: var(--mp-sur) !important;
+  border-bottom: 0 !important;
+  border-radius: 5px 5px 0 0 !important;
+  background: var(--mp-sur-mid) !important;
   color: var(--mp-ink-2) !important;
-  font: 500 11.5px/1.2 var(--k-font-body) !important;
-  cursor: pointer;
+  font: 500 11.5px/1.2 var(--k-font-serif) !important;
+  letter-spacing: .03em;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab:hover { border-color: var(--mp-brass) !important; color: var(--mp-ink) !important; }
+#moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab:hover {
+  border-color: var(--mp-brass) !important; color: var(--mp-ink) !important; background: var(--mp-sur-low) !important;
+}
 #moon-phase-mask #moon-phase-panel .mp-lcd-quick-tab.active {
-  background: var(--mp-pri) !important;
-  color: var(--mp-on-pri) !important;
-  border-color: var(--mp-pri) !important;
+  background: var(--mp-sur) !important;
+  color: var(--mp-ink) !important;
+  border-color: var(--mp-brass) !important;
+  box-shadow: inset 0 2px 0 var(--mp-brass) !important;
   font-weight: 600 !important;
+  position: relative;
+  margin-bottom: -1px;
+  padding-bottom: 6px !important;
 }
 
 #moon-phase-mask #moon-phase-panel .mp-lcd-viewport {
@@ -10722,12 +10787,30 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   position: relative;
   width: min(332px, 40vh, 100%);
   aspect-ratio: 1 / 1;
+  contain: layout style;
   user-select: none; -webkit-user-select: none;
   touch-action: none;
   cursor: grab;
 }
 #moon-phase-panel .mp-astro-shell.dragging { cursor: grabbing; }
+#moon-phase-panel .mp-astro-art {
+  position: absolute;
+  left: -6.087%; top: -6.9565%;
+  width: 112.1739%; height: 112.1739%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none; -webkit-user-drag: none;
+}
 #moon-phase-panel .mp-astro-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#moon-phase-panel .mp-astro-layer { position: absolute; inset: 0; }
+#moon-phase-panel .mp-astro-rot {
+  transform-origin: 50% 53.2609%;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+#moon-phase-panel .mp-lcd-page.active .mp-astro-rot { will-change: transform; }
+#moon-phase-panel .mp-astro-pe-none,
+#moon-phase-panel #moon-astro-wheel { pointer-events: none; }
+#moon-phase-panel #moon-astro-wheel .mp-astro-node { pointer-events: auto; }
 #moon-phase-panel .mp-c-stroke { stroke: var(--mp-brass); fill: none; }
 #moon-phase-panel .mp-c-stroke-soft { stroke: var(--mp-outline); fill: none; }
 #moon-phase-panel .mp-c-stroke-faint { stroke: var(--mp-outline-soft); fill: none; }
@@ -10755,6 +10838,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 }
 #moon-phase-panel .mp-rotary-track {
   position: relative; height: 20px; display: flex; align-items: center;
+  contain: layout paint;
   cursor: pointer; touch-action: none;
 }
 #moon-phase-panel .mp-rotary-line {
@@ -10861,41 +10945,214 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 }
 #moon-phase-panel .mp-guide-cta:hover { opacity: .9; }
 
-/* 左侧 2-4 页（角色 / 事件 / 字数） */
+/* 左侧 2-4 页（角色观察日记 / 故事进展手记 / 字数记录） */
 #moon-phase-mask #moon-phase-panel .mp-lcd-character-head,
 #moon-phase-mask #moon-phase-panel .mp-lcd-token-head {
   display: flex; justify-content: space-between; align-items: center; gap: 8px;
-  padding-bottom: 6px; margin-bottom: 7px;
-  border-bottom: 1px solid var(--mp-outline-soft) !important;
-  font: 600 13px/1.3 var(--k-font-serif); color: var(--mp-ink);
+  padding-bottom: 7px; margin-bottom: 9px;
+  border-bottom: 1px dashed var(--mp-outline) !important;
+  font: 600 13px/1.3 var(--k-font-serif); letter-spacing: .04em; color: var(--mp-brass);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-head-title {
+  color: var(--mp-brass); font: 600 13px/1.3 var(--k-font-serif);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-character-select {
+  min-height: 28px !important; padding: 3px 9px !important;
+  border: 1px solid var(--mp-brass) !important; border-radius: 3px !important;
+  background: var(--mp-sur-low) !important; color: var(--mp-ink) !important;
+  font: 600 12px/1.2 var(--k-font-serif) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-page-title {
   font: 600 13px/1.3 var(--k-font-serif); color: var(--mp-ink);
   padding-bottom: 6px; margin-bottom: 7px; border-bottom: 1px solid var(--mp-outline-soft);
 }
+#moon-phase-mask #moon-phase-panel .mp-jrnl-empty {
+  padding: 16px 12px; margin: 4px 0 8px;
+  border: 1px dashed var(--mp-outline); border-radius: 4px;
+  background: var(--mp-sur-low); text-align: center;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-empty-title {
+  font: 600 13.5px/1.4 var(--k-font-serif); color: var(--mp-ink); margin-bottom: 4px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-empty-sub {
+  font: 11.5px/1.55 var(--k-font-body); color: var(--mp-ink-2);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-wait {
+  margin: 0 0 9px; padding: 8px 10px;
+  border: 1px dashed var(--mp-brass); border-radius: 3px;
+  background: var(--mp-sur-low); font-size: 11px; line-height: 1.55; color: var(--mp-ink);
+}
+/* 角色日记抬头：火漆心情章 + 衬线大名 + 印签 */
+#moon-phase-mask #moon-phase-panel .mp-jrnl-hero {
+  display: flex; align-items: center; gap: 11px;
+  padding: 4px 2px 10px; margin-bottom: 4px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-mood-seal {
+  width: 42px; height: 42px; flex: 0 0 42px;
+  display: grid; place-items: center; border-radius: 50%;
+  border: 1.5px solid var(--mp-brass);
+  background: var(--mp-sur-low);
+  color: var(--mp-brass);
+  box-shadow: inset 0 0 0 2px var(--mp-sur), inset 0 0 0 3px var(--mp-outline-soft);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-mood-seal.is-angry {
+  border-color: var(--mp-eclipse); color: var(--mp-eclipse);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-hero-meta {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-name-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-name {
+  font: 600 16px/1.25 var(--k-font-serif); letter-spacing: .04em; color: var(--mp-ink);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-stage-badge {
+  display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 2px;
+  border: 1px solid var(--mp-brass);
+  background: var(--mp-sur-mid); color: var(--mp-ink);
+  font: 600 10.5px/1.35 var(--k-font-serif); letter-spacing: .04em;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-tags {
+  display: flex; flex-wrap: wrap; gap: 5px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-tag {
+  padding: 1px 6px; border-radius: 2px;
+  border: 1px solid var(--mp-outline-soft);
+  background: var(--mp-sur-low); color: var(--mp-ink-2);
+  font: 10.5px/1.35 var(--k-font-body);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-tag.is-here {
+  border-color: var(--mp-brass); color: var(--mp-ink);
+}
+/* 钢笔墨水好感刻度条 */
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter {
+  margin: 2px 0 9px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin-bottom: 4px; font: 11px/1.3 var(--k-font-body); color: var(--mp-ink-3);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-head b {
+  font: 600 11.5px/1.3 var(--k-font-serif); color: var(--mp-ink); font-variant-numeric: tabular-nums;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-track {
+  position: relative; height: 7px; border-radius: 2px;
+  border: 1px solid var(--mp-outline);
+  background: var(--mp-sur-low); overflow: hidden;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-fill {
+  display: block; height: 100%;
+  background: var(--mp-brass);
+  transition: width 260ms var(--k-ease);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-fill.is-neg {
+  background: var(--mp-eclipse);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-meter-track i {
+  position: absolute; top: 0; bottom: 0; width: 1px;
+  background: var(--mp-sur); opacity: .75; pointer-events: none;
+}
+/* 四栏钢笔手写账目表 */
 #moon-phase-mask #moon-phase-panel .mp-lcd-stats {
-  display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 5px !important; padding: 6px 0 !important;
+  display: grid !important; grid-template-columns: repeat(4, 1fr) !important; gap: 0 !important;
+  padding: 6px 0 !important; margin: 2px 0 8px !important;
+  border-top: 1px solid var(--mp-outline) !important;
+  border-bottom: 1px solid var(--mp-outline) !important;
+  background: transparent !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-stats span {
-  padding: 6px 4px !important; border: 1px solid var(--mp-outline-soft) !important; border-radius: 3px !important;
-  background: var(--mp-sur) !important; text-align: center !important; font-size: 11px !important; color: var(--mp-ink-3) !important;
+  padding: 2px 4px !important; border: 0 !important; border-right: 1px dashed var(--mp-outline-soft) !important;
+  border-radius: 0 !important; background: transparent !important;
+  text-align: center !important; font-size: 10.5px !important; color: var(--mp-ink-3) !important;
 }
+#moon-phase-mask #moon-phase-panel .mp-lcd-stats span:last-child { border-right: 0 !important; }
 #moon-phase-mask #moon-phase-panel .mp-lcd-stats b {
-  display: block !important; font: 600 13.5px/1.3 var(--k-font-serif) !important;
+  display: block !important; font: 600 13.5px/1.35 var(--k-font-serif) !important;
   color: var(--mp-ink) !important; font-variant-numeric: tabular-nums;
 }
-#moon-phase-mask #moon-phase-panel .mp-lcd-voice,
-#moon-phase-mask #moon-phase-panel .mp-lcd-event-entry {
-  padding: 7px 9px !important; margin: 5px 0 !important;
-  border: 1px solid var(--mp-outline-soft) !important; border-radius: 3px !important;
-  background: var(--mp-sur) !important; color: var(--mp-ink) !important;
-  line-height: 1.55 !important; font-size: 11.5px !important;
+/* 手帐边栏批注（昵称 / 专属称呼 / 今日衣着） */
+#moon-phase-mask #moon-phase-panel .mp-jrnl-marginalia {
+  display: flex; flex-direction: column; gap: 4px; margin: 0 0 9px;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip {
   display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
-  margin-top: 5px; padding: 5px 8px;
-  border: 1px solid var(--mp-outline-soft) !important; border-left: 3px solid var(--mp-brass) !important;
-  background: var(--mp-sur) !important; font-size: 11px; color: var(--mp-ink-2);
+  margin-top: 0; padding: 4px 8px;
+  border: 0 !important; border-left: 2px solid var(--mp-brass) !important;
+  background: var(--mp-sur-low) !important; font-size: 11px; color: var(--mp-ink-2);
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-identity-chip b {
+  font: 600 11.5px/1.35 var(--k-font-serif); color: var(--mp-ink);
+}
+/* 夹页便签纸条「偷偷记下的心里话」 */
+#moon-phase-mask #moon-phase-panel .mp-lcd-voice.mp-jrnl-note {
+  position: relative;
+  padding: 11px 12px 10px !important; margin: 12px 0 8px !important;
+  border: 1px solid var(--mp-outline) !important; border-radius: 3px !important;
+  background: var(--mp-sur-low) !important; color: var(--mp-ink) !important;
+  box-shadow: 1px 2px 0 var(--mp-sur-mid) !important;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-voice.mp-jrnl-note::before {
+  content: '';
+  position: absolute; top: -5px; left: 50%;
+  width: 58px; height: 9px;
+  transform: translateX(-50%) rotate(-1.2deg);
+  background: var(--mp-brass-soft);
+  border: 1px solid var(--mp-outline-soft);
+  pointer-events: none;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-note-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin-bottom: 5px; padding-bottom: 4px;
+  border-bottom: 1px dashed var(--mp-outline-soft);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-note-head small {
+  font: 600 11.5px/1.2 var(--k-font-serif); color: var(--mp-brass);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-note-head span {
+  font: 10px/1.2 var(--k-font-body); color: var(--mp-ink-3);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-note-body {
+  font: 12.5px/1.7 var(--k-font-serif); color: var(--mp-ink);
+  text-wrap: pretty;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-quote {
+  font: 600 16px/1 var(--k-font-serif); color: var(--mp-brass); margin-right: 3px;
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-note-empty {
+  font: 11.5px/1.6 var(--k-font-body); color: var(--mp-ink-3);
+}
+/* 故事进展手记卡片 */
+#moon-phase-mask #moon-phase-panel .mp-lcd-event-meta {
+  font: 11px/1.5 var(--k-font-serif); color: var(--mp-ink-2);
+  padding: 2px 0 5px;
+}
+#moon-phase-mask #moon-phase-panel .mp-lcd-event-entry {
+  padding: 9px 11px !important; margin: 6px 0 !important;
+  border: 1px solid var(--mp-outline) !important; border-left: 3px solid var(--mp-brass) !important;
+  border-radius: 3px !important;
+  background: var(--mp-sur-low) !important; color: var(--mp-ink) !important;
+  line-height: 1.65 !important; font-size: 12px !important;
+}
+/* 日记页脚铅笔小批注（柔化旧版亮色内联调试色，日夜都温润可读） */
+#moon-phase-mask #moon-phase-panel .mp-jrnl-foot {
+  margin-top: 8px; padding-top: 6px;
+  border-top: 1px dashed var(--mp-outline-soft);
+}
+#moon-phase-mask #moon-phase-panel .mp-jrnl-foot .mp-lcd-settle,
+#moon-phase-mask #moon-phase-panel .mp-jrnl-foot .mp-lcd-inject {
+  margin-top: 2px !important; font-size: 10.5px !important; line-height: 1.5 !important;
+  color: var(--mp-ink-3) !important;
+}
+:root:not([data-mp-parchment="night"]) #moon-phase-mask #moon-phase-panel .mp-jrnl-foot [style*="color:#fbbf24"] {
+  color: var(--mp-brass) !important;
+}
+:root:not([data-mp-parchment="night"]) #moon-phase-mask #moon-phase-panel .mp-jrnl-foot [style*="color:#6ee7b7"] {
+  color: #2f6b47 !important;
+}
+:root:not([data-mp-parchment="night"]) #moon-phase-mask #moon-phase-panel .mp-jrnl-foot [style*="color:#7dd3fc"] {
+  color: var(--mp-ink-2) !important;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-pixel-face {
   background: var(--mp-sur) !important; border: 1px solid var(--mp-outline-soft) !important;
@@ -10904,7 +11161,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 #moon-phase-mask #moon-phase-panel .mp-lcd-small-btn {
   padding: 3px 9px !important; min-height: 26px;
   border: 1px solid var(--mp-outline) !important; border-radius: 3px !important;
-  background: var(--mp-sur) !important; color: var(--mp-ink) !important;
+  background: var(--mp-sur-low) !important; color: var(--mp-ink) !important;
   font: 500 11px/1.2 var(--k-font-body) !important; cursor: pointer;
 }
 #moon-phase-mask #moon-phase-panel #moon-token-box,
@@ -10927,6 +11184,44 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
   font: 11px/1.2 var(--k-font-body); color: var(--mp-ink-3); font-variant-numeric: tabular-nums;
 }
 #moon-phase-mask #moon-phase-panel .mp-lcd-page-indicator b { font: 600 12px/1.2 var(--k-font-serif); color: var(--mp-ink); }
+
+/* ── 首页顶部「一句话说明书」条（让零基础玩家 3 秒看懂插件用途） ────────── */
+#moon-phase-panel .mp-intro-strip {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 9px 14px;
+  border: 1px solid var(--mp-outline-soft);
+  border-left: 3px solid var(--mp-brass);
+  border-radius: 4px;
+  background: var(--mp-sur-low);
+  color: var(--mp-ink);
+}
+#moon-phase-panel .mp-intro-brand {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+}
+#moon-phase-panel .mp-intro-brand b {
+  font: 600 13.5px/1.3 var(--k-font-serif); letter-spacing: .04em; color: var(--mp-ink);
+}
+#moon-phase-panel .mp-intro-brand small {
+  font: 11px/1.2 var(--k-font-body); color: var(--mp-brass);
+}
+#moon-phase-panel .mp-intro-steps {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font: 500 11.5px/1.3 var(--k-font-body); color: var(--mp-ink-2);
+}
+#moon-phase-panel .mp-intro-step {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 8px; border-radius: 3px;
+  border: 1px solid var(--mp-outline-soft); background: var(--mp-sur);
+}
+#moon-phase-panel .mp-intro-ico {
+  display: inline-flex; align-items: center; color: var(--mp-brass); font-style: normal;
+}
+#moon-phase-panel .mp-intro-ico svg { width: 13px; height: 13px; }
+#moon-phase-panel .mp-intro-sep { color: var(--mp-brass); font-size: 13px; }
+#moon-phase-panel .mp-menu-more { margin-top: 10px; }
+#moon-phase-panel .mp-menu-more .mp-fold { margin-bottom: 0; }
+#moon-phase-panel .mp-menu-more .mp-fold-inner { padding: 8px 9px 9px; }
 
 /* ── 右栏：大白话功能入口列表（简约复古文字游戏目录） ───────────────────── */
 #moon-phase-panel .mp-menu-home {
@@ -11258,11 +11553,11 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 #moon-modal-mask :is(input, textarea, select):focus {
   outline: none !important; border-color: var(--mp-brass) !important;
 }
-#moon-modal-mask { z-index: 2147483650 !important; }
-#moon-loading-mask { z-index: 2147483651 !important; }
-#moon-wb-mask { z-index: 2147483652 !important; }
-#moon-prophet-full-mask { z-index: 2147483654 !important; }
-#toast-container { z-index: 2147483660 !important; }
+#moon-modal-mask { z-index: 2147483610 !important; }
+#moon-loading-mask { z-index: 2147483615 !important; }
+#moon-wb-mask { z-index: 2147483620 !important; }
+#moon-prophet-full-mask { z-index: 2147483625 !important; }
+#toast-container { z-index: 2147483640 !important; }
 
 #moon-modal-mask.mp-pixel-modal {
   background: var(--mp-backdrop) !important;
@@ -11351,6 +11646,8 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     padding: 0 !important;
     justify-content: flex-start !important;
     align-items: stretch !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   #moon-phase-mask #moon-phase-panel {
     position: fixed !important;
@@ -11384,6 +11681,14 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     grid-template-columns: 1fr !important;
     gap: 14px !important;
   }
+  #moon-phase-panel .mp-intro-strip {
+    padding: 8px 10px; gap: 7px; flex-direction: column; align-items: stretch;
+  }
+  #moon-phase-panel .mp-intro-steps {
+    display: grid; grid-template-columns: 1fr; gap: 5px;
+  }
+  #moon-phase-panel .mp-intro-sep { display: none; }
+  #moon-phase-mask #moon-phase-panel .mp-lcd-screen { padding: 9px 10px 9px 21px !important; }
   #moon-phase-panel .mp-astro-shell { width: min(296px, 84vw); }
   #moon-phase-panel .mp-astro-pills { gap: 2px; }
   #moon-phase-panel .mp-astro-pill { font-size: 9.5px !important; padding: 4px 1px !important; }
@@ -12695,12 +13000,13 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
     const text = galCondenseForMemory(msg.mes, 220);
     if (!text) return mem;
     mem.turns.push({ floor: floorIdx, text: text, at: Date.now() });
+    mem.turnSeq = (Number(mem.turnSeq) || (mem.turns.length - 1)) + 1;
     if (mem.turns.length > 60) mem.turns = mem.turns.slice(-60);
     const s = galGetSettings();
     const stageEvery = Math.max(2, Number(s.memoryStageEvery) || 3);
     const longEvery = Math.max(6, Number(s.memoryLongEvery) || 12);
-    // 每 N 回合整合一次阶段摘要
-    if (mem.turns.length % stageEvery === 0) {
+    // 每 N 回合整合一次阶段摘要（用单调递增 turnSeq，避免满 60 条后每轮重复触发或永不触发）
+    if (mem.turnSeq % stageEvery === 0) {
       const group = mem.turns.slice(-stageEvery);
       const summary = galBuildStageSummary(group);
       if (summary) {
@@ -12711,7 +13017,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       }
     }
     // 每 M 回合滚动进长期记忆
-    if (mem.turns.length % longEvery === 0) {
+    if (mem.turnSeq % longEvery === 0) {
       const recentStages = mem.stages.slice(-4);
       if (recentStages.length) {
         const longText = recentStages.map(function(st) { return st.text; }).join(' ');
@@ -14369,7 +14675,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
         ['xml', 'XML 标签'], ['block', '区块标记'], ['wrap', '成对括号'],
         ['prefix', '行首标记'], ['speaker', '名字：台词'], ['regex', '自定义正则']
       ].map(function(m) { return '<option value="' + m[0] + '"' + (m[0] === (r.mode || 'xml') ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('');
-      return '<div class="gal-item" style="flex-wrap:wrap" data-rule-row="' + i + '">' +
+      return '<div class="gal-item" style="flex-wrap:wrap" data-rule-row="' + i + '"' + (r.enabled === false ? ' data-disabled="1"' : '') + '>' +
         '<select data-rule-type="' + i + '" style="flex:1 1 90px">' + types + '</select>' +
         '<select data-rule-mode="' + i + '" style="flex:1 1 96px">' + modes + '</select>' +
         '<input type="text" data-rule-pattern="' + i + '" value="' + galEscape(r.pattern || '') + '" placeholder="匹配内容" style="flex:1 1 90px">' +
@@ -17068,7 +17374,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 #moon-prophet-full-mask {
   position: fixed;
   inset: 0;
-  z-index: 2147483654;
+  z-index: 2147483625;
   background: radial-gradient(circle at center, rgba(32, 26, 20, .82) 0%, rgba(16, 13, 10, .92) 100%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -19095,7 +19401,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
 
         <div class="tkt-stub-actions">
           <button type="button" class="tkt-btn tkt-hook-btn-mode" title="切换夜间/日间展厅模式">
-            MODE <svg class="tkt-theme-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.6"/><path d="M12 4.4a7.6 7.6 0 0 0 0 15.2z" fill="currentColor" stroke="none"/></svg>
+            MODE <span class="tkt-theme-icon" aria-hidden="true">◐</span>
           </button>
           <button type="button" class="tkt-btn tkt-hook-btn-toggle">
             <span class="tkt-hook-toggle-word">UNFOLD</span>
@@ -19267,6 +19573,7 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       if (!name) name = '角色' + (idx + 1);
       if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
       if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(name)) return;
+      if (typeof isNonPersonBootstrapName === 'function' && isNonPersonBootstrapName(name)) return;
       /* 早期 AI 把「角色名称」当真人名写进来过：显示时回落到卡名，别在状态栏上挂四个占位字 */
       if (skinIsPlaceholderName(name)) name = skinFallbackName(idx);
       const c = Object.assign({}, obj);
@@ -19298,6 +19605,17 @@ ruled, .mp-ruled, moonphase, moonstatus, .mp-moon-block{display:none !important;
       rawChars.forEach(function(o, idx) { put('', o, idx); });
     } else if (rawChars && typeof rawChars === 'object') {
       Object.keys(rawChars).forEach(function(k, idx) { put(k, rawChars[k], idx); });
+    }
+    /* 表里已经有至少 1 位正式建档角色时，隐藏尚未获主 AI 确认的 0 分待判定空壳，
+       避免状态卡把未确认空壳画成「同场人物 · LV.0 陌生人 0.0 “……”」 */
+    if (typeof isMoonArchiveReady === 'function' && typeof moonWaitingForArchive === 'function') {
+      const keys = Object.keys(next);
+      const hasReady = keys.some(function(k) { return isMoonArchiveReady(next[k]); });
+      if (hasReady) {
+        keys.forEach(function(k) {
+          if (moonWaitingForArchive(next[k])) delete next[k];
+        });
+      }
     }
     return next;
   }
@@ -21184,7 +21502,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
       const mask = mainDoc.createElement('div');
       mask.id = 'moon-prophet-full-mask';
-      mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483654 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:12px !important;box-sizing:border-box !important;';
+      mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483625 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:12px !important;box-sizing:border-box !important;';
       mask.innerHTML =
         '<div class="mpp-full-shell mp-skin-prophet" data-theme="' + theme + '" style="width:min(980px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;position:relative;">' +
           '<div class="mpp-full-topbar" style="position:sticky;top:0;z-index:8;">' +
@@ -23027,9 +23345,13 @@ var worldData = (rawVars && rawVars['世界']) || {};
   }
 
   try {
-    document.addEventListener('click', function (e) {
+    var doc = (typeof mainDoc !== 'undefined' && mainDoc) ? mainDoc : document;
+    doc.addEventListener('click', function (e) {
       var t = e.target;
-      if (t && t.id === 'moon-forge-open') { e.preventDefault(); openSkinForgeDialog(); }
+      if (t && ((t.closest && t.closest('#moon-forge-open')) || t.id === 'moon-forge-open')) {
+        e.preventDefault();
+        openSkinForgeDialog();
+      }
     });
   } catch (e) {}
 
@@ -23044,7 +23366,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const turnNo = Math.floor(Number(world._回合) || 0);
     const view = moonDirectorView(stat);
     const source = { outline:'玩家大纲', timeline: '时间线', random: '随机事件', opening: '开局', legacy: '旧档延续' }[view.source] || '';
-    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合';
+    let html = '<div class="mp-lcd-event-meta">手帐第 <b>' + gameDay + '</b> 天 · 第 <b>' + turnNo + '</b> 页（回合）';
     if (world.时间) html += ' · ' + lcdEscape(world.时间);
     html += '</div><div class="mp-lcd-event-entry">';
     if (!moonDirectorEnabled()) {
@@ -23143,33 +23465,96 @@ var worldData = (rawVars && rawVars['世界']) || {};
     return '<span class="mp-lcd-pixel-face" role="img" aria-label="心情 ' + lcdEscape(e) + '" title="心情：' + lcdEscape(e) + '">' + pixels.join('').replace(/./g, function(px) { return '<i class="' + (px === '#' ? 'on' : '') + '"></i>'; }) + '</span>';
   }
 
+  function renderJournalMoodStamp(emotion) {
+    const raw = String(emotion || '').trim();
+    let kind = moodKindOf(raw) || '';
+    if (!kind) {
+      if (/[😊😄😁🙂🥰😍❤️💕💖😘]|愉|喜|笑|暖|甜|欢|乐|开心/.test(raw)) kind = 'happy';
+      else if (/[😳☺️😶‍🌫️]|羞|红|怯|悸|心动/.test(raw)) kind = 'shy';
+      else if (/[😢😭😞☹️🥺]|悲|伤|低|落|泣|冷|孤|愁|忧|难过/.test(raw)) kind = 'sad';
+      else if (/[😠😡🤬💢]|怒|恼|气|烦|凶|怨/.test(raw)) kind = 'angry';
+      else kind = 'neutral';
+    }
+    const svgMap = {
+      happy: '<circle cx="12" cy="12" r="3.2"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M6.8 6.8l1.6 1.6M15.6 15.6l1.6 1.6M17.2 6.8l-1.6 1.6M8.4 15.6l-1.6 1.6"/>',
+      shy: '<path d="M12 17.8c-3.4-2.5-5.6-4.7-5.6-7.2A3.1 3.1 0 0 1 12 8.7a3.1 3.1 0 0 1 5.6 1.9c0 2.5-2.2 4.7-5.6 7.2z"/><path d="M12 5.4v1.4M8.2 6.2l.8 1M15.8 6.2l-.8 1"/>',
+      sad: '<path d="M15.6 14.2A5.8 5.8 0 0 1 9.8 6.4a5.8 5.8 0 1 0 5.8 7.8z"/><path d="M15.8 16.5c0 .9-.7 1.6-1.4 1.6s-1.4-.7-1.4-1.6c0-.9 1.4-2.4 1.4-2.4s1.4 1.5 1.4 2.4z"/>',
+      angry: '<path d="M13 4.5L7.5 12h4.2L10.8 19.5 16.8 11.4h-4.1z"/><path d="M6.2 7.2l1.8 1.2M17.8 15.6l-1.8-1.2"/>',
+      neutral: '<path d="M17.5 6.5c-3.8.5-7.4 3.4-9.2 7.8l-1.8 3.2 3.2-1.8c4.4-1.8 7.3-5.4 7.8-9.2z"/><path d="M8.8 15.2l3.8-3.8M6.5 17.5l2.2-2.2"/>'
+    };
+    const label = moodLabel(emotion);
+    return '<span class="mp-jrnl-mood-seal is-' + kind + '" role="img" aria-label="心情 ' + label + '" title="心情：' + label + '">' +
+      '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (svgMap[kind] || svgMap.neutral) + '</svg></span>';
+  }
+
   function renderLcdCharacterDetails(ch, selectedName) {
-    if (!ch) return '<div class="mp-lcd-empty"><b>未建立档案</b><br>' +
-      (getSettings().autoBootstrap === false ? '自动建档已关闭，可使用「一键建档」。' : '收到有效的建档标签后会在这里显示角色档案。') +
-      '</div>' + renderSettleTraceHtml(null, '');
+    if (!ch) return '<div class="mp-lcd-empty mp-jrnl-empty"><div class="mp-jrnl-empty-title">✎ 这本观察日记还没有记下人物</div>' +
+      '<div class="mp-jrnl-empty-sub">' +
+      (getSettings().autoBootstrap === false ? '自动建档已关闭，点右侧「记下新角色 → 一键建档案」即可翻开第一页。' : '回到聊天发出第一句话，角色就会自动写进这本手帐里。') +
+      '</div></div><div class="mp-jrnl-foot">' + renderSettleTraceHtml(null, '') + '</div>';
     const imp = String(ch.重要度 || '主要');
+    const impLabel = imp === '主要' ? '主要人物' : (imp === '次要' ? '次要人物' : imp);
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
     const waitingArchive = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
     const waitingHtml = waitingArchive
-      ? '<div style="margin:0 0 8px;padding:7px 9px;border:1px dashed var(--k-lcd-line);background:rgba(154,107,47,0.08);font-size:10.5px;line-height:1.55;color:var(--k-lcd-ink);"><b>⏳ 等待主 AI 补齐初始建档</b><br>上一轮仅记录了角色名，尚未收到有效的「建档=」初始数值与心声；下一轮正常聊天会自动提醒主 AI 补全，也可点面板「建档与搬档 → 一键建档」立刻生成。</div>'
+      ? '<div class="mp-jrnl-wait"><b>⏳ 等待补全初始手记</b><br>上一轮只记下了名字，还没拿到初始好感与心里话；下一轮正常聊天会自动补齐，也可点右侧「记下新角色 → 一键建档案」立刻写好。</div>'
       : '';
-    const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未检测到本轮同步');
-    const voiceStatusHtml = '<div style="margin:2px 0 5px;font-size:10px;color:var(--k-lcd-muted);">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
+    const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未同步');
+    const voiceSyncLabel = voiceSyncStatus === '本轮重复' ? '沿用上轮（未变化）' : voiceSyncStatus;
     const playerAddress = String(ch.对玩家称呼 || '').trim();
+    const outfitText = String(ch.服饰 || '').trim();
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
-    const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
-      (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    return '<div class="mp-lcd-character-data">' + waitingHtml + '<div class="mp-lcd-stats">' +
-      '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
-      '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
-      '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
-      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (isCharAway(ch) ? '○ 不在场' : '● 在场') + '</span></div>' +
-      '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
-      playerAddressHtml +
-      '<div class="mp-lcd-voice"><small>♥ 角色心声</small>' + voiceStatusHtml + '<div>' +
-        (voice ? lcdEscape(voice) : '<span style="color:var(--k-lcd-muted);">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + renderSettleTraceHtml(ch, selectedName) + '</div>';
+    const marginaliaItems = [];
+    if (chatPlayerNickname) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-lcd-player-name"><span>故事里的我</span><b>' + lcdEscape(chatPlayerNickname) + '</b></div>');
+    if (playerAddress) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-lcd-character-name"><span>Ta 私下唤我</span><b>' + lcdEscape(playerAddress) + '</b></div>');
+    if (outfitText) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-jrnl-outfit"><span>今日衣着</span><b>' + lcdEscape(outfitText) + '</b></div>');
+    const marginaliaHtml = marginaliaItems.length ? ('<div class="mp-jrnl-marginalia">' + marginaliaItems.join('') + '</div>') : '';
+
+    const affNum = Number(ch.好感度) || 0;
+    const stageName = getRStageFromE(affNum).name;
+    const fillPct = Math.max(0, Math.min(100, affNum < 0 ? Math.abs(affNum) : affNum));
+    const displayName = lcdDisplayName(selectedName || ch.名字 || '未命名角色');
+    const away = isCharAway(ch);
+
+    return '<div class="mp-lcd-character-data mp-jrnl-page">' + waitingHtml +
+      '<div class="mp-jrnl-hero">' +
+        renderJournalMoodStamp(ch.情绪) +
+        '<div class="mp-jrnl-hero-meta">' +
+          '<div class="mp-jrnl-name-row">' +
+            '<span class="mp-jrnl-name">' + lcdEscape(displayName) + '</span>' +
+            '<span class="mp-jrnl-stage-badge">✦ ' + lcdEscape(stageName) + '</span>' +
+          '</div>' +
+          '<div class="mp-jrnl-tags">' +
+            '<span class="mp-jrnl-tag' + (away ? ' is-away' : ' is-here') + '">' + (away ? '○ 暂未在场' : '● 此刻在场') + '</span>' +
+            '<span class="mp-jrnl-tag">' + lcdEscape(impLabel) + '</span>' +
+            '<span class="mp-jrnl-tag">心情 · ' + moodLabel(ch.情绪) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-jrnl-meter">' +
+        '<div class="mp-jrnl-meter-head"><span>心意刻度</span><b>好感 ' + lcdEscape(ch.好感度 ?? 0) + ' / 100 · ' + lcdEscape(stageName) + '</b></div>' +
+        '<div class="mp-jrnl-meter-track" role="progressbar" aria-label="好感度刻度" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="' + lcdEscape(affNum) + '">' +
+          '<span class="mp-jrnl-meter-fill' + (affNum < 0 ? ' is-neg' : '') + '" style="width:' + fillPct.toFixed(1) + '%"></span>' +
+          '<i style="left:17%"></i><i style="left:34%"></i><i style="left:51%"></i><i style="left:68%"></i><i style="left:85%"></i>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-lcd-stats">' +
+        '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span>' +
+        '<span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
+        '<span>关系 <b>' + lcdEscape(stageName) + '</b></span>' +
+        '<span>醋意 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span>' +
+      '</div>' +
+      marginaliaHtml +
+      '<div class="mp-lcd-voice mp-jrnl-note">' +
+        '<div class="mp-jrnl-note-head"><small>✎ 偷偷记下的心里话</small><span>' + lcdEscape(voiceSyncLabel) + '</span></div>' +
+        '<div class="mp-jrnl-note-body">' +
+          (voice ? ('<span class="mp-jrnl-quote" aria-hidden="true">“</span>' + lcdEscape(voice)) : '<span class="mp-jrnl-note-empty">这一页还没听见 Ta 的心里话，下一轮对话后会自动记入。</span>') +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-jrnl-foot">' + renderSettleTraceHtml(ch, selectedName) + '</div>' +
+    '</div>';
   }
 
   /* =========================================================
@@ -24217,11 +24602,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const prompts = buildChatboxEpiloguePrompt(record);
     callSetPrompt(PROMPT_KEY + '_epilogue_director', prompts.directorRule, 1, 0, false);
 
-    // 关闭任何打开的弹窗或掌机面板，回到公屏对话观看 AI 输出后日谈
+    // 关闭任何打开的弹窗或面板，回到公屏对话观看 AI 输出后日谈
     const modalMask = mainDoc.getElementById('moon-modal-mask');
     if (modalMask) modalMask.remove();
-    const panel = mainDoc.getElementById('moon-panel');
-    if (panel) panel.remove();
+    try { closePanel(); } catch (e) {}
 
     const textarea = mainDoc.querySelector('#send_textarea') || mainDoc.querySelector('textarea[name="send_textarea"]');
     const sendBtn = mainDoc.querySelector('#send_but') || mainDoc.querySelector('[ data-testid="send-button" ]');
@@ -24414,15 +24798,15 @@ var worldData = (rawVars && rawVars['世界']) || {};
     try {
       const canvas = mainDoc.createElement('canvas'); canvas.width = 1200; canvas.height = 675;
       const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('无法创建画布');
-      const gradient = ctx.createLinearGradient(0, 0, 1200, 675); gradient.addColorStop(0, 'var(--k-sur-1, #211020)'); gradient.addColorStop(1, '#09070d'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 675);
-      ctx.strokeStyle = 'var(--k-fg-3, #c94b9f)'; ctx.lineWidth = 4; ctx.strokeRect(18, 18, 1164, 639);
-      ctx.fillStyle = 'var(--k-accent-2, #f9a8d4)'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('MOON POCKET · 周目结算', 60, 80);
+      const gradient = ctx.createLinearGradient(0, 0, 1200, 675); gradient.addColorStop(0, '#211020'); gradient.addColorStop(1, '#09070d'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 675);
+      ctx.strokeStyle = '#c94b9f'; ctx.lineWidth = 4; ctx.strokeRect(18, 18, 1164, 639);
+      ctx.fillStyle = '#f9a8d4'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('MOON POCKET · 周目结算', 60, 80);
       ctx.fillStyle = '#f4f1ea'; ctx.font = 'bold 42px sans-serif'; ctx.fillText(String(record.title || '终局').slice(0, 24), 60, 155);
-      ctx.fillStyle = 'var(--k-fg-2, #e9c3dc)'; ctx.font = '22px sans-serif'; ctx.fillText(String(record.endingType || 'TE') + ' · ' + String(record.charName || '角色').slice(0, 30), 60, 205);
-      ctx.fillStyle = 'var(--k-fg-2, #e5d8e2)'; ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#e9c3dc'; ctx.font = '22px sans-serif'; ctx.fillText(String(record.endingType || 'TE') + ' · ' + String(record.charName || '角色').slice(0, 30), 60, 205);
+      ctx.fillStyle = '#e5d8e2'; ctx.font = '20px sans-serif';
       const lines = String(record.summary || '').match(/.{1,38}/g) || [];
       lines.slice(0, 4).forEach(function(line, index) { ctx.fillText(line, 60, 270 + index * 34); });
-      ctx.fillStyle = 'var(--k-accent-2, #f9a8d4)'; ctx.font = '18px sans-serif'; ctx.fillText('E ' + record.E + '  P ' + record.P + '  R ' + record.R + '  I ' + record.I, 60, 440);
+      ctx.fillStyle = '#f9a8d4'; ctx.font = '18px sans-serif'; ctx.fillText('E ' + record.E + '  P ' + record.P + '  R ' + record.R + '  I ' + record.I, 60, 440);
       ctx.fillStyle = '#c4b5c1'; ctx.font = 'italic 22px sans-serif'; ctx.fillText('“' + String(record.monologue || '').slice(0, 38) + '”', 60, 505);
       ctx.fillStyle = '#957f91'; ctx.font = '16px monospace'; ctx.fillText('GALGAME CARD SYSTEM · MEMORY ARCHIVE', 60, 610);
       downloadFileViaBrowser(canvas.toDataURL('image/png'), '周目结算卡_' + String(record.title || '结算').replace(/[\\/:*?"<>|]/g, '_'));
@@ -24641,27 +25025,25 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
     return '<div class="mp-astro-wrap" data-astro-active="' + activeIdx + '">' +
       '<div class="mp-astro-shell" id="moon-astro-shell" title="按住法式塔罗星罗盘拖拽旋转，或滚动滚轮切换月相难度">' +
-        '<svg class="mp-astro-svg" viewBox="0 0 460 460" aria-label="可拖拽旋转法式复古塔罗星罗仪盘">' +
+        (dayHref ? '<img class="mp-astro-art mp-art-day" src="' + dayHref + '" alt="" decoding="async" draggable="false">' : '') +
+        (nightHref ? '<img class="mp-astro-art mp-art-night" src="' + nightHref + '" alt="" decoding="async" draggable="false">' : '') +
+        '<svg id="moon-astro-wheel" class="mp-astro-svg mp-astro-layer mp-astro-rot" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initAngle.toFixed(2) + 'deg)" aria-label="可拖拽旋转法式复古塔罗星罗仪盘">' +
+          '<circle cx="230" cy="245" r="103" class="mp-c-stroke-faint" stroke-width="0.8" stroke-dasharray="2.5 3"/>' +
+          '<g class="mp-c-stroke-soft" stroke-width="0.75" opacity=".68">' + octHtml + '</g>' +
+          stationsHtml +
+        '</svg>' +
+        '<svg id="moon-astro-counter" class="mp-astro-svg mp-astro-layer mp-astro-rot mp-astro-pe-none" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initCounter.toFixed(2) + 'deg)" aria-hidden="true">' +
+          '<circle cx="230" cy="236" r="68" class="mp-c-stroke-soft" stroke-width="0.85" stroke-dasharray="5 3 1.2 3" opacity=".78"/>' +
+          sparkHtml +
+        '</svg>' +
+        '<svg id="moon-astro-alidade" class="mp-astro-svg mp-astro-layer mp-astro-rot mp-astro-pe-none" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initAli.toFixed(2) + 'deg)" aria-hidden="true">' +
+          '<path d="M230 62 L232.6 80 L231.5 204 L228.5 204 L227.4 80 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+          '<path d="M230 428 L227.4 410 L228.5 286 L231.5 286 L232.6 410 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+          '<polygon points="230,78 232.5,85 230,92 227.5,85" class="mp-c-brass-fill"/>' +
+          '<circle cx="230" cy="405" r="2.8" class="mp-c-surface mp-c-stroke" stroke-width="0.9"/>' +
+        '</svg>' +
+        '<svg class="mp-astro-svg mp-astro-layer mp-astro-pe-none" viewBox="0 0 460 460" aria-hidden="true">' +
           '<defs><clipPath id="mp-tarot-moon-clip"><circle cx="230" cy="245" r="39"/></clipPath></defs>' +
-          '<g class="mp-astro-outer">' +
-            (dayHref ? '<image class="mp-art-day" href="' + dayHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
-            (nightHref ? '<image class="mp-art-night" href="' + nightHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
-          '</g>' +
-          '<g id="moon-astro-wheel" transform="rotate(' + initAngle + ' 230 245)">' +
-            '<circle cx="230" cy="245" r="103" class="mp-c-stroke-faint" stroke-width="0.8" stroke-dasharray="2.5 3"/>' +
-            '<g class="mp-c-stroke-soft" stroke-width="0.75" opacity=".68">' + octHtml + '</g>' +
-            stationsHtml +
-          '</g>' +
-          '<g id="moon-astro-counter" transform="rotate(' + initCounter.toFixed(2) + ' 230 245)">' +
-            '<circle cx="230" cy="236" r="68" class="mp-c-stroke-soft" stroke-width="0.85" stroke-dasharray="5 3 1.2 3" opacity=".78"/>' +
-            sparkHtml +
-          '</g>' +
-          '<g id="moon-astro-alidade" transform="rotate(' + initAli + ' 230 245)">' +
-            '<path d="M230 62 L232.6 80 L231.5 204 L228.5 204 L227.4 80 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
-            '<path d="M230 428 L227.4 410 L228.5 286 L231.5 286 L232.6 410 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
-            '<polygon points="230,78 232.5,85 230,92 227.5,85" class="mp-c-brass-fill"/>' +
-            '<circle cx="230" cy="405" r="2.8" class="mp-c-surface mp-c-stroke" stroke-width="0.9"/>' +
-          '</g>' +
           '<g id="moon-astro-center">' +
             burstHtml +
             '<circle cx="230" cy="245" r="43.5" class="mp-c-surface mp-c-stroke" stroke-width="1.35"/>' +
@@ -24714,13 +25096,15 @@ var worldData = (rawVars && rawVars['世界']) || {};
     let wheelAngle = -TAROT_ASTRO_PHASES[activeIdx].angle;
     let alidadeAngle = TAROT_ASTRO_PHASES[activeIdx].ali;
     let animRaf = 0;
+    let dragRaf = 0;
+    let trackRaf = 0;
 
     function applyAngles(deg, aliDeg) {
       wheelAngle = deg;
       if (typeof aliDeg === 'number') alidadeAngle = aliDeg;
-      if (wheelEl) wheelEl.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 230 245)');
-      if (counterEl) counterEl.setAttribute('transform', 'rotate(' + (-deg * 0.55).toFixed(2) + ' 230 245)');
-      if (alidadeEl) alidadeEl.setAttribute('transform', 'rotate(' + alidadeAngle.toFixed(2) + ' 230 245)');
+      if (wheelEl) wheelEl.style.transform = 'rotate3d(0,0,1,' + deg.toFixed(2) + 'deg)';
+      if (counterEl) counterEl.style.transform = 'rotate3d(0,0,1,' + (-deg * 0.55).toFixed(2) + 'deg)';
+      if (alidadeEl) alidadeEl.style.transform = 'rotate3d(0,0,1,' + alidadeAngle.toFixed(2) + 'deg)';
     }
     function nearestIdx(deg) {
       const norm = (((-deg) % 360) + 360) % 360;
@@ -24781,30 +25165,49 @@ var worldData = (rawVars && rawVars['世界']) || {};
     });
 
     let dragging = false, startPtr = 0, startW = 0, startA = 0;
-    function ptrDeg(ev) {
-      const r = shell.getBoundingClientRect();
-      return Math.atan2(ev.clientY - (r.top + r.height * 0.533), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    let pivotX = 0, pivotY = 0, pendingX = 0, pendingY = 0;
+    function ptrDegFromCache(cx, cy) {
+      return Math.atan2(cy - pivotY, cx - pivotX) * 180 / Math.PI;
     }
-    shell.addEventListener('pointerdown', function(ev) {
-      if (ev.target && ev.target.closest && ev.target.closest('.mp-astro-node')) return;
-      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
-      dragging = true;
-      shell.classList.add('dragging');
-      try { shell.setPointerCapture(ev.pointerId); } catch (e) {}
-      startPtr = ptrDeg(ev); startW = wheelAngle; startA = alidadeAngle;
-    });
-    shell.addEventListener('pointermove', function(ev) {
+    function flushShellDrag() {
+      dragRaf = 0;
       if (!dragging) return;
-      let delta = ptrDeg(ev) - startPtr;
+      let delta = ptrDegFromCache(pendingX, pendingY) - startPtr;
       if (delta > 180) delta -= 360;
       if (delta < -180) delta += 360;
       const next = startW + delta;
       applyAngles(next, startA + delta * 0.35);
       const li = nearestIdx(next);
       if (li !== activeIdx) updateVisual(li, true);
+    }
+    shell.addEventListener('pointerdown', function(ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('.mp-astro-node')) return;
+      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+      if (dragRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      const r = shell.getBoundingClientRect();
+      pivotX = r.left + r.width * 0.5;
+      pivotY = r.top + r.height * 0.532609;
+      dragging = true;
+      shell.classList.add('dragging');
+      try { shell.setPointerCapture(ev.pointerId); } catch (e) {}
+      pendingX = ev.clientX; pendingY = ev.clientY;
+      startPtr = ptrDegFromCache(ev.clientX, ev.clientY); startW = wheelAngle; startA = alidadeAngle;
+    });
+    shell.addEventListener('pointermove', function(ev) {
+      if (!dragging) return;
+      pendingX = ev.clientX; pendingY = ev.clientY;
+      if (typeof mainWin.requestAnimationFrame === 'function') {
+        if (!dragRaf) dragRaf = mainWin.requestAnimationFrame(flushShellDrag);
+      } else {
+        flushShellDrag();
+      }
     });
     function endShell(ev) {
       if (!dragging) return;
+      if (dragRaf && typeof mainWin.cancelAnimationFrame === 'function') {
+        mainWin.cancelAnimationFrame(dragRaf);
+        flushShellDrag();
+      }
       dragging = false;
       shell.classList.remove('dragging');
       try { shell.releasePointerCapture(ev.pointerId); } catch (e) {}
@@ -24818,10 +25221,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }, { passive: false });
 
     if (trackEl) {
-      let tDrag = false;
-      function applyTrack(clientX) {
-        const r = trackEl.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (clientX - r.left - 10) / Math.max(1, r.width - 20)));
+      let tDrag = false, tLeft = 0, tSpan = 1, pendingTrackX = 0;
+      function flushTrackDrag() {
+        trackRaf = 0;
+        const ratio = Math.max(0, Math.min(1, (pendingTrackX - tLeft) / tSpan));
         if (knobEl) knobEl.style.left = (4 + ratio * 92).toFixed(1) + '%';
         applyAngles(-ratio * 288, 34 - ratio * 180);
         const li = Math.round(ratio * 4);
@@ -24830,14 +25233,31 @@ var worldData = (rawVars && rawVars['世界']) || {};
       trackEl.addEventListener('pointerdown', function(ev) {
         if (ev.target && ev.target.classList && ev.target.classList.contains('mp-rotary-stop')) return;
         if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+        if (trackRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(trackRaf); trackRaf = 0; }
+        const r = trackEl.getBoundingClientRect();
+        tLeft = r.left + 10;
+        tSpan = Math.max(1, r.width - 20);
         tDrag = true;
         if (knobEl) knobEl.classList.add('dragging');
         try { trackEl.setPointerCapture(ev.pointerId); } catch (e) {}
-        applyTrack(ev.clientX);
+        pendingTrackX = ev.clientX;
+        flushTrackDrag();
       });
-      trackEl.addEventListener('pointermove', function(ev) { if (tDrag) applyTrack(ev.clientX); });
+      trackEl.addEventListener('pointermove', function(ev) {
+        if (!tDrag) return;
+        pendingTrackX = ev.clientX;
+        if (typeof mainWin.requestAnimationFrame === 'function') {
+          if (!trackRaf) trackRaf = mainWin.requestAnimationFrame(flushTrackDrag);
+        } else {
+          flushTrackDrag();
+        }
+      });
       function endTrack(ev) {
         if (!tDrag) return;
+        if (trackRaf && typeof mainWin.cancelAnimationFrame === 'function') {
+          mainWin.cancelAnimationFrame(trackRaf);
+          flushTrackDrag();
+        }
         tDrag = false;
         if (knobEl) knobEl.classList.remove('dragging');
         try { trackEl.releasePointerCapture(ev.pointerId); } catch (e) {}
@@ -24848,9 +25268,10 @@ var worldData = (rawVars && rawVars['世界']) || {};
     }
 
     return function() {
-      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') {
-        try { mainWin.cancelAnimationFrame(animRaf); } catch (e) {}
-        animRaf = 0;
+      if (typeof mainWin.cancelAnimationFrame === 'function') {
+        if (animRaf) { try { mainWin.cancelAnimationFrame(animRaf); } catch (e) {} animRaf = 0; }
+        if (dragRaf) { try { mainWin.cancelAnimationFrame(dragRaf); } catch (e) {} dragRaf = 0; }
+        if (trackRaf) { try { mainWin.cancelAnimationFrame(trackRaf); } catch (e) {} trackRaf = 0; }
       }
     };
   }
@@ -24875,16 +25296,20 @@ var worldData = (rawVars && rawVars['世界']) || {};
     panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
-    const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const pageNames = ['星罗仪盘', '角色档案', '剧情指引', '聊天字数'];
-    const shortLabels = ['星盘', '角色', '事件', '字数'];
+    const defaultPage = names.length > 0 ? 1 : 0;
+    const rawPage = (panel.dataset.lcdPage === undefined || panel.dataset.lcdPage === '') ? defaultPage : parseInt(panel.dataset.lcdPage, 10);
+    const activePage = Math.max(0, Math.min(3, isNaN(rawPage) ? defaultPage : rawPage));
+    panel.dataset.lcdPage = String(activePage);
+    const pageNames = ['星象扉页', '角色观察日记', '故事进展手记', '书页字数记录'];
+    const shortLabels = ['星盘', '角色日记', '故事进展', '字数'];
     const hasRoster = names.length > 0;
     const rosterLine = hasRoster
-      ? ('在场 ' + presentNames.length + ' 人' + (presentNames.length ? '：' + presentNames.slice(0, 4).map(lcdDisplayName).join('、') + (presentNames.length > 4 ? ' 等' : '') : '（已建档 ' + names.length + ' 人）'))
-      : '未建立档案 · 不会预设好感，发出第一句话后自动记录';
+      ? ('在场 ' + presentNames.length + ' 人' + (presentNames.length ? '：' + presentNames.slice(0, 4).map(lcdDisplayName).join('、') + (presentNames.length > 4 ? ' 等' : '') : '（已记下 ' + names.length + ' 人）'))
+      : '日记空白 · 发出第一句话后会自动写下登场人物';
 
     return '<div class="mp-lcd-screen">' +
-      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="星盘左侧视图切换">' +
+      '<div class="mp-jrnl-spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="手帐书签页切换">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
@@ -24894,30 +25319,30 @@ var worldData = (rawVars && rawVars['世界']) || {};
       '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="' + pageNames[0] + '">' +
         renderTarotAstrolabeHtml(mode) +
         '<div class="mp-astro-world-strip">' +
-          '<span class="mp-lcd-world-time">游戏时间：' + lcdEscape(world.时间 || '还没开始') + '</span>' +
+          '<span class="mp-lcd-world-time">手帐时间：' + lcdEscape(world.时间 || '还没开始') + '</span>' +
           '<span class="mp-astro-roster-note">' + lcdEscape(rosterLine) + '</span>' +
         '</div>' +
-        (extras.guideHtml || '') +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="角色档案">' +
-        '<div class="mp-lcd-character-head"><span>角色档案</span>' +
-        (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
+      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="角色观察日记">' +
+        '<div class="mp-lcd-character-head"><span class="mp-jrnl-head-title">✎ 角色观察日记</span>' +
+        (names.length ? '<select class="mp-lcd-character-select" aria-label="切换要翻看的角色日记">' + options + '</select>' : '') + '</div>' +
         '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div>' +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="剧情指引">' +
-        '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div>' +
+      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="故事进展手记">' +
+        '<div class="mp-lcd-token-head"><span>✎ 故事进展手记</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div>' +
         '<div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div>' +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="聊天字数">' +
-        '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
+      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="书页字数记录">' +
+        '<div class="mp-lcd-token-head"><span>✎ 这本手帐记了多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
         '<div id="moon-token-box">点右边「刷新」开始算</div>' +
       '</section>' +
       '</div></div>' +
-      '<nav class="mp-lcd-page-nav" aria-label="星盘视图翻页">' +
+      '<nav class="mp-lcd-page-nav" aria-label="手帐翻页">' +
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
-      '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
+      '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>第 ' + (activePage + 1) + ' / 4 页</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-    '</div>';
+    '</div>' +
+    (extras.guideHtml || '');
   }
 
   function setLcdPage(panel, page) {
@@ -24936,7 +25361,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const label = panel.querySelector('[data-lcd-page-label]');
     const count = panel.querySelector('[data-lcd-page-count]');
     if (label) label.textContent = pages[next].getAttribute('data-page-label') || '';
-    if (count) count.textContent = String(next + 1).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0');
+    if (count) count.textContent = '第 ' + (next + 1) + ' / ' + pages.length + ' 页';
   }
 
   function bindLcdPageControls(panel) {
@@ -25345,8 +25770,15 @@ function reverseBuffPromptLines(owner) {
 /* 本轮「贴在最末尾」的那两句话：惩罚演出 + 玩家动作。两者都必须压到最后一条消息后面，
    所以合成一条发出去；谁先写谁在前，不互相覆盖（之前玩家动作和惩罚会各自写一次，
    后写的那次把前一次顶掉）。 */
-const _reverseTailParts = { punish: '', action: '', status: '' };
+const _reverseTailParts = { punish: '', action: '', status: '', chatKey: '' };
 function reverseFlushTail() {
+  const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+  if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+    _reverseTailParts.punish = '';
+    _reverseTailParts.action = '';
+    _reverseTailParts.status = '';
+  }
+  if (curKey) _reverseTailParts.chatKey = curKey;
   const txt = [_reverseTailParts.punish, _reverseTailParts.action, _reverseTailParts.status].filter(Boolean).join('\n');
   try { callSetPrompt(REVERSE_PLAYER_PROMPT_KEY, txt, 0, 0, false); } catch (e) {}
   return txt;
@@ -25359,8 +25791,16 @@ function injectReversePrompt() {
       _reverseTailParts.punish = '';
       _reverseTailParts.action = '';
       _reverseTailParts.status = '';
+      _reverseTailParts.chatKey = '';
       return false;
     }
+    const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+    if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+      _reverseTailParts.punish = '';
+      _reverseTailParts.action = '';
+      _reverseTailParts.status = '';
+    }
+    if (curKey) _reverseTailParts.chatKey = curKey;
     const rs = getReverseSettings();
     const role = getRoleState();
     const lines = [];
@@ -25479,6 +25919,12 @@ function injectReversePlayerAction(text) {
     const line = '【本轮开场】玩家刚刚做了这件事：' + t +
       '\n请在正文开头自然演出它引起的反应（对方注意到 / 气氛变化 / 东西本身带来的效果）。' +
       '只写剧情，不要解释机制，也不要复述这句话。';
+    const curKey = (typeof getChatStateKey === 'function') ? String(getChatStateKey() || '') : '';
+    if (_reverseTailParts.chatKey && curKey && _reverseTailParts.chatKey !== curKey) {
+      _reverseTailParts.punish = '';
+      _reverseTailParts.status = '';
+    }
+    if (curKey) _reverseTailParts.chatKey = curKey;
     _reverseTailParts.action = line;
     reverseFlushTail();
     return true;
@@ -27284,6 +27730,13 @@ function bindReverseBlockEvents(panel) {
           reverseMaybeGenerateTask('role');
         } else {
           try { callSetPrompt(REVERSE_PROMPT_KEY, '', 0, 0, false); } catch (e) {}
+          try { callSetPrompt(REVERSE_PLAYER_PROMPT_KEY, '', 0, 0, false); } catch (e) {}
+          if (typeof _reverseTailParts === 'object' && _reverseTailParts) {
+            _reverseTailParts.punish = '';
+            _reverseTailParts.action = '';
+            _reverseTailParts.status = '';
+            _reverseTailParts.chatKey = '';
+          }
         }
       }
       /* 挂件跟着开关走：开→挂上球，关→连球带浮层一起删掉 */
@@ -28300,8 +28753,8 @@ function reverseFmtTokens(n) {
     dungeonSave(st);
     try { dungeonStripRuled(); } catch (e) {}
 
-    /* 玩家血归零或严重违规 → 强制退出，算失败 */
-    if (r.hp <= 0 || v.hit === 'fatal') {
+    /* 玩家血归零或玩家严重违规 → 强制退出，算失败（同伴严重违规已化作幽灵，副本继续） */
+    if (r.hp <= 0 || (v.hit === 'fatal' && who === 'player')) {
       const res = dungeonFinish('lose', { reason: v.hit === 'fatal' ? 'fatal' : 'hp' });
       return { hit: v.hit, who: who, dmg: dmg, down: down, exited: true, finish: res };
     }
@@ -28922,19 +29375,22 @@ function reverseFmtTokens(n) {
       });
     });
 
-    /* 「看结算」：把后台写好的那段旁白调出来 */
-    panel.addEventListener('click', function (ev) {
-      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-dg-narr]') : null;
-      if (!btn) return;
-      ev.preventDefault();
-      const rid = btn.getAttribute('data-dg-narr');
-      const h = (dungeonState().history || []).filter(function (x) { return x.runId === rid; })[0];
-      if (!h || !h.settleText) return;
-      showModalDialog(escapeFeatureHtml(h.name) + ' · 结算',
-        '<div style="max-height:50vh;overflow:auto;padding:12px;background:var(--k-sur-0,#100a13);border:1px solid var(--k-frame,#693253);font-size:12px;line-height:1.95;white-space:pre-wrap">' +
-        escapeFeatureHtml(h.settleText) + '</div>',
-        null, { confirmText: '关闭' });
-    });
+    /* 「看结算」：把后台写好的那段旁白调出来（只绑一次，防止 refreshPanel 叠加监听） */
+    if (panel.dataset.dgNarrBound !== '1') {
+      panel.dataset.dgNarrBound = '1';
+      panel.addEventListener('click', function (ev) {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-dg-narr]') : null;
+        if (!btn) return;
+        ev.preventDefault();
+        const rid = btn.getAttribute('data-dg-narr');
+        const h = (dungeonState().history || []).filter(function (x) { return x.runId === rid; })[0];
+        if (!h || !h.settleText) return;
+        showModalDialog(escapeFeatureHtml(h.name) + ' · 结算',
+          '<div style="max-height:50vh;overflow:auto;padding:12px;background:var(--k-sur-0,#100a13);border:1px solid var(--k-frame,#693253);font-size:12px;line-height:1.95;white-space:pre-wrap">' +
+          escapeFeatureHtml(h.settleText) + '</div>',
+          null, { confirmText: '关闭' });
+      });
+    }
 
     /* 档案柜（跨对话）：点击 / 开关都用委托，面板重绘也不会重复绑 */
     archiveBind(panel);
@@ -29615,7 +30071,7 @@ function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
 
 function wbUiStyle() {
   return '<style id="moon-wb-style">' +
-    '.mpwb-mask{--wb-bg:#f3ece0;--wb-low:#ece3d3;--wb-mid:#e5dac6;--wb-ink:#2b2118;--wb-ink2:#5c4b3b;--wb-ink3:#85725e;--wb-pri:#4b382a;--wb-onpri:#f6efe4;--wb-brass:#7f5a30;--wb-line:#bfa98e;--wb-soft:#d6c6ad;--wb-warn:#943d2e;--wb-mask:rgba(28,22,16,.76);position:fixed;inset:0;z-index:2147483652;background:var(--wb-mask);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    '.mpwb-mask{--wb-bg:#f3ece0;--wb-low:#ece3d3;--wb-mid:#e5dac6;--wb-ink:#2b2118;--wb-ink2:#5c4b3b;--wb-ink3:#85725e;--wb-pri:#4b382a;--wb-onpri:#f6efe4;--wb-brass:#7f5a30;--wb-line:#bfa98e;--wb-soft:#d6c6ad;--wb-warn:#943d2e;--wb-mask:rgba(28,22,16,.76);position:fixed;inset:0;z-index:2147483620;background:var(--wb-mask);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
     ':root[data-mp-parchment="night"] .mpwb-mask,.mpwb-mask[data-mp-theme="night"]{--wb-bg:#1e1813;--wb-low:#261e18;--wb-mid:#2f261e;--wb-ink:#ede3d2;--wb-ink2:#c5b59e;--wb-ink3:#968571;--wb-pri:#cfa666;--wb-onpri:#1e160e;--wb-brass:#d4ad6c;--wb-line:#5e4d3b;--wb-soft:#43372b;--wb-warn:#d26d54;--wb-mask:rgba(14,10,7,.84);}' +
     '.mpwb-wrap{width:100%;max-width:820px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:var(--wb-bg);color:var(--wb-ink);border:1px solid var(--wb-line);border-radius:6px;box-shadow:inset 0 0 0 6px var(--wb-bg),inset 0 0 0 7px var(--wb-soft),0 24px 60px rgba(18,13,9,.52);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
     '.mpwb-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--wb-soft);flex:0 0 auto;background:var(--wb-low);}' +
@@ -29693,7 +30149,7 @@ function openWorldbookManager(initialPage) {
   mask.id = 'moon-wb-mask';
   mask.className = 'mpwb-mask';
   const isNarrow = (mainWin && mainWin.innerWidth ? mainWin.innerWidth : 1280) <= 640;
-  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483652 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '16px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.84) 0%,rgba(10,7,13,.94) 100%) !important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
+  mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483620 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:' + (isNarrow ? '0' : '16px') + ' !important;box-sizing:border-box !important;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.84) 0%,rgba(10,7,13,.94) 100%) !important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);';
   mask.innerHTML =
     '<div class="mpwb-wrap" id="moon-wb-wrap" style="width:100%;max-width:' + (isNarrow ? '100vw' : '780px') + ';height:' + (isNarrow ? '100dvh' : '86dvh') + ';max-height:' + (isNarrow ? '100dvh' : 'calc(100dvh - 28px)') + ';display:flex;flex-direction:column;">' +
     '<div class="mpwb-head"><b id="moon-wb-title">世界书工坊</b><button type="button" class="mpwb-x" data-act="close" aria-label="关闭世界书工坊" title="关闭">✕</button></div>' +
@@ -29919,7 +30375,6 @@ function wbUiDetailHtml(book) {
       (e.constant === true ? '<span class="mpwb-tag moon">常驻</span> ' : '') +
       'order ' + wbEntryOrder(e) + (keys ? ' · 关键词 ' + wbUiEsc(keys.slice(0, 40)) : ' · 无关键词') + '</span>' +
       '<div class="mpwb-kv">' + wbUiEsc(body || '(空正文)') + '</div>' +
-      '</div>' +
       '</div>' +
       '<div class="mpwb-acts">' +
       '<button class="mpwb-bt pri" data-act="edit-entry" data-id="' + wbUiEsc(book.id) + '" data-idx="' + i + '">编辑</button>' +
@@ -30535,18 +30990,18 @@ function wbUiBindFileInput() {
     const guide = !hasRoster
       ? {
           ok: false,
-          eyebrow: '开箱即用 · 不用手动配置',
-          title: '回酒馆直接聊天，会自动建档',
-          desc: '第一句发出去后，系统会自动把出场人物和好感记下来。如果想提前手工校准，也可以点右边。',
-          cta: '提前建档案',
+          eyebrow: '不用设置 · 装好就能玩',
+          title: '直接回去聊天就好，角色会自己被记下来',
+          desc: '什么都不用调，你照常和角色说话就行。聊完第一句就会自动记好人物和好感；想提前建好点右边。',
+          cta: '帮我先记好角色',
           act: 'adapt',
           link: '先看 30 秒怎么玩'
         }
       : {
           ok: true,
-          eyebrow: '已经可以玩了',
-          title: '回到酒馆正常聊天就行',
-          desc: 'Ta涨多少由这台小机器算，AI 看不到数字，也不会自己编。想全屏看剧情就点右边。',
+          eyebrow: '已经在记分啦',
+          title: '已经在记分啦，回去接着聊',
+          desc: '好感度会按对话自动算好并显示在状态卡里，不用你操心。想全屏像视觉小说一样看剧情，点右边。',
           cta: '全屏看剧情',
           act: 'gal',
           link: '看 30 秒怎么玩'
@@ -30660,12 +31115,14 @@ function wbUiBindFileInput() {
     /* 设置卡放到主菜单之后：先给「现在做什么」，再给「怎么调」 */
     const settingsCardHtml = '<div class="mp-card">' +
       pocketFold('play', '玩法与手感', '难度、卡组、建档、骰子、事件导演',
+        pocketRow('一键恢复推荐设置', '调乱了想恢复默认？只重置玩法开关，绝不删你的角色存档、好感度和世界书',
+          '<button type="button" class="mp-safelock-btn" id="moon-phase-reset-recommended">恢复推荐</button>') +
         '<div class="mp-set-block"><div class="mp-set-title">游戏难度</div>' +
         '<div class="mp-set-desc">' + currentMeta.detail + '</div>' +
         renderDifficultyPicker(selectedLevel, false) + '</div>' +
         pocketRow('这张卡有几个人', (cardMode === 'multi' ? '好几个人都能攻略：谁在场就算谁的分' : '只有一个人：所有加减都算在Ta头上') + (cardModeInfo.auto ? '（已按当前卡自动识别，手动点一下可改并单独记住）' : '（会按每张角色卡单独记住）'),
           '<button class="mp-cardmode-btn ' + (cardMode === 'multi' ? 'on' : '') + '" id="moon-phase-cardmode">' + (cardMode === 'multi' ? '多人卡' : '单人卡') + '</button>') +
-        pocketRow('自动建档', autoBoot ? 'Ta第一次说话就自动建好档案，之后每轮有新角色也会补进来' : '关掉了：不点「开局适配」就一直不建档',
+        pocketRow('自动建档', autoBoot ? 'Ta第一次说话就自动建好档案，之后每轮有新角色也会补进来' : '关掉了：不点「一键建档案」就一直不建档',
           '<button class="mp-safelock-btn ' + (autoBoot ? 'on' : 'off') + '" id="moon-phase-autobootstrap">' + (autoBoot ? '开' : '关') + '</button>') +
         pocketRow('初见骰子', (firstMeetMode() === 'dice' ? '只看骰子：第一次见面给多少全凭运气' : '骰子 + 人设：AI 只判断Ta吃不吃你这一套，数值仍由骰子定') + (firstMeetFloorOn() ? '，没过也给 1~4 点' : ''),
           '<button class="mp-safelock-btn ' + (firstMeetMode() === 'dice' ? 'off' : 'on') + '" id="moon-phase-firstmeet">' + (firstMeetMode() === 'dice' ? '纯骰子' : '骰子+AI') + '</button>') +
@@ -30725,18 +31182,34 @@ function wbUiBindFileInput() {
       ((typeof mountPocket === 'function') ? '<button type="button" role="tab" tabindex="' + (isPocketMode ? '0' : '-1') + '" aria-selected="' + isPocketMode + '" class="' + (isPocketMode ? 'active' : '') + '" data-display-mode="pocket">卡带机</button>' : '') +
       '</div>';
 
+    const introStripHtml = '<div class="mp-intro-strip" id="moon-intro-strip" style="' + (activeMenuKey ? 'display:none' : '') + '">' +
+      '<div class="mp-intro-brand"><b>月相系统 = 恋爱记分本</b><small>装好就能玩，3 步看懂</small></div>' +
+      '<div class="mp-intro-steps">' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('play') + '</i><span>① 你正常聊天</span></span>' +
+        '<span class="mp-intro-sep" aria-hidden="true">›</span>' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('heart') + '</i><span>② 它自动记下谁喜欢你</span></span>' +
+        '<span class="mp-intro-sep" aria-hidden="true">›</span>' +
+        '<span class="mp-intro-step"><i class="mp-intro-ico">' + uiIco('journal') + '</i><span>③ 点这里看进度</span></span>' +
+      '</div>' +
+    '</div>';
+
     const menuHomeHtml = '<section class="mp-menu-home" id="moon-menu-home">' +
-      '<div class="mp-menu-label"><span>功能入口</span><small>点击直接进入，不绕弯子</small></div><div class="mp-menu-grid">' +
-      '<button type="button" class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span class="mp-menu-txt"><b>角色与存档' + (endingReady ? endingDot : '') + '</b><small>好感进度 · 玩家身份 · 回忆与结局</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span class="mp-menu-txt"><b>建档与搬档</b><small>一键建档案 · 换聊天搬档 · 重摇本轮</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span class="mp-menu-txt"><b>剧情与事件</b><small>世界大事表 · 玩家大纲 · 事件导演</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" id="moon-home-wb-open"><span class="mp-menu-icon">' + uiIco('book') + '</span><span class="mp-menu-txt"><b>世界书管理</b><small>写自有设定书 · 接管酒馆外部书</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('compass') + '</span><span class="mp-menu-txt"><b>副本与战绩</b><small>主神空间怪谈 · 跨对话档案与后日谈</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span class="mp-menu-txt"><b>全屏玩剧情</b><small>开启沉浸式 Galgame 对话视窗</small></span><i class="mp-menu-arrow">›</i></button>' +
-      '<button type="button" class="mp-menu-card" data-menu-open="settings" data-os-view="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span class="mp-menu-txt"><b>设置与自检</b><small>难度 · 8套状态卡皮肤 · 系统自检修复</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<div class="mp-menu-label"><span>常用功能</span><small>大白话直达，一看就懂</small></div><div class="mp-menu-grid">' +
+      '<button type="button" class="mp-menu-card" data-menu-open="characters"><span class="mp-menu-icon">' + uiIco('heart') + '</span><span class="mp-menu-txt"><b>谁喜欢我' + (endingReady ? endingDot : '') + '</b><small>看每个人的好感、心里话和结局</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="adventure"' + (hasRoster ? '' : ' data-primary="1"') + '><span class="mp-menu-icon">' + uiIco('play') + '</span><span class="mp-menu-txt"><b>记下新角色</b><small>一键建档 · 换个聊天把进度带走</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="timeline"><span class="mp-menu-icon">' + uiIco('journal') + '</span><span class="mp-menu-txt"><b>接下来发生什么</b><small>剧情大事表 · 自己写故事大纲</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-gal-open="1"><span class="mp-menu-icon">' + uiIco('gamepad') + '</span><span class="mp-menu-txt"><b>全屏看剧情</b><small>像玩视觉小说一样看对话</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '<button type="button" class="mp-menu-card" data-menu-open="settings" data-os-view="settings"><span class="mp-menu-icon">' + uiIco('sliders') + '</span><span class="mp-menu-txt"><b>设置 / 出问题点这里</b><small>难度 · 状态卡样式 · 一键体检</small></span><i class="mp-menu-arrow">›</i></button>' +
+      '</div>' +
+      '<div class="mp-menu-more">' +
+      pocketFold('home-more', '更多玩法', '设定书（进阶） · 副本冒险（进阶）',
+        '<div class="mp-menu-grid">' +
+        '<button type="button" class="mp-menu-card" id="moon-home-wb-open"><span class="mp-menu-icon">' + uiIco('book') + '</span><span class="mp-menu-txt"><b>设定书（进阶）</b><small>自己写设定书 · 接管酒馆世界书</small></span><i class="mp-menu-arrow">›</i></button>' +
+        '<button type="button" class="mp-menu-card" data-menu-open="dungeon"><span class="mp-menu-icon">' + uiIco('compass') + '</span><span class="mp-menu-txt"><b>副本冒险（进阶）</b><small>怪谈副本挑战 · 跨对话存档与后日谈</small></span><i class="mp-menu-arrow">›</i></button>' +
+        '</div>', false) +
       '</div></section>';
 
-    const subPageTitle = { adventure: '建档与搬档', characters: '角色与存档', timeline: '剧情与事件', system: '系统自检', settings: '设置与自检', dungeon: '主神空间', archive: '跨对话档案' }[activeMenuKey] || '功能页';
+    const subPageTitle = { adventure: '记下新角色', characters: '谁喜欢我', timeline: '接下来发生什么', system: '一键体检', settings: '设置与体检', dungeon: '副本冒险', archive: '跨对话档案' }[activeMenuKey] || '功能页';
 
     const subpageSectionHtml = '<section class="mp-menu-page" id="moon-menu-page" style="' + (activeMenuKey ? 'display:block' : 'display:none') + '">' +
       '<div class="mp-menu-page-head"><button type="button" class="mp-menu-back" id="moon-menu-back">← 返回星盘主页</button><div class="mp-menu-page-meta"><small>月相书页</small><b id="moon-menu-page-title">' + subPageTitle + '</b></div></div>' +
@@ -30768,9 +31241,9 @@ function wbUiBindFileInput() {
       pocketFold('adv-build', '建档案 / 搬存档', '第一次玩，或者换了新聊天还想接着玩',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-adapt"><span>一键建档案</span><small>AI 读一遍聊天记录，把人和现在的数值填好</small></button>' +
         '<button class="mp-btn mp-btn-highlight" id="moon-phase-pack-migrate"><span>搬旧存档</span><small>换到新聊天时，把这里的档案带过去</small></button></div>', true) +
-      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷战、破门还有几次',
+      pocketFold('adv-roll', '重摇 / 巡检', '觉得这轮加少了，或者想看冷却与事件进度',
         '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-reroll"><span>重摇这一轮</span><small>不满意就重摇，摇到满意再确认，可以一直摇</small></button>' +
-        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷战到期、事件进度与破门骰次数</small></button></div>', true) +
+        '<button class="mp-btn" id="moon-phase-countdown"><span>巡检状态</span><small>检查冷却到期与当前事件进度</small></button></div>', true) +
       '</div>' +
       '<div class="mp-menu-subpage" data-menu-page="characters" style="display:' + (activeMenuKey === 'characters' ? 'block' : 'none') + '"><div class="mp-sub-label">角色与存档</div>' +
       pocketFold('chr-files', '人物档案', '认错人、说话不像、想手改数值',
@@ -30815,7 +31288,7 @@ function wbUiBindFileInput() {
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-selfcheck"><span>系统自检</span><small>一条条列给你：哪项正常、哪项不正常</small></button>' +
         '<button class="mp-btn" id="moon-phase-simtest"><span>拿假数据试算</span><small>不碰你的存档，只验证算法跑不跑得通</small></button></div>', true) +
       pocketFold('sys-repair', '数据修复', '数值卡住不动、正文里还留着标签，来这里',
-        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-data-repair"><span>重置维度 / 清残留</span><small>改 E/P/I，并把聊天里的旧标签真的删掉</small></button></div>', true) +
+        '<div class="mp-grid"><button class="mp-btn mp-btn-highlight" id="moon-phase-data-repair"><span>重置维度 / 清残留</span><small>手调好感与欲望值，并清理聊天里残留的旧标签</small></button></div>', true) +
       pocketFold('sys-conflict', '查打架', '怀疑和别的插件/世界书撞了',
         '<div class="mp-grid"><button class="mp-btn" id="moon-phase-conflict"><span>冲突扫描</span><small>查世界书里有没有重复、互相打架的条目</small></button>' +
         '<button class="mp-btn" id="moon-phase-ai-detect"><span>让 AI 帮我看</span><small>它读完给出结论，也能顺手推荐个难度</small></button></div>', true) +
@@ -30883,6 +31356,7 @@ function wbUiBindFileInput() {
         : (isPocketMode
           ? ('<div class="mp-card mp-lcd-card mp-pocket-card">' + renderPocketScreen() + (typeof renderPocketTools === 'function' ? renderPocketTools() : '') + '</div>')
           : ('<div class="mp-book-home' + (activeMenuKey ? ' is-subpage' : '') + '">' +
+              introStripHtml +
               '<div class="mp-card mp-lcd-card" style="' + (activeMenuKey ? 'display:none' : '') + '">' +
                 renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, '', { guideHtml: guideHtml }) +
               '</div>' +
@@ -30948,7 +31422,7 @@ function wbUiBindFileInput() {
       const latest = readMvuLatest();
       const latestStat = latest && latest.stat_data || {};
       const timeEl = panel.querySelector('.mp-lcd-world-time');
-      if (timeEl) timeEl.textContent = '游戏时间：' + String((latestStat.世界 && latestStat.世界.时间) || '还没开始');
+      if (timeEl) timeEl.textContent = '手帐时间：' + String((latestStat.世界 && latestStat.世界.时间) || '还没开始');
       const selectedName = panel.dataset.lcdCharacter || '';
       const latestCharacter = latestStat.角色 && latestStat.角色[selectedName];
       const characterView = panel.querySelector('.mp-lcd-character-view');
@@ -31242,6 +31716,30 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-phase-cardmode', function() { const next = (getCardMode() === 'multi') ? 'single' : 'multi'; setCardMode(next); refreshPanel(); });
     bindClick('#moon-phase-safetylock', function() { const s2 = getSettings(); s2.safetyLock = !getSafetyLock(); saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-autobootstrap', function() { const s2 = getSettings(); s2.autoBootstrap = (s2.autoBootstrap === false); saveSettings(s2); if (s2.autoBootstrap) { setTimeout(function() { autoBootstrapCharacter('first-reply'); }, 120); } refreshPanel(); });
+    bindClick('#moon-phase-reset-recommended', function() {
+      showModalDialogCancelable(
+        '一键恢复推荐设置',
+        '<div style="line-height:1.8;">确定把玩法开关恢复成最省心的推荐默认吗？<br><br>' +
+          '只重置这几项：<b>标准难度 · 自动建档（开） · 事件导演（开） · 常规节奏（中） · 安全锁（开） · 初见（骰子+AI）</b>。<br>' +
+          '<span style="color:#6ee7b7">放心：你的角色档案、好感度、聊天记录和世界书都会原封不动保留。</span></div>',
+        function() {
+          const s2 = getSettings();
+          s2.mode = 'normal';
+          s2.autoBootstrap = true;
+          s2.eventPacing = 'And';
+          s2.safetyLock = true;
+          s2.firstMeetMode = 'hybrid';
+          saveSettings(s2);
+          try {
+            if (getChatStateKey() && !moonDirectorEnabled()) toggleMoonDirector();
+          } catch (e) {}
+          toast('已恢复推荐设置（存档与好感原封不动）', 'success');
+          refreshPanel();
+        },
+        null,
+        { confirmText: '确认恢复', cancelText: '算了' }
+      );
+    });
     bindClick('#moon-phase-firstmeet', function() {
       const s2 = getSettings();
       s2.firstMeetMode = (s2.firstMeetMode === 'dice') ? 'hybrid' : 'dice';
@@ -31273,7 +31771,20 @@ bindClick('#moon-phase-update', function() {
     bindClick('#moon-lcd-director', toggleMoonDirector);
     bindClick('#moon-phase-pacing', function() { const s2 = getSettings(); const cur = getEventPacing(); const next = cur === 'Adi' ? 'And' : (cur === 'And' ? 'All' : 'Adi'); s2.eventPacing = next; saveSettings(s2); refreshPanel(); });
     bindClick('#moon-phase-fanfic', function() { const cur = getFanficEnhance(); setFanficEnhance(!cur); refreshPanel(); });
-    bindClick('#moon-phase-countdown', function() { const actions = checkAllCountdowns(); const statusEl = panel.querySelector('#moon-phase-status'); if (actions.length === 0) statusEl.innerHTML = '<span style="color:#6ee7b7">✔ 巡检完成：暂无到期周期节点。</span>'; else { let html = '<b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>'; actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + a.type + ']</span> ' + a.char + '<br>'; }); statusEl.innerHTML = html; } });
+    bindClick('#moon-phase-countdown', function() {
+      const actions = checkAllCountdowns();
+      const statusEl = panel.querySelector('#moon-phase-status');
+      let html = '';
+      if (actions.length === 0) {
+        html = '<div style="line-height:1.8;"><span style="color:#6ee7b7">✔ 巡检完成：目前没有到期的事件或冷却。</span></div>';
+      } else {
+        html = '<div style="line-height:1.8;"><b style="color:#fde047">捕捉到 ' + actions.length + ' 个到期节点：</b><br>';
+        actions.forEach(function(a) { html += '<span style="color:#93c5fd">[' + escapeFeatureHtml(a.type) + ']</span> ' + escapeFeatureHtml(a.char) + '<br>'; });
+        html += '</div>';
+      }
+      if (statusEl) statusEl.innerHTML = html;
+      showResultDialog(SYSTEM_UI_NAME + ' · 巡检状态', html);
+    });
     bindClick('#moon-phase-selfcheck', async function() {
       const epoch = moonChatEpoch;
       const statusEl = panel.querySelector('#moon-phase-status');
@@ -32477,34 +32988,34 @@ bindClick('#moon-phase-update', function() {
   function tourSteps() {
     return [
       {
-        sel: '.mp-lcd-card',
-        title: '这台小机器只做一件事',
-        text: '记住Ta对你<b>动了多少心</b>、走到哪一步。你什么都不用点，回酒馆正常聊天就行。'
+        sel: '.mp-intro-strip',
+        title: '这个插件是干什么的',
+        text: '它就像一本<b>恋爱记分本</b>：你照常聊天，它自动记住谁喜欢你。'
       },
       {
         sel: '.mp-lcd-screen',
-        title: '屏幕上是Ta现在的样子',
-        text: '上面四个页签：<b>状态</b>看总览，<b>角色</b>看每个人，<b>事件</b>看接下来会发生什么，<b>字数</b>看这段聊天有多长。'
+        title: '左边是你的角色手帐本',
+        text: '点上面四个书签，随时翻看<b>星盘难度</b>、<b>角色日记</b>和<b>故事进展</b>。'
       },
       {
         sel: '.mp-guide',
-        title: '不知道点哪，就看这一条',
-        text: '粉色的这条永远只说一件事：<b>现在最该做什么</b>。它让你点哪个按钮，点那个就对了。'
+        title: '不知道点哪，看这一条',
+        text: '这一条永远只说<b>现在最该做的事</b>，照着右边按钮点就不会错。'
       },
       {
-        sel: '[data-menu-open="adventure"]',
-        title: '其余功能都在下面这几个格子里',
-        text: '改数值、换攻略对象，进<b>角色与存档</b>；点不动、数字不对，进<b>系统检修</b>。<b>每日签到</b>和攻略模式开关在<b>游戏设置</b>里。这些不点也照样能玩。'
+        sel: '[data-menu-open="characters"]',
+        title: '想看谁喜欢你，点这里',
+        text: '点<b>谁喜欢我</b>，能看每个人的好感和心里话，也能改档案或看结局。'
       },
       {
-        sel: '[data-gal-open]',
-        title: '想全屏看剧情',
-        text: '点<b>沉浸模式</b>，像玩 Galgame 一样点着往下走。右上角随时能回到这个面板。'
+        sel: '[data-gal-open="1"]',
+        title: '想全屏像游戏一样看',
+        text: '点<b>全屏看剧情</b>，画面会变成视觉小说对话框，右上角随时切回来。'
       },
       {
         sel: '#moon-phase-tutorial',
-        title: '以后想再看，点这里',
-        text: '随时能把这段引导重看一遍。遇到具体问题，去<b>系统选项 → 遇到问题</b>，那里按情况分好类了。'
+        title: '忘了怎么玩，随时重看',
+        text: '点右上角<b>新手说明</b>能重播引导；遇到问题进<b>设置</b>点一键体检。'
       }
     ];
   }
@@ -32517,6 +33028,7 @@ bindClick('#moon-phase-update', function() {
     try { mainWin.removeEventListener('resize', st.reposition); } catch (e) {}
     try { if (mainWin.visualViewport) mainWin.visualViewport.removeEventListener('resize', st.reposition); } catch (e) {}
     try { if (st.resizeObs) st.resizeObs.disconnect(); } catch (e) {}
+    try { if (st.scroller) st.scroller.removeEventListener('scroll', st.reposition); } catch (e) {}
     try { panelOf(st) && panelOf(st).removeEventListener('scroll', st.reposition); } catch (e) {}
     try { mainDoc.removeEventListener('keydown', st.onKey, true); } catch (e) {}
     /* 关闭后把焦点送回打开引导的那个按钮。不回的话焦点掉回 body，
@@ -32581,8 +33093,10 @@ bindClick('#moon-phase-update', function() {
     /* 与主面板同级，避开面板滚动裁切和主题的独立图层。 */
     mountMoonOverlay(layer);
 
+    const scroller = panel.querySelector('#moon-os-main') || panel;
     const st = {
       panel: panel,
+      scroller: scroller,
       layer: layer,
       spot: spot,
       card: card,
@@ -32619,14 +33133,16 @@ bindClick('#moon-phase-update', function() {
     try { mainWin.addEventListener('resize', st.reposition); } catch (e) {}
     /* 手机上底部地址栏收起 / 软键盘弹出走的是 visualViewport，不触发 window.resize */
     try { if (mainWin.visualViewport) mainWin.visualViewport.addEventListener('resize', st.reposition); } catch (e) {}
-    try { panel.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {}
+    try { scroller.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {}
+    if (scroller !== panel) { try { panel.addEventListener('scroll', st.reposition, { passive: true }); } catch (e) {} }
     try { mainDoc.addEventListener('keydown', st.onKey, true); } catch (e) {}
     /* 折叠块展开、提示条换了文案都会让面板长高，聚光灯框得跟着挪。
        以前只在 260ms 后补量一次，量完再变就永远错位。 */
     try {
       if (typeof ResizeObserver === 'function') {
         st.resizeObs = new ResizeObserver(function() { positionTour(st); });
-        st.resizeObs.observe(panel);
+        st.resizeObs.observe(scroller);
+        if (scroller !== panel) st.resizeObs.observe(panel);
       }
     } catch (e) {}
 
@@ -32796,10 +33312,11 @@ function archiveWriteGlobal(data) {
     store.setItem(ARCHIVE_KEY, JSON.stringify(data));
     return true;
   } catch (e) {
-    /* 写满了（QuotaExceeded）：砍掉一半再试一次，还失败就认了 */
+    /* 写满了（QuotaExceeded）：从本次要写入的 data.records 里保留最新一半再试一次，避免把刚写入的新记录静默丢弃 */
     try {
       const store = getStorage();
-      const keep = archiveReadGlobal().records.slice(0, Math.floor(ARCHIVE_MAX_PER_KIND / 2));
+      const src = (data && Array.isArray(data.records)) ? data.records : archiveReadGlobal().records;
+      const keep = src.slice(0, Math.max(1, Math.floor(ARCHIVE_MAX_PER_KIND / 2)));
       store.setItem(ARCHIVE_KEY, JSON.stringify({ version: ARCHIVE_VERSION, records: keep }));
       return true;
     } catch (e2) { return false; }
@@ -33657,7 +34174,7 @@ function archiveBind(root) {
           proxy_password: key
         })
       });
-      if (proxyRes && !proxyRes.ok) { proxyNote = '代理线路返回 HTTP ' + proxyRes.status; }
+      if (proxyRes && !proxyRes.ok) { lastErr = new Error('代理线路返回 HTTP ' + proxyRes.status); }
       if (proxyRes && proxyRes.ok) {
         const proxyData = await proxyRes.json();
         const proxyIds = extractModelIdsFromPayload(proxyData);
@@ -35275,13 +35792,55 @@ function openTimelineKeywordDialog(panel, onDone) {
     const chars = statData.角色;
     let changed = 0;
     const allKeys = Object.keys(chars);
-    /* ① 先清理误建成人物的多人卡标题（例：[文豪野犬] 如我所书） */
+    /* ① 先清理误建成人物的多人卡标题（例：[文豪野犬] 如我所书）以及零进度/待判定的家具物品假角色（例：木椅） */
     allKeys.forEach(function(k) {
+      const ch = chars[k];
       if (looksLikeCardTitleNotPerson(k)) {
         delete chars[k];
         changed++;
+        return;
+      }
+      if (isNonPersonBootstrapName(k)) {
+        const isWait = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+        const isZero = ch && (Number(ch.好感度) || 0) === 0 && (Number(ch.肉体值) || 0) === 0 && (Number(ch.嫉妒值) || 0) === 0;
+        if (isWait || isZero || (ch && ch._quota && ch._quota._autoBootstrapped === true)) {
+          delete chars[k];
+          changed++;
+          return;
+        }
       }
     });
+    /* ② 单人卡已有正式主角档案时，清理残留的额外 0 分未确认空壳（避免零散标签留下的僵尸角色占着状态栏） */
+    const cardNameCheck = getAutoBootstrapCardName();
+    if (getCardMode() !== 'multi') {
+      const hasReadyProtag = Object.keys(chars).some(function(k) {
+        return chars[k] && (typeof isMoonArchiveReady === 'function') && isMoonArchiveReady(chars[k]);
+      });
+      if (hasReadyProtag) {
+        Object.keys(chars).forEach(function(k) {
+          if (k === cardNameCheck) return;
+          const ch = chars[k];
+          if (!ch) return;
+          const isWait = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+          const isZero = (Number(ch.好感度) || 0) === 0 && (Number(ch.肉体值) || 0) === 0 && (Number(ch.嫉妒值) || 0) === 0;
+          if (isWait && isZero) {
+            delete chars[k];
+            changed++;
+          }
+        });
+      }
+    }
+    if (changed) {
+      try {
+        const st = readBootstrapState();
+        if (st.pending && Array.isArray(st.names) && st.names.length) {
+          const cleanPending = st.names.filter(function(n) { return !isNonPersonBootstrapName(n) && !looksLikeCardTitleNotPerson(n); });
+          if (cleanPending.length !== st.names.length) {
+            writeBootstrapState({ pending: cleanPending.length > 0, names: cleanPending, rounds: st.rounds, at: st.at });
+          }
+        }
+      } catch (e) {}
+    }
     const keys = Object.keys(chars).filter(function(k) { return !isCharSkeleton(chars[k]); });
     const bad = keys.filter(function(k) { return isPlaceholderCharName(k); });
     if (!bad.length) return changed;
@@ -35340,14 +35899,18 @@ function openTimelineKeywordDialog(panel, onDone) {
      AI 偶尔误写的「心绪」「初稿」「好感度」这类属性/草稿词条 ——
      老版本靠世界书标题猜人名时，桌面里就多出过「心绪」「初稿」这种假角色。 */
   const BOOTSTRAP_NON_PERSON_EXACT = ['心绪', '情绪', '心情', '好感', '好感度', '肉体', '肉体值', '嫉妒', '嫉妒值', '阶段', '阶段值', '状态', '数值', '属性', '设定', '背景', '世界观', '大纲', '剧情', '主线', '支线', '初稿', '草稿', '终稿', '档案', '系统', '规则', '机制', '地图', '时间线', '年表', '备注', '说明', '指南', '提示词', '模板', '格式', '开场白', '玩家', '用户', '旁白', '路人', '群演', 'NPC', '主持人', '叙述者', '新角色名'];
+  const BOOTSTRAP_NON_PERSON_OBJ_EXACT = ['木椅', '椅子', '藤椅', '躺椅', '转椅', '轮椅', '长椅', '座椅', '折叠椅', '板凳', '木凳', '石凳', '沙发', '木桌', '书桌', '桌子', '餐桌', '茶几', '办公桌', '讲台', '吧台', '柜台', '病床', '床铺', '床榻', '木床', '单人床', '双人床', '床单', '床头', '床沿', '枕头', '被子', '柜子', '衣柜', '书柜', '床头柜', '抽屉', '窗户', '窗台', '窗帘', '窗框', '房门', '木门', '铁门', '大门', '车门', '病房', '监护室', '诊室', '手术室', '医院', '走廊', '楼梯', '电梯', '天台', '阳台', '客厅', '卧室', '浴室', '厨房', '书房', '教室', '办公室', '酒吧', '街头', '街道', '巷口', '车厢', '茶杯', '酒杯', '水杯', '玻璃杯', '手机', '电话', '怀表', '闹钟', '台灯', '吊灯', '路灯', '绷带', '外套', '风衣', '大衣', '衬衫', 'MOMENTS', 'Moments', 'moments', '私心'];
   const BOOTSTRAP_NON_PERSON_SUFFIX_RE = /(?:系统|规则|机制|设定|数值|属性|好感度|好感|肉体值|嫉妒值|阶段值|心绪|情绪|状态|档案|地图|年表|时间线|大纲|草稿|初稿|终稿|说明|指南|教程|模板|提示词|备注|列表|清单|面板|菜单|章节)$/;
+  const BOOTSTRAP_NON_PERSON_OBJ_SUFFIX_RE = /(?:木椅|藤椅|躺椅|转椅|轮椅|长椅|折叠椅|沙发|板凳|书桌|餐桌|办公桌|茶几|吧台|柜台|病床|床铺|床头柜|衣柜|书柜|窗台|窗帘|病房|监护室|诊室|手术室|走廊|楼梯|电梯|办公室|教室|卧室|客厅|浴室|厨房)$/;
   function isNonPersonBootstrapName(v) {
     const raw = String(v == null ? '' : v).trim();
     const s = raw.replace(/\s+/g, '').trim();
     if (!s) return true;
     if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(raw)) return true;
     if (BOOTSTRAP_NON_PERSON_EXACT.indexOf(s) >= 0) return true;
+    if (BOOTSTRAP_NON_PERSON_OBJ_EXACT.indexOf(s) >= 0) return true;
     if (s.length <= 8 && BOOTSTRAP_NON_PERSON_SUFFIX_RE.test(s)) return true;
+    if (s.length <= 12 && BOOTSTRAP_NON_PERSON_OBJ_SUFFIX_RE.test(s)) return true;
     return false;
   }
 
@@ -35358,8 +35921,9 @@ function openTimelineKeywordDialog(panel, onDone) {
       v = v.replace(/^[「『\[【(（<]+/, '').replace(/[」』\]】)）>]+$/, '').trim();
       if (!v || v.length > 12) return;
       if (BOOTSTRAP_NAME_STOP.indexOf(v) >= 0) return;
-      /* 「角色名称」「角色1」这类是模板占位，不是人 */
+      /* 「角色名称」「角色1」这类是模板占位，「木椅」「病房」这类是场景物件，都不是人 */
       if (isPlaceholderCharName(v)) return;
+      if (isNonPersonBootstrapName(v)) return;
       if (names.indexOf(v) < 0) names.push(v);
     };
     const src = String(text || '');
@@ -35388,12 +35952,7 @@ function openTimelineKeywordDialog(panel, onDone) {
         for (let i = 0; i < vTags.length; i++) push(vTags[i] && vTags[i].name);
       }
     } catch (e) {}
-    try {
-      if (typeof extractAllDimTags === 'function') {
-        const dTags = extractAllDimTags(src);
-        for (let i = 0; i < dTags.length; i++) push(dTags[i] && dTags[i].charName);
-      }
-    } catch (e) {}
+    /* 不从 [肉体|...] / [嫉妒|...] 分维度增减标签里捞新角色名：避免 AI 省略人名把场景/物件词当成新角色 */
     try {
       const re = /角色\s*[.．]\s*([^\r\n=＝:：.．]{1,30}?)\s*[.．]/g;
       let m;
@@ -35799,8 +36358,9 @@ function openTimelineKeywordDialog(panel, onDone) {
         if (names.indexOf(v) < 0) names.push(v);
       };
       if (!tableEmpty) {
-        /* 已经有真档案：这一轮只补「新出场的人」。
-           只补 AI 标签里点到名、且档案里还没有的人。 */
+        /* 单人卡已有卡主档案后，不再从零散标签自动派生额外 0 分待判定空壳；
+           多人卡照常补录本轮新出场的人。 */
+        if (mode !== 'multi') return null;
         named.forEach(pushName);
         if (!names.length) return null;
       } else if (mode !== 'multi') {
@@ -37558,7 +38118,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     const chars = data.stat_data.角色 || {};
     const names = Object.keys(chars);
     const actions = [];
-    decision.keep.forEach(function(n) { if (names.indexOf(n) >= 0) actions.push({ type: 'keep', from: n, to: n, reason: '保留' }); });
+    decision.keep.forEach(function(n) { if (names.indexOf(n) >= 0) actions.push({ type: 'keep', from: n, to: n, noReset: true, reason: '保留' }); });
     decision.rename.forEach(function(item) { if (item && names.indexOf(item.from) >= 0) actions.push({ type: 'rename', from: item.from, to: item.to, reason: item.reason || '' }); });
     decision.delete.forEach(function(item) { if (item && names.indexOf(item.name) >= 0) actions.push({ type: 'delete', from: item.name, reason: item.reason || '' }); });
     decision.merge.forEach(function(item) {
@@ -37649,8 +38209,8 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   function cloneCharWithResetQuota(src, now, noReset) {
     const clone = JSON.parse(JSON.stringify(src));
-    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (noReset) return clone;
+    if (clone._quota) { delete clone._quota._eventState; delete clone._quota._timelineCompleted; }
     if (!clone._quota || typeof clone._quota !== 'object') clone._quota = {};
     const q = clone._quota;
     q.好感度周上限已用 = 0;
@@ -37822,8 +38382,8 @@ function openTimelineKeywordDialog(panel, onDone) {
       try { toast('面板渲染出错：' + String(e && e.message || e), 'warning'); } catch (e3) {}
       return;
     }
-    // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483650+）与提示条
-    try { mask.style.zIndex = '2147483644'; } catch (e) {}
+    // 显式压在 Galgame 沉浸层（2147483000）之上，严格低于各类弹窗（2147483610+）与提示条（2147483640）
+    try { mask.style.zIndex = '2147483600'; } catch (e) {}
     mask.classList.add('open');
     /* 第一次从菜单打开时自动走一遍聚光灯引导；看完 / 跳过都写 introSeen，不再打扰 */
     if (opts && opts.autoTour) {
@@ -37840,10 +38400,9 @@ function openTimelineKeywordDialog(panel, onDone) {
 
   function closePanel() {
     const panel = mainDoc.getElementById('moon-phase-panel');
-    if (panel && panel._lcdArcadeStop) { try { panel._lcdArcadeStop(); } catch (e) {} panel._lcdArcadeStop = null; }
-    /* 关面板必须把掌机与像素壁纸循环一起停掉：占着 rAF 循环留着会白烧 CPU */
-    if (panel && panel._pocketStop) { try { panel._pocketStop(); } catch (e) {} panel._pocketStop = null; }
-    if (panel && panel._pixelWallStop) { try { panel._pixelWallStop(); } catch (e) {} panel._pixelWallStop = null; }
+    if (panel) {
+      try { stopMoonPanelActivities(panel); } catch (e) {}
+    }
     const m = mainDoc.getElementById('moon-phase-mask');
     if (m) m.classList.remove('open');
   }
@@ -37899,7 +38458,7 @@ function openTimelineKeywordDialog(panel, onDone) {
     const mask = mainDoc.createElement('div');
     mask.id = 'moon-firstboot-mask';
     mask.className = 'mp-pixel-modal';
-    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483648;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+    mask.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:2147483605;background:radial-gradient(circle at center,rgba(28,20,32,0.92) 0%,rgba(10,7,12,0.97) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
     mask.innerHTML = '' +
       '<div style="background:linear-gradient(180deg,#201927 0%,#15111a 100%);color:#f2e9ef;border:1px solid rgba(212,131,178,0.32);border-radius:16px;padding:24px;width:100%;max-width:480px;font-family:\'PingFang SC\',\'Microsoft YaHei\',-apple-system,sans-serif;box-shadow:inset 0 1px 0 rgba(242,224,234,0.10),0 24px 64px -16px rgba(9,6,12,0.88);box-sizing:border-box;">' +
       '<div style="font-size:15px;font-weight:600;color:#ebd0df;text-align:center;margin-bottom:6px;letter-spacing:1px;">🌙 ' + SYSTEM_UI_NAME + '</div>' +

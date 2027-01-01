@@ -64,10 +64,11 @@ function archiveWriteGlobal(data) {
     store.setItem(ARCHIVE_KEY, JSON.stringify(data));
     return true;
   } catch (e) {
-    /* 写满了（QuotaExceeded）：砍掉一半再试一次，还失败就认了 */
+    /* 写满了（QuotaExceeded）：从本次要写入的 data.records 里保留最新一半再试一次，避免把刚写入的新记录静默丢弃 */
     try {
       const store = getStorage();
-      const keep = archiveReadGlobal().records.slice(0, Math.floor(ARCHIVE_MAX_PER_KIND / 2));
+      const src = (data && Array.isArray(data.records)) ? data.records : archiveReadGlobal().records;
+      const keep = src.slice(0, Math.max(1, Math.floor(ARCHIVE_MAX_PER_KIND / 2)));
       store.setItem(ARCHIVE_KEY, JSON.stringify({ version: ARCHIVE_VERSION, records: keep }));
       return true;
     } catch (e2) { return false; }

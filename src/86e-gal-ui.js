@@ -1283,7 +1283,7 @@
         ['xml', 'XML 标签'], ['block', '区块标记'], ['wrap', '成对括号'],
         ['prefix', '行首标记'], ['speaker', '名字：台词'], ['regex', '自定义正则']
       ].map(function(m) { return '<option value="' + m[0] + '"' + (m[0] === (r.mode || 'xml') ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('');
-      return '<div class="gal-item" style="flex-wrap:wrap" data-rule-row="' + i + '">' +
+      return '<div class="gal-item" style="flex-wrap:wrap" data-rule-row="' + i + '"' + (r.enabled === false ? ' data-disabled="1"' : '') + '>' +
         '<select data-rule-type="' + i + '" style="flex:1 1 90px">' + types + '</select>' +
         '<select data-rule-mode="' + i + '" style="flex:1 1 96px">' + modes + '</select>' +
         '<input type="text" data-rule-pattern="' + i + '" value="' + galEscape(r.pattern || '') + '" placeholder="匹配内容" style="flex:1 1 90px">' +

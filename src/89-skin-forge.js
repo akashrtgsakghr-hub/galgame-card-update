@@ -149,9 +149,13 @@
   }
 
   try {
-    document.addEventListener('click', function (e) {
+    var doc = (typeof mainDoc !== 'undefined' && mainDoc) ? mainDoc : document;
+    doc.addEventListener('click', function (e) {
       var t = e.target;
-      if (t && t.id === 'moon-forge-open') { e.preventDefault(); openSkinForgeDialog(); }
+      if (t && ((t.closest && t.closest('#moon-forge-open')) || t.id === 'moon-forge-open')) {
+        e.preventDefault();
+        openSkinForgeDialog();
+      }
     });
   } catch (e) {}
 

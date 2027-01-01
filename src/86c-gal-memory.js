@@ -131,12 +131,13 @@
     const text = galCondenseForMemory(msg.mes, 220);
     if (!text) return mem;
     mem.turns.push({ floor: floorIdx, text: text, at: Date.now() });
+    mem.turnSeq = (Number(mem.turnSeq) || (mem.turns.length - 1)) + 1;
     if (mem.turns.length > 60) mem.turns = mem.turns.slice(-60);
     const s = galGetSettings();
     const stageEvery = Math.max(2, Number(s.memoryStageEvery) || 3);
     const longEvery = Math.max(6, Number(s.memoryLongEvery) || 12);
-    // 每 N 回合整合一次阶段摘要
-    if (mem.turns.length % stageEvery === 0) {
+    // 每 N 回合整合一次阶段摘要（用单调递增 turnSeq，避免满 60 条后每轮重复触发或永不触发）
+    if (mem.turnSeq % stageEvery === 0) {
       const group = mem.turns.slice(-stageEvery);
       const summary = galBuildStageSummary(group);
       if (summary) {
@@ -147,7 +148,7 @@
       }
     }
     // 每 M 回合滚动进长期记忆
-    if (mem.turns.length % longEvery === 0) {
+    if (mem.turnSeq % longEvery === 0) {
       const recentStages = mem.stages.slice(-4);
       if (recentStages.length) {
         const longText = recentStages.map(function(st) { return st.text; }).join(' ');

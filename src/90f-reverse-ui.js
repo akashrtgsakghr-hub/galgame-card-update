@@ -217,6 +217,13 @@ function bindReverseBlockEvents(panel) {
           reverseMaybeGenerateTask('role');
         } else {
           try { callSetPrompt(REVERSE_PROMPT_KEY, '', 0, 0, false); } catch (e) {}
+          try { callSetPrompt(REVERSE_PLAYER_PROMPT_KEY, '', 0, 0, false); } catch (e) {}
+          if (typeof _reverseTailParts === 'object' && _reverseTailParts) {
+            _reverseTailParts.punish = '';
+            _reverseTailParts.action = '';
+            _reverseTailParts.status = '';
+            _reverseTailParts.chatKey = '';
+          }
         }
       }
       /* 挂件跟着开关走：开→挂上球，关→连球带浮层一起删掉 */

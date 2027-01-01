@@ -6,7 +6,7 @@
     const turnNo = Math.floor(Number(world._回合) || 0);
     const view = moonDirectorView(stat);
     const source = { outline:'玩家大纲', timeline: '时间线', random: '随机事件', opening: '开局', legacy: '旧档延续' }[view.source] || '';
-    let html = '<div class="mp-lcd-event-meta">游戏日 <b>' + gameDay + '</b> · 第 <b>' + turnNo + '</b> 回合';
+    let html = '<div class="mp-lcd-event-meta">手帐第 <b>' + gameDay + '</b> 天 · 第 <b>' + turnNo + '</b> 页（回合）';
     if (world.时间) html += ' · ' + lcdEscape(world.时间);
     html += '</div><div class="mp-lcd-event-entry">';
     if (!moonDirectorEnabled()) {
@@ -105,33 +105,96 @@
     return '<span class="mp-lcd-pixel-face" role="img" aria-label="心情 ' + lcdEscape(e) + '" title="心情：' + lcdEscape(e) + '">' + pixels.join('').replace(/./g, function(px) { return '<i class="' + (px === '#' ? 'on' : '') + '"></i>'; }) + '</span>';
   }
 
+  function renderJournalMoodStamp(emotion) {
+    const raw = String(emotion || '').trim();
+    let kind = moodKindOf(raw) || '';
+    if (!kind) {
+      if (/[😊😄😁🙂🥰😍❤️💕💖😘]|愉|喜|笑|暖|甜|欢|乐|开心/.test(raw)) kind = 'happy';
+      else if (/[😳☺️😶‍🌫️]|羞|红|怯|悸|心动/.test(raw)) kind = 'shy';
+      else if (/[😢😭😞☹️🥺]|悲|伤|低|落|泣|冷|孤|愁|忧|难过/.test(raw)) kind = 'sad';
+      else if (/[😠😡🤬💢]|怒|恼|气|烦|凶|怨/.test(raw)) kind = 'angry';
+      else kind = 'neutral';
+    }
+    const svgMap = {
+      happy: '<circle cx="12" cy="12" r="3.2"/><path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M6.8 6.8l1.6 1.6M15.6 15.6l1.6 1.6M17.2 6.8l-1.6 1.6M8.4 15.6l-1.6 1.6"/>',
+      shy: '<path d="M12 17.8c-3.4-2.5-5.6-4.7-5.6-7.2A3.1 3.1 0 0 1 12 8.7a3.1 3.1 0 0 1 5.6 1.9c0 2.5-2.2 4.7-5.6 7.2z"/><path d="M12 5.4v1.4M8.2 6.2l.8 1M15.8 6.2l-.8 1"/>',
+      sad: '<path d="M15.6 14.2A5.8 5.8 0 0 1 9.8 6.4a5.8 5.8 0 1 0 5.8 7.8z"/><path d="M15.8 16.5c0 .9-.7 1.6-1.4 1.6s-1.4-.7-1.4-1.6c0-.9 1.4-2.4 1.4-2.4s1.4 1.5 1.4 2.4z"/>',
+      angry: '<path d="M13 4.5L7.5 12h4.2L10.8 19.5 16.8 11.4h-4.1z"/><path d="M6.2 7.2l1.8 1.2M17.8 15.6l-1.8-1.2"/>',
+      neutral: '<path d="M17.5 6.5c-3.8.5-7.4 3.4-9.2 7.8l-1.8 3.2 3.2-1.8c4.4-1.8 7.3-5.4 7.8-9.2z"/><path d="M8.8 15.2l3.8-3.8M6.5 17.5l2.2-2.2"/>'
+    };
+    const label = moodLabel(emotion);
+    return '<span class="mp-jrnl-mood-seal is-' + kind + '" role="img" aria-label="心情 ' + label + '" title="心情：' + label + '">' +
+      '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (svgMap[kind] || svgMap.neutral) + '</svg></span>';
+  }
+
   function renderLcdCharacterDetails(ch, selectedName) {
-    if (!ch) return '<div class="mp-lcd-empty"><b>未建立档案</b><br>' +
-      (getSettings().autoBootstrap === false ? '自动建档已关闭，可使用「一键建档」。' : '收到有效的建档标签后会在这里显示角色档案。') +
-      '</div>' + renderSettleTraceHtml(null, '');
+    if (!ch) return '<div class="mp-lcd-empty mp-jrnl-empty"><div class="mp-jrnl-empty-title">✎ 这本观察日记还没有记下人物</div>' +
+      '<div class="mp-jrnl-empty-sub">' +
+      (getSettings().autoBootstrap === false ? '自动建档已关闭，点右侧「记下新角色 → 一键建档案」即可翻开第一页。' : '回到聊天发出第一句话，角色就会自动写进这本手帐里。') +
+      '</div></div><div class="mp-jrnl-foot">' + renderSettleTraceHtml(null, '') + '</div>';
     const imp = String(ch.重要度 || '主要');
+    const impLabel = imp === '主要' ? '主要人物' : (imp === '次要' ? '次要人物' : imp);
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
     const waitingArchive = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
     const waitingHtml = waitingArchive
-      ? '<div style="margin:0 0 8px;padding:7px 9px;border:1px dashed var(--k-lcd-line);background:rgba(154,107,47,0.08);font-size:10.5px;line-height:1.55;color:var(--k-lcd-ink);"><b>⏳ 等待主 AI 补齐初始建档</b><br>上一轮仅记录了角色名，尚未收到有效的「建档=」初始数值与心声；下一轮正常聊天会自动提醒主 AI 补全，也可点面板「建档与搬档 → 一键建档」立刻生成。</div>'
+      ? '<div class="mp-jrnl-wait"><b>⏳ 等待补全初始手记</b><br>上一轮只记下了名字，还没拿到初始好感与心里话；下一轮正常聊天会自动补齐，也可点右侧「记下新角色 → 一键建档案」立刻写好。</div>'
       : '';
-    const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未检测到本轮同步');
-    const voiceStatusHtml = '<div style="margin:2px 0 5px;font-size:10px;color:var(--k-lcd-muted);">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
+    const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未同步');
+    const voiceSyncLabel = voiceSyncStatus === '本轮重复' ? '沿用上轮（未变化）' : voiceSyncStatus;
     const playerAddress = String(ch.对玩家称呼 || '').trim();
+    const outfitText = String(ch.服饰 || '').trim();
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
-    const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
-      (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    return '<div class="mp-lcd-character-data">' + waitingHtml + '<div class="mp-lcd-stats">' +
-      '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
-      '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
-      '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
-      '<span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-hi);">' + (isCharAway(ch) ? '○ 不在场' : '● 在场') + '</span></div>' +
-      '<div class="mp-lcd-mood-row">' + renderLcdMood(ch.情绪) + '<span>心情 / ' + moodLabel(ch.情绪) + '</span></div>' +
-      playerAddressHtml +
-      '<div class="mp-lcd-voice"><small>♥ 角色心声</small>' + voiceStatusHtml + '<div>' +
-        (voice ? lcdEscape(voice) : '<span style="color:var(--k-lcd-muted);">还没有收到心声内容——检查本轮是否输出「角色.名字.心声=」后台行</span>') +
-      '</div></div>' + renderSettleTraceHtml(ch, selectedName) + '</div>';
+    const marginaliaItems = [];
+    if (chatPlayerNickname) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-lcd-player-name"><span>故事里的我</span><b>' + lcdEscape(chatPlayerNickname) + '</b></div>');
+    if (playerAddress) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-lcd-character-name"><span>Ta 私下唤我</span><b>' + lcdEscape(playerAddress) + '</b></div>');
+    if (outfitText) marginaliaItems.push('<div class="mp-lcd-identity-chip mp-jrnl-outfit"><span>今日衣着</span><b>' + lcdEscape(outfitText) + '</b></div>');
+    const marginaliaHtml = marginaliaItems.length ? ('<div class="mp-jrnl-marginalia">' + marginaliaItems.join('') + '</div>') : '';
+
+    const affNum = Number(ch.好感度) || 0;
+    const stageName = getRStageFromE(affNum).name;
+    const fillPct = Math.max(0, Math.min(100, affNum < 0 ? Math.abs(affNum) : affNum));
+    const displayName = lcdDisplayName(selectedName || ch.名字 || '未命名角色');
+    const away = isCharAway(ch);
+
+    return '<div class="mp-lcd-character-data mp-jrnl-page">' + waitingHtml +
+      '<div class="mp-jrnl-hero">' +
+        renderJournalMoodStamp(ch.情绪) +
+        '<div class="mp-jrnl-hero-meta">' +
+          '<div class="mp-jrnl-name-row">' +
+            '<span class="mp-jrnl-name">' + lcdEscape(displayName) + '</span>' +
+            '<span class="mp-jrnl-stage-badge">✦ ' + lcdEscape(stageName) + '</span>' +
+          '</div>' +
+          '<div class="mp-jrnl-tags">' +
+            '<span class="mp-jrnl-tag' + (away ? ' is-away' : ' is-here') + '">' + (away ? '○ 暂未在场' : '● 此刻在场') + '</span>' +
+            '<span class="mp-jrnl-tag">' + lcdEscape(impLabel) + '</span>' +
+            '<span class="mp-jrnl-tag">心情 · ' + moodLabel(ch.情绪) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-jrnl-meter">' +
+        '<div class="mp-jrnl-meter-head"><span>心意刻度</span><b>好感 ' + lcdEscape(ch.好感度 ?? 0) + ' / 100 · ' + lcdEscape(stageName) + '</b></div>' +
+        '<div class="mp-jrnl-meter-track" role="progressbar" aria-label="好感度刻度" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="' + lcdEscape(affNum) + '">' +
+          '<span class="mp-jrnl-meter-fill' + (affNum < 0 ? ' is-neg' : '') + '" style="width:' + fillPct.toFixed(1) + '%"></span>' +
+          '<i style="left:17%"></i><i style="left:34%"></i><i style="left:51%"></i><i style="left:68%"></i><i style="left:85%"></i>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-lcd-stats">' +
+        '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span>' +
+        '<span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
+        '<span>关系 <b>' + lcdEscape(stageName) + '</b></span>' +
+        '<span>醋意 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span>' +
+      '</div>' +
+      marginaliaHtml +
+      '<div class="mp-lcd-voice mp-jrnl-note">' +
+        '<div class="mp-jrnl-note-head"><small>✎ 偷偷记下的心里话</small><span>' + lcdEscape(voiceSyncLabel) + '</span></div>' +
+        '<div class="mp-jrnl-note-body">' +
+          (voice ? ('<span class="mp-jrnl-quote" aria-hidden="true">“</span>' + lcdEscape(voice)) : '<span class="mp-jrnl-note-empty">这一页还没听见 Ta 的心里话，下一轮对话后会自动记入。</span>') +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-jrnl-foot">' + renderSettleTraceHtml(ch, selectedName) + '</div>' +
+    '</div>';
   }
 
   /* =========================================================
@@ -1179,11 +1242,10 @@
     const prompts = buildChatboxEpiloguePrompt(record);
     callSetPrompt(PROMPT_KEY + '_epilogue_director', prompts.directorRule, 1, 0, false);
 
-    // 关闭任何打开的弹窗或掌机面板，回到公屏对话观看 AI 输出后日谈
+    // 关闭任何打开的弹窗或面板，回到公屏对话观看 AI 输出后日谈
     const modalMask = mainDoc.getElementById('moon-modal-mask');
     if (modalMask) modalMask.remove();
-    const panel = mainDoc.getElementById('moon-panel');
-    if (panel) panel.remove();
+    try { closePanel(); } catch (e) {}
 
     const textarea = mainDoc.querySelector('#send_textarea') || mainDoc.querySelector('textarea[name="send_textarea"]');
     const sendBtn = mainDoc.querySelector('#send_but') || mainDoc.querySelector('[ data-testid="send-button" ]');
@@ -1376,15 +1438,15 @@
     try {
       const canvas = mainDoc.createElement('canvas'); canvas.width = 1200; canvas.height = 675;
       const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('无法创建画布');
-      const gradient = ctx.createLinearGradient(0, 0, 1200, 675); gradient.addColorStop(0, 'var(--k-sur-1, #211020)'); gradient.addColorStop(1, '#09070d'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 675);
-      ctx.strokeStyle = 'var(--k-fg-3, #c94b9f)'; ctx.lineWidth = 4; ctx.strokeRect(18, 18, 1164, 639);
-      ctx.fillStyle = 'var(--k-accent-2, #f9a8d4)'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('MOON POCKET · 周目结算', 60, 80);
+      const gradient = ctx.createLinearGradient(0, 0, 1200, 675); gradient.addColorStop(0, '#211020'); gradient.addColorStop(1, '#09070d'); ctx.fillStyle = gradient; ctx.fillRect(0, 0, 1200, 675);
+      ctx.strokeStyle = '#c94b9f'; ctx.lineWidth = 4; ctx.strokeRect(18, 18, 1164, 639);
+      ctx.fillStyle = '#f9a8d4'; ctx.font = 'bold 30px sans-serif'; ctx.fillText('MOON POCKET · 周目结算', 60, 80);
       ctx.fillStyle = '#f4f1ea'; ctx.font = 'bold 42px sans-serif'; ctx.fillText(String(record.title || '终局').slice(0, 24), 60, 155);
-      ctx.fillStyle = 'var(--k-fg-2, #e9c3dc)'; ctx.font = '22px sans-serif'; ctx.fillText(String(record.endingType || 'TE') + ' · ' + String(record.charName || '角色').slice(0, 30), 60, 205);
-      ctx.fillStyle = 'var(--k-fg-2, #e5d8e2)'; ctx.font = '20px sans-serif';
+      ctx.fillStyle = '#e9c3dc'; ctx.font = '22px sans-serif'; ctx.fillText(String(record.endingType || 'TE') + ' · ' + String(record.charName || '角色').slice(0, 30), 60, 205);
+      ctx.fillStyle = '#e5d8e2'; ctx.font = '20px sans-serif';
       const lines = String(record.summary || '').match(/.{1,38}/g) || [];
       lines.slice(0, 4).forEach(function(line, index) { ctx.fillText(line, 60, 270 + index * 34); });
-      ctx.fillStyle = 'var(--k-accent-2, #f9a8d4)'; ctx.font = '18px sans-serif'; ctx.fillText('E ' + record.E + '  P ' + record.P + '  R ' + record.R + '  I ' + record.I, 60, 440);
+      ctx.fillStyle = '#f9a8d4'; ctx.font = '18px sans-serif'; ctx.fillText('E ' + record.E + '  P ' + record.P + '  R ' + record.R + '  I ' + record.I, 60, 440);
       ctx.fillStyle = '#c4b5c1'; ctx.font = 'italic 22px sans-serif'; ctx.fillText('“' + String(record.monologue || '').slice(0, 38) + '”', 60, 505);
       ctx.fillStyle = '#957f91'; ctx.font = '16px monospace'; ctx.fillText('GALGAME CARD SYSTEM · MEMORY ARCHIVE', 60, 610);
       downloadFileViaBrowser(canvas.toDataURL('image/png'), '周目结算卡_' + String(record.title || '结算').replace(/[\\/:*?"<>|]/g, '_'));
@@ -1603,27 +1665,25 @@
 
     return '<div class="mp-astro-wrap" data-astro-active="' + activeIdx + '">' +
       '<div class="mp-astro-shell" id="moon-astro-shell" title="按住法式塔罗星罗盘拖拽旋转，或滚动滚轮切换月相难度">' +
-        '<svg class="mp-astro-svg" viewBox="0 0 460 460" aria-label="可拖拽旋转法式复古塔罗星罗仪盘">' +
+        (dayHref ? '<img class="mp-astro-art mp-art-day" src="' + dayHref + '" alt="" decoding="async" draggable="false">' : '') +
+        (nightHref ? '<img class="mp-astro-art mp-art-night" src="' + nightHref + '" alt="" decoding="async" draggable="false">' : '') +
+        '<svg id="moon-astro-wheel" class="mp-astro-svg mp-astro-layer mp-astro-rot" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initAngle.toFixed(2) + 'deg)" aria-label="可拖拽旋转法式复古塔罗星罗仪盘">' +
+          '<circle cx="230" cy="245" r="103" class="mp-c-stroke-faint" stroke-width="0.8" stroke-dasharray="2.5 3"/>' +
+          '<g class="mp-c-stroke-soft" stroke-width="0.75" opacity=".68">' + octHtml + '</g>' +
+          stationsHtml +
+        '</svg>' +
+        '<svg id="moon-astro-counter" class="mp-astro-svg mp-astro-layer mp-astro-rot mp-astro-pe-none" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initCounter.toFixed(2) + 'deg)" aria-hidden="true">' +
+          '<circle cx="230" cy="236" r="68" class="mp-c-stroke-soft" stroke-width="0.85" stroke-dasharray="5 3 1.2 3" opacity=".78"/>' +
+          sparkHtml +
+        '</svg>' +
+        '<svg id="moon-astro-alidade" class="mp-astro-svg mp-astro-layer mp-astro-rot mp-astro-pe-none" viewBox="0 0 460 460" style="transform:rotate3d(0,0,1,' + initAli.toFixed(2) + 'deg)" aria-hidden="true">' +
+          '<path d="M230 62 L232.6 80 L231.5 204 L228.5 204 L227.4 80 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+          '<path d="M230 428 L227.4 410 L228.5 286 L231.5 286 L232.6 410 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+          '<polygon points="230,78 232.5,85 230,92 227.5,85" class="mp-c-brass-fill"/>' +
+          '<circle cx="230" cy="405" r="2.8" class="mp-c-surface mp-c-stroke" stroke-width="0.9"/>' +
+        '</svg>' +
+        '<svg class="mp-astro-svg mp-astro-layer mp-astro-pe-none" viewBox="0 0 460 460" aria-hidden="true">' +
           '<defs><clipPath id="mp-tarot-moon-clip"><circle cx="230" cy="245" r="39"/></clipPath></defs>' +
-          '<g class="mp-astro-outer">' +
-            (dayHref ? '<image class="mp-art-day" href="' + dayHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
-            (nightHref ? '<image class="mp-art-night" href="' + nightHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
-          '</g>' +
-          '<g id="moon-astro-wheel" transform="rotate(' + initAngle + ' 230 245)">' +
-            '<circle cx="230" cy="245" r="103" class="mp-c-stroke-faint" stroke-width="0.8" stroke-dasharray="2.5 3"/>' +
-            '<g class="mp-c-stroke-soft" stroke-width="0.75" opacity=".68">' + octHtml + '</g>' +
-            stationsHtml +
-          '</g>' +
-          '<g id="moon-astro-counter" transform="rotate(' + initCounter.toFixed(2) + ' 230 245)">' +
-            '<circle cx="230" cy="236" r="68" class="mp-c-stroke-soft" stroke-width="0.85" stroke-dasharray="5 3 1.2 3" opacity=".78"/>' +
-            sparkHtml +
-          '</g>' +
-          '<g id="moon-astro-alidade" transform="rotate(' + initAli + ' 230 245)">' +
-            '<path d="M230 62 L232.6 80 L231.5 204 L228.5 204 L227.4 80 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
-            '<path d="M230 428 L227.4 410 L228.5 286 L231.5 286 L232.6 410 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
-            '<polygon points="230,78 232.5,85 230,92 227.5,85" class="mp-c-brass-fill"/>' +
-            '<circle cx="230" cy="405" r="2.8" class="mp-c-surface mp-c-stroke" stroke-width="0.9"/>' +
-          '</g>' +
           '<g id="moon-astro-center">' +
             burstHtml +
             '<circle cx="230" cy="245" r="43.5" class="mp-c-surface mp-c-stroke" stroke-width="1.35"/>' +
@@ -1676,13 +1736,15 @@
     let wheelAngle = -TAROT_ASTRO_PHASES[activeIdx].angle;
     let alidadeAngle = TAROT_ASTRO_PHASES[activeIdx].ali;
     let animRaf = 0;
+    let dragRaf = 0;
+    let trackRaf = 0;
 
     function applyAngles(deg, aliDeg) {
       wheelAngle = deg;
       if (typeof aliDeg === 'number') alidadeAngle = aliDeg;
-      if (wheelEl) wheelEl.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 230 245)');
-      if (counterEl) counterEl.setAttribute('transform', 'rotate(' + (-deg * 0.55).toFixed(2) + ' 230 245)');
-      if (alidadeEl) alidadeEl.setAttribute('transform', 'rotate(' + alidadeAngle.toFixed(2) + ' 230 245)');
+      if (wheelEl) wheelEl.style.transform = 'rotate3d(0,0,1,' + deg.toFixed(2) + 'deg)';
+      if (counterEl) counterEl.style.transform = 'rotate3d(0,0,1,' + (-deg * 0.55).toFixed(2) + 'deg)';
+      if (alidadeEl) alidadeEl.style.transform = 'rotate3d(0,0,1,' + alidadeAngle.toFixed(2) + 'deg)';
     }
     function nearestIdx(deg) {
       const norm = (((-deg) % 360) + 360) % 360;
@@ -1743,30 +1805,49 @@
     });
 
     let dragging = false, startPtr = 0, startW = 0, startA = 0;
-    function ptrDeg(ev) {
-      const r = shell.getBoundingClientRect();
-      return Math.atan2(ev.clientY - (r.top + r.height * 0.533), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    let pivotX = 0, pivotY = 0, pendingX = 0, pendingY = 0;
+    function ptrDegFromCache(cx, cy) {
+      return Math.atan2(cy - pivotY, cx - pivotX) * 180 / Math.PI;
     }
-    shell.addEventListener('pointerdown', function(ev) {
-      if (ev.target && ev.target.closest && ev.target.closest('.mp-astro-node')) return;
-      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
-      dragging = true;
-      shell.classList.add('dragging');
-      try { shell.setPointerCapture(ev.pointerId); } catch (e) {}
-      startPtr = ptrDeg(ev); startW = wheelAngle; startA = alidadeAngle;
-    });
-    shell.addEventListener('pointermove', function(ev) {
+    function flushShellDrag() {
+      dragRaf = 0;
       if (!dragging) return;
-      let delta = ptrDeg(ev) - startPtr;
+      let delta = ptrDegFromCache(pendingX, pendingY) - startPtr;
       if (delta > 180) delta -= 360;
       if (delta < -180) delta += 360;
       const next = startW + delta;
       applyAngles(next, startA + delta * 0.35);
       const li = nearestIdx(next);
       if (li !== activeIdx) updateVisual(li, true);
+    }
+    shell.addEventListener('pointerdown', function(ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('.mp-astro-node')) return;
+      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+      if (dragRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(dragRaf); dragRaf = 0; }
+      const r = shell.getBoundingClientRect();
+      pivotX = r.left + r.width * 0.5;
+      pivotY = r.top + r.height * 0.532609;
+      dragging = true;
+      shell.classList.add('dragging');
+      try { shell.setPointerCapture(ev.pointerId); } catch (e) {}
+      pendingX = ev.clientX; pendingY = ev.clientY;
+      startPtr = ptrDegFromCache(ev.clientX, ev.clientY); startW = wheelAngle; startA = alidadeAngle;
+    });
+    shell.addEventListener('pointermove', function(ev) {
+      if (!dragging) return;
+      pendingX = ev.clientX; pendingY = ev.clientY;
+      if (typeof mainWin.requestAnimationFrame === 'function') {
+        if (!dragRaf) dragRaf = mainWin.requestAnimationFrame(flushShellDrag);
+      } else {
+        flushShellDrag();
+      }
     });
     function endShell(ev) {
       if (!dragging) return;
+      if (dragRaf && typeof mainWin.cancelAnimationFrame === 'function') {
+        mainWin.cancelAnimationFrame(dragRaf);
+        flushShellDrag();
+      }
       dragging = false;
       shell.classList.remove('dragging');
       try { shell.releasePointerCapture(ev.pointerId); } catch (e) {}
@@ -1780,10 +1861,10 @@
     }, { passive: false });
 
     if (trackEl) {
-      let tDrag = false;
-      function applyTrack(clientX) {
-        const r = trackEl.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (clientX - r.left - 10) / Math.max(1, r.width - 20)));
+      let tDrag = false, tLeft = 0, tSpan = 1, pendingTrackX = 0;
+      function flushTrackDrag() {
+        trackRaf = 0;
+        const ratio = Math.max(0, Math.min(1, (pendingTrackX - tLeft) / tSpan));
         if (knobEl) knobEl.style.left = (4 + ratio * 92).toFixed(1) + '%';
         applyAngles(-ratio * 288, 34 - ratio * 180);
         const li = Math.round(ratio * 4);
@@ -1792,14 +1873,31 @@
       trackEl.addEventListener('pointerdown', function(ev) {
         if (ev.target && ev.target.classList && ev.target.classList.contains('mp-rotary-stop')) return;
         if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+        if (trackRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(trackRaf); trackRaf = 0; }
+        const r = trackEl.getBoundingClientRect();
+        tLeft = r.left + 10;
+        tSpan = Math.max(1, r.width - 20);
         tDrag = true;
         if (knobEl) knobEl.classList.add('dragging');
         try { trackEl.setPointerCapture(ev.pointerId); } catch (e) {}
-        applyTrack(ev.clientX);
+        pendingTrackX = ev.clientX;
+        flushTrackDrag();
       });
-      trackEl.addEventListener('pointermove', function(ev) { if (tDrag) applyTrack(ev.clientX); });
+      trackEl.addEventListener('pointermove', function(ev) {
+        if (!tDrag) return;
+        pendingTrackX = ev.clientX;
+        if (typeof mainWin.requestAnimationFrame === 'function') {
+          if (!trackRaf) trackRaf = mainWin.requestAnimationFrame(flushTrackDrag);
+        } else {
+          flushTrackDrag();
+        }
+      });
       function endTrack(ev) {
         if (!tDrag) return;
+        if (trackRaf && typeof mainWin.cancelAnimationFrame === 'function') {
+          mainWin.cancelAnimationFrame(trackRaf);
+          flushTrackDrag();
+        }
         tDrag = false;
         if (knobEl) knobEl.classList.remove('dragging');
         try { trackEl.releasePointerCapture(ev.pointerId); } catch (e) {}
@@ -1810,9 +1908,10 @@
     }
 
     return function() {
-      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') {
-        try { mainWin.cancelAnimationFrame(animRaf); } catch (e) {}
-        animRaf = 0;
+      if (typeof mainWin.cancelAnimationFrame === 'function') {
+        if (animRaf) { try { mainWin.cancelAnimationFrame(animRaf); } catch (e) {} animRaf = 0; }
+        if (dragRaf) { try { mainWin.cancelAnimationFrame(dragRaf); } catch (e) {} dragRaf = 0; }
+        if (trackRaf) { try { mainWin.cancelAnimationFrame(trackRaf); } catch (e) {} trackRaf = 0; }
       }
     };
   }
@@ -1837,16 +1936,20 @@
     panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
-    const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const pageNames = ['星罗仪盘', '角色档案', '剧情指引', '聊天字数'];
-    const shortLabels = ['星盘', '角色', '事件', '字数'];
+    const defaultPage = names.length > 0 ? 1 : 0;
+    const rawPage = (panel.dataset.lcdPage === undefined || panel.dataset.lcdPage === '') ? defaultPage : parseInt(panel.dataset.lcdPage, 10);
+    const activePage = Math.max(0, Math.min(3, isNaN(rawPage) ? defaultPage : rawPage));
+    panel.dataset.lcdPage = String(activePage);
+    const pageNames = ['星象扉页', '角色观察日记', '故事进展手记', '书页字数记录'];
+    const shortLabels = ['星盘', '角色日记', '故事进展', '字数'];
     const hasRoster = names.length > 0;
     const rosterLine = hasRoster
-      ? ('在场 ' + presentNames.length + ' 人' + (presentNames.length ? '：' + presentNames.slice(0, 4).map(lcdDisplayName).join('、') + (presentNames.length > 4 ? ' 等' : '') : '（已建档 ' + names.length + ' 人）'))
-      : '未建立档案 · 不会预设好感，发出第一句话后自动记录';
+      ? ('在场 ' + presentNames.length + ' 人' + (presentNames.length ? '：' + presentNames.slice(0, 4).map(lcdDisplayName).join('、') + (presentNames.length > 4 ? ' 等' : '') : '（已记下 ' + names.length + ' 人）'))
+      : '日记空白 · 发出第一句话后会自动写下登场人物';
 
     return '<div class="mp-lcd-screen">' +
-      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="星盘左侧视图切换">' +
+      '<div class="mp-jrnl-spine" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="手帐书签页切换">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
@@ -1856,30 +1959,30 @@
       '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="' + pageNames[0] + '">' +
         renderTarotAstrolabeHtml(mode) +
         '<div class="mp-astro-world-strip">' +
-          '<span class="mp-lcd-world-time">游戏时间：' + lcdEscape(world.时间 || '还没开始') + '</span>' +
+          '<span class="mp-lcd-world-time">手帐时间：' + lcdEscape(world.时间 || '还没开始') + '</span>' +
           '<span class="mp-astro-roster-note">' + lcdEscape(rosterLine) + '</span>' +
         '</div>' +
-        (extras.guideHtml || '') +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="角色档案">' +
-        '<div class="mp-lcd-character-head"><span>角色档案</span>' +
-        (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
+      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="角色观察日记">' +
+        '<div class="mp-lcd-character-head"><span class="mp-jrnl-head-title">✎ 角色观察日记</span>' +
+        (names.length ? '<select class="mp-lcd-character-select" aria-label="切换要翻看的角色日记">' + options + '</select>' : '') + '</div>' +
         '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div>' +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="剧情指引">' +
-        '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div>' +
+      '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="故事进展手记">' +
+        '<div class="mp-lcd-token-head"><span>✎ 故事进展手记</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div>' +
         '<div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div>' +
       '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="聊天字数">' +
-        '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
+      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="书页字数记录">' +
+        '<div class="mp-lcd-token-head"><span>✎ 这本手帐记了多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
         '<div id="moon-token-box">点右边「刷新」开始算</div>' +
       '</section>' +
       '</div></div>' +
-      '<nav class="mp-lcd-page-nav" aria-label="星盘视图翻页">' +
+      '<nav class="mp-lcd-page-nav" aria-label="手帐翻页">' +
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
-      '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
+      '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>第 ' + (activePage + 1) + ' / 4 页</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-    '</div>';
+    '</div>' +
+    (extras.guideHtml || '');
   }
 
   function setLcdPage(panel, page) {
@@ -1898,7 +2001,7 @@
     const label = panel.querySelector('[data-lcd-page-label]');
     const count = panel.querySelector('[data-lcd-page-count]');
     if (label) label.textContent = pages[next].getAttribute('data-page-label') || '';
-    if (count) count.textContent = String(next + 1).padStart(2, '0') + ' / ' + String(pages.length).padStart(2, '0');
+    if (count) count.textContent = '第 ' + (next + 1) + ' / ' + pages.length + ' 页';
   }
 
   function bindLcdPageControls(panel) {

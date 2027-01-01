@@ -77,13 +77,55 @@
     const chars = statData.角色;
     let changed = 0;
     const allKeys = Object.keys(chars);
-    /* ① 先清理误建成人物的多人卡标题（例：[文豪野犬] 如我所书） */
+    /* ① 先清理误建成人物的多人卡标题（例：[文豪野犬] 如我所书）以及零进度/待判定的家具物品假角色（例：木椅） */
     allKeys.forEach(function(k) {
+      const ch = chars[k];
       if (looksLikeCardTitleNotPerson(k)) {
         delete chars[k];
         changed++;
+        return;
+      }
+      if (isNonPersonBootstrapName(k)) {
+        const isWait = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+        const isZero = ch && (Number(ch.好感度) || 0) === 0 && (Number(ch.肉体值) || 0) === 0 && (Number(ch.嫉妒值) || 0) === 0;
+        if (isWait || isZero || (ch && ch._quota && ch._quota._autoBootstrapped === true)) {
+          delete chars[k];
+          changed++;
+          return;
+        }
       }
     });
+    /* ② 单人卡已有正式主角档案时，清理残留的额外 0 分未确认空壳（避免零散标签留下的僵尸角色占着状态栏） */
+    const cardNameCheck = getAutoBootstrapCardName();
+    if (getCardMode() !== 'multi') {
+      const hasReadyProtag = Object.keys(chars).some(function(k) {
+        return chars[k] && (typeof isMoonArchiveReady === 'function') && isMoonArchiveReady(chars[k]);
+      });
+      if (hasReadyProtag) {
+        Object.keys(chars).forEach(function(k) {
+          if (k === cardNameCheck) return;
+          const ch = chars[k];
+          if (!ch) return;
+          const isWait = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+          const isZero = (Number(ch.好感度) || 0) === 0 && (Number(ch.肉体值) || 0) === 0 && (Number(ch.嫉妒值) || 0) === 0;
+          if (isWait && isZero) {
+            delete chars[k];
+            changed++;
+          }
+        });
+      }
+    }
+    if (changed) {
+      try {
+        const st = readBootstrapState();
+        if (st.pending && Array.isArray(st.names) && st.names.length) {
+          const cleanPending = st.names.filter(function(n) { return !isNonPersonBootstrapName(n) && !looksLikeCardTitleNotPerson(n); });
+          if (cleanPending.length !== st.names.length) {
+            writeBootstrapState({ pending: cleanPending.length > 0, names: cleanPending, rounds: st.rounds, at: st.at });
+          }
+        }
+      } catch (e) {}
+    }
     const keys = Object.keys(chars).filter(function(k) { return !isCharSkeleton(chars[k]); });
     const bad = keys.filter(function(k) { return isPlaceholderCharName(k); });
     if (!bad.length) return changed;
@@ -142,14 +184,18 @@
      AI 偶尔误写的「心绪」「初稿」「好感度」这类属性/草稿词条 ——
      老版本靠世界书标题猜人名时，桌面里就多出过「心绪」「初稿」这种假角色。 */
   const BOOTSTRAP_NON_PERSON_EXACT = ['心绪', '情绪', '心情', '好感', '好感度', '肉体', '肉体值', '嫉妒', '嫉妒值', '阶段', '阶段值', '状态', '数值', '属性', '设定', '背景', '世界观', '大纲', '剧情', '主线', '支线', '初稿', '草稿', '终稿', '档案', '系统', '规则', '机制', '地图', '时间线', '年表', '备注', '说明', '指南', '提示词', '模板', '格式', '开场白', '玩家', '用户', '旁白', '路人', '群演', 'NPC', '主持人', '叙述者', '新角色名'];
+  const BOOTSTRAP_NON_PERSON_OBJ_EXACT = ['木椅', '椅子', '藤椅', '躺椅', '转椅', '轮椅', '长椅', '座椅', '折叠椅', '板凳', '木凳', '石凳', '沙发', '木桌', '书桌', '桌子', '餐桌', '茶几', '办公桌', '讲台', '吧台', '柜台', '病床', '床铺', '床榻', '木床', '单人床', '双人床', '床单', '床头', '床沿', '枕头', '被子', '柜子', '衣柜', '书柜', '床头柜', '抽屉', '窗户', '窗台', '窗帘', '窗框', '房门', '木门', '铁门', '大门', '车门', '病房', '监护室', '诊室', '手术室', '医院', '走廊', '楼梯', '电梯', '天台', '阳台', '客厅', '卧室', '浴室', '厨房', '书房', '教室', '办公室', '酒吧', '街头', '街道', '巷口', '车厢', '茶杯', '酒杯', '水杯', '玻璃杯', '手机', '电话', '怀表', '闹钟', '台灯', '吊灯', '路灯', '绷带', '外套', '风衣', '大衣', '衬衫', 'MOMENTS', 'Moments', 'moments', '私心'];
   const BOOTSTRAP_NON_PERSON_SUFFIX_RE = /(?:系统|规则|机制|设定|数值|属性|好感度|好感|肉体值|嫉妒值|阶段值|心绪|情绪|状态|档案|地图|年表|时间线|大纲|草稿|初稿|终稿|说明|指南|教程|模板|提示词|备注|列表|清单|面板|菜单|章节)$/;
+  const BOOTSTRAP_NON_PERSON_OBJ_SUFFIX_RE = /(?:木椅|藤椅|躺椅|转椅|轮椅|长椅|折叠椅|沙发|板凳|书桌|餐桌|办公桌|茶几|吧台|柜台|病床|床铺|床头柜|衣柜|书柜|窗台|窗帘|病房|监护室|诊室|手术室|走廊|楼梯|电梯|办公室|教室|卧室|客厅|浴室|厨房)$/;
   function isNonPersonBootstrapName(v) {
     const raw = String(v == null ? '' : v).trim();
     const s = raw.replace(/\s+/g, '').trim();
     if (!s) return true;
     if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(raw)) return true;
     if (BOOTSTRAP_NON_PERSON_EXACT.indexOf(s) >= 0) return true;
+    if (BOOTSTRAP_NON_PERSON_OBJ_EXACT.indexOf(s) >= 0) return true;
     if (s.length <= 8 && BOOTSTRAP_NON_PERSON_SUFFIX_RE.test(s)) return true;
+    if (s.length <= 12 && BOOTSTRAP_NON_PERSON_OBJ_SUFFIX_RE.test(s)) return true;
     return false;
   }
 
@@ -160,8 +206,9 @@
       v = v.replace(/^[「『\[【(（<]+/, '').replace(/[」』\]】)）>]+$/, '').trim();
       if (!v || v.length > 12) return;
       if (BOOTSTRAP_NAME_STOP.indexOf(v) >= 0) return;
-      /* 「角色名称」「角色1」这类是模板占位，不是人 */
+      /* 「角色名称」「角色1」这类是模板占位，「木椅」「病房」这类是场景物件，都不是人 */
       if (isPlaceholderCharName(v)) return;
+      if (isNonPersonBootstrapName(v)) return;
       if (names.indexOf(v) < 0) names.push(v);
     };
     const src = String(text || '');
@@ -190,12 +237,7 @@
         for (let i = 0; i < vTags.length; i++) push(vTags[i] && vTags[i].name);
       }
     } catch (e) {}
-    try {
-      if (typeof extractAllDimTags === 'function') {
-        const dTags = extractAllDimTags(src);
-        for (let i = 0; i < dTags.length; i++) push(dTags[i] && dTags[i].charName);
-      }
-    } catch (e) {}
+    /* 不从 [肉体|...] / [嫉妒|...] 分维度增减标签里捞新角色名：避免 AI 省略人名把场景/物件词当成新角色 */
     try {
       const re = /角色\s*[.．]\s*([^\r\n=＝:：.．]{1,30}?)\s*[.．]/g;
       let m;
@@ -601,8 +643,9 @@
         if (names.indexOf(v) < 0) names.push(v);
       };
       if (!tableEmpty) {
-        /* 已经有真档案：这一轮只补「新出场的人」。
-           只补 AI 标签里点到名、且档案里还没有的人。 */
+        /* 单人卡已有卡主档案后，不再从零散标签自动派生额外 0 分待判定空壳；
+           多人卡照常补录本轮新出场的人。 */
+        if (mode !== 'multi') return null;
         named.forEach(pushName);
         if (!names.length) return null;
       } else if (mode !== 'multi') {

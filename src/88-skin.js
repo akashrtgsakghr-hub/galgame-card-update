@@ -2517,7 +2517,7 @@
 #moon-prophet-full-mask {
   position: fixed;
   inset: 0;
-  z-index: 2147483654;
+  z-index: 2147483625;
   background: radial-gradient(circle at center, rgba(32, 26, 20, .82) 0%, rgba(16, 13, 10, .92) 100%);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -4544,7 +4544,7 @@
 
         <div class="tkt-stub-actions">
           <button type="button" class="tkt-btn tkt-hook-btn-mode" title="切换夜间/日间展厅模式">
-            MODE <svg class="tkt-theme-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.6"/><path d="M12 4.4a7.6 7.6 0 0 0 0 15.2z" fill="currentColor" stroke="none"/></svg>
+            MODE <span class="tkt-theme-icon" aria-hidden="true">◐</span>
           </button>
           <button type="button" class="tkt-btn tkt-hook-btn-toggle">
             <span class="tkt-hook-toggle-word">UNFOLD</span>
@@ -4716,6 +4716,7 @@
       if (!name) name = '角色' + (idx + 1);
       if (name === '示例角色' || name === '{{char}}' || name === 'You' || name === '你') return;
       if (typeof looksLikeCardTitleNotPerson === 'function' && looksLikeCardTitleNotPerson(name)) return;
+      if (typeof isNonPersonBootstrapName === 'function' && isNonPersonBootstrapName(name)) return;
       /* 早期 AI 把「角色名称」当真人名写进来过：显示时回落到卡名，别在状态栏上挂四个占位字 */
       if (skinIsPlaceholderName(name)) name = skinFallbackName(idx);
       const c = Object.assign({}, obj);
@@ -4747,6 +4748,17 @@
       rawChars.forEach(function(o, idx) { put('', o, idx); });
     } else if (rawChars && typeof rawChars === 'object') {
       Object.keys(rawChars).forEach(function(k, idx) { put(k, rawChars[k], idx); });
+    }
+    /* 表里已经有至少 1 位正式建档角色时，隐藏尚未获主 AI 确认的 0 分待判定空壳，
+       避免状态卡把未确认空壳画成「同场人物 · LV.0 陌生人 0.0 “……”」 */
+    if (typeof isMoonArchiveReady === 'function' && typeof moonWaitingForArchive === 'function') {
+      const keys = Object.keys(next);
+      const hasReady = keys.some(function(k) { return isMoonArchiveReady(next[k]); });
+      if (hasReady) {
+        keys.forEach(function(k) {
+          if (moonWaitingForArchive(next[k])) delete next[k];
+        });
+      }
     }
     return next;
   }
@@ -6633,7 +6645,7 @@ var worldData = (rawVars && rawVars['世界']) || {};
 
       const mask = mainDoc.createElement('div');
       mask.id = 'moon-prophet-full-mask';
-      mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483654 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:12px !important;box-sizing:border-box !important;';
+      mask.style.cssText = 'position:fixed !important;top:0 !important;left:0 !important;right:0 !important;bottom:0 !important;width:100vw !important;height:100vh !important;height:100dvh !important;max-width:none !important;max-height:none !important;margin:0 !important;z-index:2147483625 !important;display:flex !important;align-items:center !important;justify-content:center !important;padding:12px !important;box-sizing:border-box !important;';
       mask.innerHTML =
         '<div class="mpp-full-shell mp-skin-prophet" data-theme="' + theme + '" style="width:min(980px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;position:relative;">' +
           '<div class="mpp-full-topbar" style="position:sticky;top:0;z-index:8;">' +
