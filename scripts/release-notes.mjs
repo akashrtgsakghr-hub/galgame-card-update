@@ -42,7 +42,7 @@ const ASSETS = [
 ];
 
 const argv = process.argv.slice(2);
-const version = argv.find((a) => /^\d+\.\d+\.\d+$/.test(a));
+const version = argv.find((a) => /^\d+\.\d+(?:\.\d+)?$/.test(a));
 const flag = (name) => argv.includes(name);
 const ASSET_ROOT = (argv.find((a) => a.startsWith('--assets=')) || '').slice('--assets='.length) || ROOT;
 

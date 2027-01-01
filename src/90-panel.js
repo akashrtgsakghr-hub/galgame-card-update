@@ -1484,199 +1484,333 @@
     return n;
   }
 
-  /* ── 单屏四色阶像素月夜湖景循环壁纸（纯离线 Canvas，无人物小人，百搭所有角色卡） ── */
-  function startMoonPixelWallpaper(canvas, panel) {
-    if (!canvas) return null;
-    try {
-      const ua = (mainWin && mainWin.navigator && mainWin.navigator.userAgent) || '';
-      if (/jsdom/i.test(ua)) return null;
-      const ctx = canvas.getContext && canvas.getContext('2d');
-      if (!ctx) return null;
-      const W = canvas.width || 232;
-      const H = canvas.height || 72;
-      try { ctx.imageSmoothingEnabled = false; } catch (e) {}
+  /* ── 法式复古简约塔罗星罗仪盘（平面几何，支持拖拽/滚轮/拨杆旋转切换 5 档月相难度） ── */
+  const TAROT_ASTRO_PHASES = [
+    { id: 'easy', name: '简单·满月', short: '满月', title: '简单 · 满月', mul: '倍率 ×1.5 · 轻松甜宠', desc: '好感涨得快、气氛柔和，适合轻松体验剧情与快速拉近关系。', angle: 0, ali: 34 },
+    { id: 'normal', name: '普通·上弦月', short: '上弦', title: '普通 · 上弦月', mul: '倍率 ×1.0 · 标准节奏', desc: '不快不慢的自然相处节奏，大多数角色卡开局都稳妥顺手。', angle: 72, ali: -36 },
+    { id: 'hard', name: '困难·峨眉月', short: '峨眉', title: '困难 · 峨眉月', mul: '倍率 ×0.6 · 慢热拉扯', desc: '好感稳步拉扯推进，不轻易一见钟情，适合正常节奏长线攻略。', angle: 144, ali: 40 },
+    { id: 'hell', name: '地狱·新月', short: '新月', title: '地狱 · 新月', mul: '倍率 ×0.35 · 步步为营', desc: '防备心重、每一分信任都得靠真实剧情一点点攒出来。', angle: 216, ali: -32 },
+    { id: 'challenge', name: '挑战·蚀月', short: '蚀月', title: '挑战 · 蚀月', mul: '单次 +0.01~0.05 · 超长线', desc: '极慢养成的挑战档，几百轮之后才真正走近对方内心。', angle: 288, ali: 26 }
+  ];
 
-      const stars = [];
-      for (let i = 0; i < 30; i++) {
-        stars.push({ x: (i * 37 + 9) % (W - 6) + 3, y: (i * 17 + 5) % Math.max(12, Math.floor(H * 0.54)) + 3, phase: i % 6, big: i % 7 === 0 });
+  function tarotMiniMoonSvg(idx, cx, cy, r) {
+    if (idx === 0) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="mp-c-moon-lit mp-c-stroke" stroke-width="1"/><circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.58).toFixed(1) + '" class="mp-c-stroke-soft" stroke-dasharray="1.5 1.5" stroke-width=".6"/>';
+    if (idx === 1) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="mp-c-moon-disk mp-c-stroke" stroke-width="1"/><path d="M ' + cx + ' ' + (cy - r).toFixed(1) + ' A ' + r + ' ' + r + ' 0 0 1 ' + cx + ' ' + (cy + r).toFixed(1) + ' Z" class="mp-c-moon-lit"/>';
+    if (idx === 2) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="mp-c-moon-disk mp-c-stroke" stroke-width="1"/><path d="M ' + (cx + r * 0.2).toFixed(1) + ' ' + (cy - r * 0.94).toFixed(1) + ' A ' + r + ' ' + r + ' 0 1 0 ' + (cx + r * 0.2).toFixed(1) + ' ' + (cy + r * 0.94).toFixed(1) + ' A ' + (r * 0.7).toFixed(1) + ' ' + (r * 0.86).toFixed(1) + ' 0 1 1 ' + (cx + r * 0.2).toFixed(1) + ' ' + (cy - r * 0.94).toFixed(1) + ' Z" class="mp-c-moon-lit"/>';
+    if (idx === 3) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="mp-c-moon-disk mp-c-stroke" stroke-width="1.15"/><circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.68).toFixed(1) + '" class="mp-c-stroke-soft" stroke-dasharray="1.5 2" stroke-width=".65"/>';
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="mp-c-moon-disk mp-c-eclipse" stroke-width="1.55"/><circle cx="' + cx + '" cy="' + cy + '" r="' + (r * 0.58).toFixed(1) + '" class="mp-c-stroke" stroke-width=".7"/>';
+  }
+
+  function tarotCenterMoonSvg(idx) {
+    const CX = 230, CY = 245;
+    function pt(deg, r) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return [CX + Math.cos(rad) * r, CY + Math.sin(rad) * r];
+    }
+    if (idx === 0) {
+      return '<g clip-path="url(#mp-tarot-moon-clip)">' +
+        '<circle cx="230" cy="245" r="39" class="mp-c-moon-lit"/>' +
+        '<circle cx="230" cy="245" r="30" class="mp-c-stroke-soft" stroke-width=".7" stroke-dasharray="2 2.5"/>' +
+        '<polygon points="230,224 234.2,240.8 251,245 234.2,249.2 230,266 225.8,249.2 209,245 225.8,240.8" class="mp-c-stroke" stroke-width=".9"/>' +
+        '<circle cx="230" cy="245" r="5.5" class="mp-c-surface mp-c-stroke" stroke-width=".85"/></g>';
+    }
+    if (idx === 1) {
+      return '<g clip-path="url(#mp-tarot-moon-clip)">' +
+        '<circle cx="230" cy="245" r="39" class="mp-c-moon-disk"/>' +
+        '<path d="M230 206 A39 39 0 0 1 230 284 Z" class="mp-c-moon-lit"/>' +
+        '<line x1="230" y1="206" x2="230" y2="284" class="mp-c-stroke" stroke-width=".95"/>' +
+        '<path d="M213 237 L215 243 L221 245 L215 247 L213 253 L211 247 L205 245 L211 243 Z" class="mp-c-brass-fill"/>' +
+        '<circle cx="219" cy="260" r="1.4" class="mp-c-brass-fill" opacity=".75"/></g>';
+    }
+    if (idx === 2) {
+      return '<g clip-path="url(#mp-tarot-moon-clip)">' +
+        '<circle cx="230" cy="245" r="39" class="mp-c-moon-disk"/>' +
+        '<path d="M240.5 208 A39 39 0 1 0 240.5 282 A29.5 36 0 1 1 240.5 208 Z" class="mp-c-moon-lit"/>' +
+        '<path d="M245.5 235.5 L247.6 242.8 L254.5 245 L247.6 247.2 L245.5 254.5 L243.4 247.2 L236.5 245 L243.4 242.8 Z" class="mp-c-brass-fill"/>' +
+        '<circle cx="238" cy="262" r="1.3" class="mp-c-brass-fill" opacity=".7"/></g>';
+    }
+    if (idx === 3) {
+      return '<g clip-path="url(#mp-tarot-moon-clip)">' +
+        '<circle cx="230" cy="245" r="39" class="mp-c-moon-disk"/>' +
+        '<circle cx="230" cy="245" r="33" class="mp-c-stroke" stroke-width=".95" stroke-dasharray="4 2.5"/>' +
+        '<polygon points="230,223 252,245 230,267 208,245" class="mp-c-stroke-soft" stroke-width=".7" opacity=".75"/>' +
+        '<path d="M230 235.5 L232.1 242.9 L239.5 245 L232.1 247.1 L230 254.5 L227.9 247.1 L220.5 245 L227.9 242.9 Z" class="mp-c-brass-fill"/></g>';
+    }
+    let rays = '';
+    for (let i = 0; i < 20; i++) {
+      const p1 = pt(i * 18, 27), p2 = pt(i * 18, i % 2 === 0 ? 37 : 33);
+      rays += '<line x1="' + p1[0].toFixed(1) + '" y1="' + p1[1].toFixed(1) + '" x2="' + p2[0].toFixed(1) + '" y2="' + p2[1].toFixed(1) + '" class="mp-c-eclipse" stroke-width="' + (i % 2 === 0 ? '1.05' : '.65') + '"/>';
+    }
+    return '<g clip-path="url(#mp-tarot-moon-clip)">' +
+      '<circle cx="230" cy="245" r="39" class="mp-c-moon-disk"/>' + rays +
+      '<circle cx="230" cy="245" r="26" class="mp-c-eclipse" stroke-width="2"/>' +
+      '<circle cx="230" cy="245" r="22" class="mp-c-moon-disk mp-c-stroke" stroke-width=".8"/>' +
+      '<path d="M230 236 L232 243 L239 245 L232 247 L230 254 L228 247 L221 245 L228 243 Z" class="mp-c-brass-fill"/></g>';
+  }
+
+  function renderTarotAstrolabeHtml(mode) {
+    const CX = 230, CY = 245;
+    function pt(deg, r) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return [CX + Math.cos(rad) * r, CY + Math.sin(rad) * r];
+    }
+    let activeIdx = TAROT_ASTRO_PHASES.findIndex(function(p) { return p.id === mode; });
+    if (activeIdx < 0) activeIdx = 2;
+    const ph = TAROT_ASTRO_PHASES[activeIdx];
+    const initAngle = -ph.angle;
+    const initCounter = -initAngle * 0.55;
+    const initAli = ph.ali;
+
+    let octHtml = '';
+    [0, 45].forEach(function(rot) {
+      const pts = [0, 90, 180, 270].map(function(a) {
+        const p = pt(a + rot, 95);
+        return p[0].toFixed(1) + ',' + p[1].toFixed(1);
+      }).join(' ');
+      octHtml += '<polygon points="' + pts + '"/>';
+    });
+
+    let sparkHtml = '';
+    [25, 115, 205, 295].forEach(function(deg, i) {
+      const p = pt(deg, i % 2 === 0 ? 73 : 66);
+      const x = p[0], y = p[1], s = i % 2 === 0 ? 5.5 : 4;
+      sparkHtml += '<path d="M' + x.toFixed(1) + ' ' + (y - s).toFixed(1) + ' L' + (x + s * 0.24).toFixed(1) + ' ' + (y - s * 0.24).toFixed(1) + ' L' + (x + s).toFixed(1) + ' ' + y.toFixed(1) + ' L' + (x + s * 0.24).toFixed(1) + ' ' + (y + s * 0.24).toFixed(1) + ' L' + x.toFixed(1) + ' ' + (y + s).toFixed(1) + ' L' + (x - s * 0.24).toFixed(1) + ' ' + (y + s * 0.24).toFixed(1) + ' L' + (x - s).toFixed(1) + ' ' + y.toFixed(1) + ' L' + (x - s * 0.24).toFixed(1) + ' ' + (y - s * 0.24).toFixed(1) + ' Z" class="mp-c-brass-fill" opacity=".78"/>';
+    });
+
+    let burstHtml = '';
+    for (let i = 0; i < 24; i++) {
+      const major = i % 3 === 0;
+      const p1 = pt(i * 15, 44.5), p2 = pt(i * 15, major ? 54 : 49.5);
+      burstHtml += '<line x1="' + p1[0].toFixed(1) + '" y1="' + p1[1].toFixed(1) + '" x2="' + p2[0].toFixed(1) + '" y2="' + p2[1].toFixed(1) + '" class="' + (major ? 'mp-c-stroke' : 'mp-c-stroke-soft') + '" stroke-width="' + (major ? '0.95' : '0.6') + '"/>';
+    }
+
+    const stationsHtml = TAROT_ASTRO_PHASES.map(function(item, idx) {
+      const p = pt(item.angle, 92);
+      return '<g class="mp-astro-node" data-astro-idx="' + idx + '" transform="translate(' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ') rotate(' + item.angle + ')">' +
+        '<circle cx="0" cy="0" r="16" class="mp-c-surface mp-c-stroke mp-astro-node-ring" stroke-width="1.1"/>' +
+        '<circle cx="0" cy="0" r="19.5" class="mp-c-stroke mp-astro-active-ring" stroke-width="1.15" stroke-dasharray="3 2" opacity="' + (idx === activeIdx ? '1' : '0') + '"/>' +
+        tarotMiniMoonSvg(idx, 0, -2.5, 6.6) +
+        '<text x="0" y="11" text-anchor="middle" font-size="7.4" class="mp-c-ink">' + item.short + '</text></g>';
+    }).join('');
+
+    const dayHref = (typeof MOON_TAROT_RING_DAY !== 'undefined') ? MOON_TAROT_RING_DAY : '';
+    const nightHref = (typeof MOON_TAROT_RING_NIGHT !== 'undefined') ? MOON_TAROT_RING_NIGHT : '';
+    const knobLeft = (4 + (activeIdx / 4) * 92).toFixed(1) + '%';
+
+    return '<div class="mp-astro-wrap" data-astro-active="' + activeIdx + '">' +
+      '<div class="mp-astro-shell" id="moon-astro-shell" title="按住法式塔罗星罗盘拖拽旋转，或滚动滚轮切换月相难度">' +
+        '<svg class="mp-astro-svg" viewBox="0 0 460 460" aria-label="可拖拽旋转法式复古塔罗星罗仪盘">' +
+          '<defs><clipPath id="mp-tarot-moon-clip"><circle cx="230" cy="245" r="39"/></clipPath></defs>' +
+          '<g class="mp-astro-outer">' +
+            (dayHref ? '<image class="mp-art-day" href="' + dayHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
+            (nightHref ? '<image class="mp-art-night" href="' + nightHref + '" x="-28" y="-32" width="516" height="516" preserveAspectRatio="xMidYMid meet"/>' : '') +
+          '</g>' +
+          '<g id="moon-astro-wheel" transform="rotate(' + initAngle + ' 230 245)">' +
+            '<circle cx="230" cy="245" r="103" class="mp-c-stroke-faint" stroke-width="0.8" stroke-dasharray="2.5 3"/>' +
+            '<g class="mp-c-stroke-soft" stroke-width="0.75" opacity=".68">' + octHtml + '</g>' +
+            stationsHtml +
+          '</g>' +
+          '<g id="moon-astro-counter" transform="rotate(' + initCounter.toFixed(2) + ' 230 245)">' +
+            '<circle cx="230" cy="236" r="68" class="mp-c-stroke-soft" stroke-width="0.85" stroke-dasharray="5 3 1.2 3" opacity=".78"/>' +
+            sparkHtml +
+          '</g>' +
+          '<g id="moon-astro-alidade" transform="rotate(' + initAli + ' 230 245)">' +
+            '<path d="M230 62 L232.6 80 L231.5 204 L228.5 204 L227.4 80 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+            '<path d="M230 428 L227.4 410 L228.5 286 L231.5 286 L232.6 410 Z" class="mp-c-dial-bg mp-c-stroke" stroke-width="0.95"/>' +
+            '<polygon points="230,78 232.5,85 230,92 227.5,85" class="mp-c-brass-fill"/>' +
+            '<circle cx="230" cy="405" r="2.8" class="mp-c-surface mp-c-stroke" stroke-width="0.9"/>' +
+          '</g>' +
+          '<g id="moon-astro-center">' +
+            burstHtml +
+            '<circle cx="230" cy="245" r="43.5" class="mp-c-surface mp-c-stroke" stroke-width="1.35"/>' +
+            '<circle cx="230" cy="245" r="40.5" class="mp-c-stroke-soft" stroke-width="0.7" stroke-dasharray="2 2"/>' +
+            '<g id="moon-astro-moon-art">' + tarotCenterMoonSvg(activeIdx) + '</g>' +
+          '</g>' +
+          '<g><polygon points="230,141 225,129 230,132.5 235,129" class="mp-c-brass-fill"/><circle cx="230" cy="131" r="1.4" class="mp-c-surface"/></g>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="mp-astro-hint">↻ <b>按住塔罗星罗盘拖拽旋转</b> · 或拖动下方黄铜拨杆切月相难度</div>' +
+      '<div class="mp-rotary-rail">' +
+        '<div class="mp-rotary-track" id="moon-rotary-track" role="slider" aria-label="黄铜月相难度拨杆" aria-valuemin="0" aria-valuemax="4" aria-valuenow="' + activeIdx + '">' +
+          '<div class="mp-rotary-line"></div>' +
+          '<div class="mp-rotary-stops">' +
+            TAROT_ASTRO_PHASES.map(function(item, idx) {
+              return '<button type="button" class="mp-rotary-stop' + (idx === activeIdx ? ' on' : '') + '" data-astro-pick="' + idx + '" title="' + item.title + '"></button>';
+            }).join('') +
+          '</div>' +
+          '<div class="mp-rotary-knob" id="moon-rotary-knob" style="left:' + knobLeft + '"></div>' +
+        '</div>' +
+        '<div class="mp-astro-pills">' +
+          TAROT_ASTRO_PHASES.map(function(item, idx) {
+            return '<button type="button" class="mp-astro-pill' + (idx === activeIdx ? ' on' : '') + '" data-astro-pick="' + idx + '">' + item.name + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="mp-astro-readout">' +
+        '<div class="mp-astro-badge-row"><span class="mp-astro-title" id="moon-astro-title">' + ph.title + '</span><span class="mp-astro-mul" id="moon-astro-mul">' + ph.mul + '</span></div>' +
+        '<div class="mp-astro-desc" id="moon-astro-desc">' + ph.desc + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function bindTarotAstrolabe(panel, onCommitMode) {
+    const shell = panel && panel.querySelector('#moon-astro-shell');
+    if (!shell) return null;
+    const wheelEl = panel.querySelector('#moon-astro-wheel');
+    const counterEl = panel.querySelector('#moon-astro-counter');
+    const alidadeEl = panel.querySelector('#moon-astro-alidade');
+    const moonArtEl = panel.querySelector('#moon-astro-moon-art');
+    const knobEl = panel.querySelector('#moon-rotary-knob');
+    const trackEl = panel.querySelector('#moon-rotary-track');
+    const titleEl = panel.querySelector('#moon-astro-title');
+    const mulEl = panel.querySelector('#moon-astro-mul');
+    const descEl = panel.querySelector('#moon-astro-desc');
+    const sealEl = panel.querySelector('#moon-head-seal');
+    const footRightEl = panel.querySelector('#moon-foot-phase');
+    const wrapEl = panel.querySelector('.mp-astro-wrap');
+    let activeIdx = Math.max(0, Math.min(4, parseInt((wrapEl && wrapEl.getAttribute('data-astro-active')) || '2', 10) || 0));
+    let wheelAngle = -TAROT_ASTRO_PHASES[activeIdx].angle;
+    let alidadeAngle = TAROT_ASTRO_PHASES[activeIdx].ali;
+    let animRaf = 0;
+
+    function applyAngles(deg, aliDeg) {
+      wheelAngle = deg;
+      if (typeof aliDeg === 'number') alidadeAngle = aliDeg;
+      if (wheelEl) wheelEl.setAttribute('transform', 'rotate(' + deg.toFixed(2) + ' 230 245)');
+      if (counterEl) counterEl.setAttribute('transform', 'rotate(' + (-deg * 0.55).toFixed(2) + ' 230 245)');
+      if (alidadeEl) alidadeEl.setAttribute('transform', 'rotate(' + alidadeAngle.toFixed(2) + ' 230 245)');
+    }
+    function nearestIdx(deg) {
+      const norm = (((-deg) % 360) + 360) % 360;
+      return Math.round(norm / 72) % 5;
+    }
+    function updateVisual(idx, moveKnob) {
+      activeIdx = idx;
+      const ph = TAROT_ASTRO_PHASES[idx];
+      if (wrapEl) wrapEl.setAttribute('data-astro-active', String(idx));
+      if (titleEl) titleEl.textContent = ph.title;
+      if (mulEl) mulEl.textContent = ph.mul;
+      if (descEl) descEl.textContent = ph.desc;
+      if (footRightEl) footRightEl.textContent = '当前档位：' + ph.title;
+      if (trackEl) trackEl.setAttribute('aria-valuenow', String(idx));
+      if (moonArtEl) moonArtEl.innerHTML = tarotCenterMoonSvg(idx);
+      if (sealEl) sealEl.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24">' + tarotMiniMoonSvg(idx, 12, 12, 8.2) + '</svg>';
+      panel.querySelectorAll('.mp-astro-node').forEach(function(g, i) {
+        const ring = g.querySelector('.mp-astro-active-ring');
+        if (ring) ring.setAttribute('opacity', i === idx ? '1' : '0');
+      });
+      panel.querySelectorAll('.mp-rotary-stop').forEach(function(d, i) { d.classList.toggle('on', i === idx); });
+      panel.querySelectorAll('.mp-astro-pill').forEach(function(p, i) { p.classList.toggle('on', i === idx); });
+      if (moveKnob !== false && knobEl) knobEl.style.left = (4 + (idx / 4) * 92).toFixed(1) + '%';
+    }
+    function animateTo(targetDeg, targetAli) {
+      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') mainWin.cancelAnimationFrame(animRaf);
+      const startDeg = wheelAngle, startAli = alidadeAngle;
+      const diff = ((targetDeg - startDeg + 540) % 360) - 180;
+      const aliDiff = ((targetAli - startAli + 540) % 360) - 180;
+      if (typeof mainWin.requestAnimationFrame !== 'function') {
+        applyAngles(startDeg + diff, startAli + aliDiff);
+        return;
       }
-      const clouds = [
-        { x: 18, y: Math.max(10, Math.floor(H * 0.24)), w: 34, speed: 0.09 },
-        { x: 108, y: Math.max(14, Math.floor(H * 0.36)), w: 42, speed: 0.06 },
-        { x: 188, y: Math.max(8, Math.floor(H * 0.18)), w: 28, speed: 0.11 }
-      ];
-      const petals = [];
-      for (let i = 0; i < 12; i++) {
-        petals.push({ x: (i * 29 + 5) % W, y: (i * 13 + 3) % H, vx: -0.18 - (i % 3) * 0.05, vy: 0.13 + (i % 4) * 0.04 });
+      const t0 = Date.now();
+      const dur = 340;
+      function step() {
+        const t = Math.min(1, (Date.now() - t0) / dur);
+        const ease = 1 - Math.pow(1 - t, 3);
+        applyAngles(startDeg + diff * ease, startAli + aliDiff * ease);
+        if (t < 1) animRaf = mainWin.requestAnimationFrame(step);
+        else { animRaf = 0; applyAngles(startDeg + diff, startAli + aliDiff); }
       }
-      const PHASE_MAP = { easy: 0, normal: 1, hard: 2, hell: 3, challenge: 4 };
-      const PAL_GREEN = { sky0: '#7f8f6f', sky1: '#738364', mid: '#4e6047', dark: '#18241a', hi: '#a6b795' };
-      const PAL_PINK  = { sky0: '#1a1222', sky1: '#23172d', mid: '#553754', dark: '#110b16', hi: '#ebd0df', acc: '#d483b2' };
-      const reduceMotion = !!(mainWin && mainWin.matchMedia && mainWin.matchMedia('(prefers-reduced-motion: reduce)').matches);
-      let tick = 0;
-      let rafId = 0;
-      let stopped = false;
+      animRaf = mainWin.requestAnimationFrame(step);
+    }
+    function commitIdx(idx) {
+      const ph = TAROT_ASTRO_PHASES[idx];
+      updateVisual(idx, true);
+      animateTo(-ph.angle, ph.ali);
+      if (typeof onCommitMode === 'function') onCommitMode(ph.id, ph.title);
+    }
 
-      function drawCloud(cx, cy, w, p) {
-        const x = Math.round(cx);
-        ctx.fillStyle = p.mid;
-        ctx.fillRect(x, cy, w, 4);
-        ctx.fillRect(x + 4, cy - 3, Math.floor(w * 0.62), 3);
-        ctx.fillRect(x + Math.floor(w * 0.42), cy - 2, Math.floor(w * 0.38), 2);
-        ctx.fillStyle = p.hi;
-        ctx.fillRect(x + 5, cy - 3, Math.floor(w * 0.52), 1);
+    panel.querySelectorAll('[data-astro-idx], [data-astro-pick]').forEach(function(btn) {
+      btn.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        const idx = Number(btn.getAttribute('data-astro-idx') || btn.getAttribute('data-astro-pick'));
+        if (!isNaN(idx) && TAROT_ASTRO_PHASES[idx]) commitIdx(idx);
+      });
+    });
+
+    let dragging = false, startPtr = 0, startW = 0, startA = 0;
+    function ptrDeg(ev) {
+      const r = shell.getBoundingClientRect();
+      return Math.atan2(ev.clientY - (r.top + r.height * 0.533), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    }
+    shell.addEventListener('pointerdown', function(ev) {
+      if (ev.target && ev.target.closest && ev.target.closest('.mp-astro-node')) return;
+      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+      dragging = true;
+      shell.classList.add('dragging');
+      try { shell.setPointerCapture(ev.pointerId); } catch (e) {}
+      startPtr = ptrDeg(ev); startW = wheelAngle; startA = alidadeAngle;
+    });
+    shell.addEventListener('pointermove', function(ev) {
+      if (!dragging) return;
+      let delta = ptrDeg(ev) - startPtr;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      const next = startW + delta;
+      applyAngles(next, startA + delta * 0.35);
+      const li = nearestIdx(next);
+      if (li !== activeIdx) updateVisual(li, true);
+    });
+    function endShell(ev) {
+      if (!dragging) return;
+      dragging = false;
+      shell.classList.remove('dragging');
+      try { shell.releasePointerCapture(ev.pointerId); } catch (e) {}
+      commitIdx(nearestIdx(wheelAngle));
+    }
+    shell.addEventListener('pointerup', endShell);
+    shell.addEventListener('pointercancel', endShell);
+    shell.addEventListener('wheel', function(ev) {
+      ev.preventDefault();
+      commitIdx((activeIdx + (ev.deltaY > 0 ? 1 : -1) + 5) % 5);
+    }, { passive: false });
+
+    if (trackEl) {
+      let tDrag = false;
+      function applyTrack(clientX) {
+        const r = trackEl.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - r.left - 10) / Math.max(1, r.width - 20)));
+        if (knobEl) knobEl.style.left = (4 + ratio * 92).toFixed(1) + '%';
+        applyAngles(-ratio * 288, 34 - ratio * 180);
+        const li = Math.round(ratio * 4);
+        if (li !== activeIdx) updateVisual(li, false);
       }
-
-      function drawMoon(cx, cy, r, phaseIdx, p) {
-        for (let dy = -r - 3; dy <= r + 3; dy++) {
-          for (let dx = -r - 3; dx <= r + 3; dx++) {
-            const d2 = dx * dx + dy * dy;
-            if (d2 <= (r + 3) * (r + 3) && d2 > r * r && ((dx + dy) & 1) === 0 && (d2 <= (r + 2) * (r + 2) || ((dx & 1) === 0))) {
-              ctx.fillStyle = p.hi;
-              ctx.fillRect(cx + dx, cy + dy, 1, 1);
-            }
-          }
-        }
-        for (let dy = -r; dy <= r; dy++) {
-          for (let dx = -r; dx <= r; dx++) {
-            const d2 = dx * dx + dy * dy;
-            if (d2 > r * r) continue;
-            const border = d2 > (r - 1.15) * (r - 1.15);
-            let cut = false;
-            if (phaseIdx === 1) cut = dx > 1;
-            else if (phaseIdx === 2) cut = (dx - 3.2) * (dx - 3.2) + (dy + 1) * (dy + 1) < (r - 1) * (r - 1);
-            else if (phaseIdx === 3) cut = d2 < (r - 1.8) * (r - 1.8);
-            if (cut) ctx.fillStyle = p.sky0;
-            else if (border) ctx.fillStyle = p.dark;
-            else if (phaseIdx === 4 && ((dx + dy) & 1) === 0) ctx.fillStyle = p.acc || p.mid;
-            else {
-              const crater = (dx === -2 && dy === -2) || (dx === -1 && dy === -2) || (dx === 2 && dy === 3) || (dx === -3 && dy === 2);
-              ctx.fillStyle = crater ? p.mid : p.hi;
-            }
-            ctx.fillRect(cx + dx, cy + dy, 1, 1);
-          }
-        }
+      trackEl.addEventListener('pointerdown', function(ev) {
+        if (ev.target && ev.target.classList && ev.target.classList.contains('mp-rotary-stop')) return;
+        if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') { mainWin.cancelAnimationFrame(animRaf); animRaf = 0; }
+        tDrag = true;
+        if (knobEl) knobEl.classList.add('dragging');
+        try { trackEl.setPointerCapture(ev.pointerId); } catch (e) {}
+        applyTrack(ev.clientX);
+      });
+      trackEl.addEventListener('pointermove', function(ev) { if (tDrag) applyTrack(ev.clientX); });
+      function endTrack(ev) {
+        if (!tDrag) return;
+        tDrag = false;
+        if (knobEl) knobEl.classList.remove('dragging');
+        try { trackEl.releasePointerCapture(ev.pointerId); } catch (e) {}
+        commitIdx(activeIdx);
       }
+      trackEl.addEventListener('pointerup', endTrack);
+      trackEl.addEventListener('pointercancel', endTrack);
+    }
 
-      function drawFrame() {
-        if (stopped || !canvas.isConnected) { stopped = true; return; }
-        tick++;
-        const isPink = !!(panel && panel.classList && panel.classList.contains('mp-lcd-pink'));
-        const p = isPink ? PAL_PINK : PAL_GREEN;
-        const curMode = (typeof getCurrentMode === 'function') ? getCurrentMode() : 'hard';
-        const phaseIdx = PHASE_MAP[curMode] !== undefined ? PHASE_MAP[curMode] : 2;
-        const waterY = Math.floor(H * 0.72);
-        const moonX = W - 32;
-        const moonY = Math.max(15, Math.floor(H * 0.28));
-
-        ctx.fillStyle = p.sky0;
-        ctx.fillRect(0, 0, W, waterY);
-        const midSkyY = Math.floor(waterY * 0.56);
-        ctx.fillStyle = p.sky1;
-        ctx.fillRect(0, midSkyY, W, waterY - midSkyY);
-        for (let x = 0; x < W; x += 2) {
-          ctx.fillRect(x, midSkyY - 1, 1, 1);
-          ctx.fillRect(x + 1, midSkyY - 2, 1, 1);
-        }
-
-        for (let i = 0; i < stars.length; i++) {
-          const s = stars[i];
-          if (s.y >= waterY - 8) continue;
-          const ph = Math.floor((tick + s.phase * 11) / 16) % 4;
-          if (ph === 0) continue;
-          ctx.fillStyle = s.big ? p.hi : p.mid;
-          ctx.fillRect(s.x, s.y, 1, 1);
-          if (s.big && ph === 2) { ctx.fillRect(s.x - 1, s.y, 3, 1); ctx.fillRect(s.x, s.y - 1, 1, 3); }
-        }
-
-        const shootPhase = tick % 210;
-        if (shootPhase < 22) {
-          const sx = Math.floor(W * 0.62) - shootPhase * 3;
-          const sy = 8 + shootPhase;
-          ctx.fillStyle = p.hi;
-          ctx.fillRect(sx, sy, 2, 1);
-          ctx.fillRect(sx + 2, sy - 1, 3, 1);
-          ctx.fillStyle = p.mid;
-          ctx.fillRect(sx + 5, sy - 2, 4, 1);
-        }
-
-        drawMoon(moonX, moonY, H > 90 ? 11 : 9, phaseIdx, p);
-
-        for (let i = 0; i < clouds.length; i++) {
-          const c = clouds[i];
-          c.x += c.speed;
-          if (c.x > W + 8) c.x = -c.w - 6;
-          drawCloud(c.x, c.y, c.w, p);
-        }
-
-        ctx.fillStyle = p.mid;
-        for (let x = 0; x < W; x += 2) {
-          const h1 = Math.floor(6 + Math.sin(x * 0.045) * 4 + Math.cos(x * 0.09) * 2);
-          ctx.fillRect(x, waterY - h1, 2, h1);
-        }
-        ctx.fillStyle = p.dark;
-        for (let x = 0; x < W; x += 2) {
-          const h2 = Math.floor(3 + Math.sin(x * 0.07 + 1.4) * 2.5);
-          ctx.fillRect(x, waterY - h2, 2, h2);
-        }
-        const tx = 44;
-        ctx.fillStyle = p.dark;
-        ctx.fillRect(tx - 6, waterY - 12, 13, 2);
-        ctx.fillRect(tx - 4, waterY - 9, 9, 1);
-        ctx.fillRect(tx - 3, waterY - 10, 2, 8);
-        ctx.fillRect(tx + 2, waterY - 10, 2, 8);
-
-        ctx.fillStyle = p.dark;
-        ctx.fillRect(0, waterY, W, 1);
-        ctx.fillStyle = p.mid;
-        ctx.fillRect(0, waterY + 1, W, H - waterY - 1);
-        ctx.fillStyle = p.dark;
-        for (let wy = waterY + 3; wy < H; wy += 4) {
-          for (let wx = ((tick >> 3) + wy * 3) % 14; wx < W; wx += 14) {
-            ctx.fillRect(wx, wy, 5, 1);
-          }
-        }
-        for (let wy = waterY + 2; wy < H - 1; wy += 2) {
-          const depth = (wy - waterY) / Math.max(1, H - waterY);
-          const halfW = Math.max(2, Math.floor((1 - depth * 0.55) * 12));
-          const sw = Math.round(Math.sin(tick * 0.09 + wy * 0.7) * 2);
-          ctx.fillStyle = p.hi;
-          ctx.fillRect(moonX - halfW + sw, wy, halfW * 2, 1);
-        }
-
-        const sway = Math.floor(Math.sin(tick * 0.04) * 1.2);
-        ctx.fillStyle = p.dark;
-        ctx.fillRect(0, 9, 24, 2);
-        ctx.fillRect(15, 11, 13, 2);
-        const blossoms = [[5, 6], [13, 5], [21, 8], [28, 11], [10, 12], [2, 13]];
-        for (let i = 0; i < blossoms.length; i++) {
-          const dy = i > 1 ? sway : 0;
-          ctx.fillStyle = i % 2 === 0 ? (p.acc || p.hi) : p.mid;
-          ctx.fillRect(blossoms[i][0], blossoms[i][1] + dy, 6, 4);
-          ctx.fillRect(blossoms[i][0] + 1, blossoms[i][1] - 1 + dy, 4, 6);
-        }
-
-        for (let i = 0; i < petals.length; i++) {
-          const pt = petals[i];
-          pt.x += pt.vx;
-          pt.y += pt.vy;
-          if (pt.x < -2) pt.x = W + 2;
-          if (pt.y > H + 1) { pt.y = -2; pt.x = (pt.x + 43) % W; }
-          ctx.fillStyle = p.acc || p.hi;
-          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 2, 1);
-        }
-
-        if (!reduceMotion && typeof mainWin.requestAnimationFrame === 'function') {
-          rafId = mainWin.requestAnimationFrame(drawFrame);
-        }
+    return function() {
+      if (animRaf && typeof mainWin.cancelAnimationFrame === 'function') {
+        try { mainWin.cancelAnimationFrame(animRaf); } catch (e) {}
+        animRaf = 0;
       }
-
-      drawFrame();
-      return function() {
-        stopped = true;
-        try { if (rafId && typeof mainWin.cancelAnimationFrame === 'function') mainWin.cancelAnimationFrame(rafId); } catch (e) {}
-      };
-    } catch (e) { return null; }
+    };
   }
 
   function renderLcdScreen(panel, mode, antisl, extraSetting, cardMode, pacing, fanficOn, menuHomeHtml, extras) {
@@ -1689,121 +1823,59 @@
     const rawNames = Object.keys(chars).filter(function(name) {
       return !isCharSkeleton(chars[name]) && !(name===oldTitle && moonWaitingForArchive(chars[name]));
     });
-    /* 在场角色排在前面，不在场角色紧随其后，方便滑动查看所有已建档人物 */
     const names = rawNames.slice().sort(function(a, b) {
       const pa = !isCharAway(chars[a]) ? 0 : 1;
       const pb = !isCharAway(chars[b]) ? 0 : 1;
       return pa - pb;
     });
+    const presentNames = names.filter(function(n) { return !isCharAway(chars[n]); });
     const selected = names.indexOf(panel.dataset.lcdCharacter || '') >= 0 ? panel.dataset.lcdCharacter : (names[0] || '');
     panel.dataset.lcdCharacter = selected;
     const ch = selected ? chars[selected] : null;
-    const modeMeta = LUNAR_META[mode] || LUNAR_META.hell;
-    const hasApi = hasValidCustomAIConfig();
     const options = names.map(function(name) { return '<option value="' + lcdEscape(name) + '"' + (name === selected ? ' selected' : '') + '>' + lcdEscape(lcdDisplayName(name)) + '</option>'; }).join('');
     const activePage = Math.max(0, Math.min(3, parseInt(panel.dataset.lcdPage || '0', 10) || 0));
-    const activeMenuKey = panel.dataset.activeMenuKey || '';
-    const pageNames = [names.length ? '角色档案 · 主页' : '主页 · 指令菜单', '单人详情', '剧情指引', '聊天字数'];
-    const shortLabels = [names.length ? '档案' : '主页', '详情', '事件', '字数'];
-    function calcBar(val, maxVal) {
-      const pct = Math.max(0, Math.min(100, Math.round(((Number(val) || 0) / (maxVal || 100)) * 100)));
-      return '<div class="mp-rpg-stat-bar"><div class="mp-rpg-stat-fill" style="width:' + pct + '%;"></div></div>';
-    }
-    function calcHearts(eNum) {
-      const filled = Math.max(0, Math.min(5, Math.floor((Math.max(0, Number(eNum) || 0) + 12) / 20)));
-      return '♥'.repeat(filled) + '♡'.repeat(5 - filled);
-    }
-
-    const lcdPalette = (getSettings().lcdPalette === 'pink') ? 'pink' : 'green';
+    const pageNames = ['星罗仪盘', '角色档案', '剧情指引', '聊天字数'];
+    const shortLabels = ['星盘', '角色', '事件', '字数'];
     const hasRoster = names.length > 0;
-    const wallHeight = hasRoster ? 68 : 102;
-    const wallpaperHtml = '<div class="mp-pixel-wall-wrap' + (hasRoster ? '' : ' is-tall') + '">' +
-      '<canvas class="mp-pixel-wall-canvas" width="232" height="' + wallHeight + '" aria-label="循环像素月夜动态壁纸"></canvas>' +
-      '<div class="mp-pixel-wall-badges">' +
-        '<span class="mp-pixel-wall-tag">' + lcdEscape(hasRoster ? (lcdDisplayName(selected) + ' · ' + getRStageFromE(Number(ch && ch.好感度) || 0).name) : '待建档') + '</span>' +
-        '<span class="mp-pixel-wall-tag">' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span>' +
-      '</div></div>';
+    const rosterLine = hasRoster
+      ? ('在场 ' + presentNames.length + ' 人' + (presentNames.length ? '：' + presentNames.slice(0, 4).map(lcdDisplayName).join('、') + (presentNames.length > 4 ? ' 等' : '') : '（已建档 ' + names.length + ' 人）'))
+      : '未建立档案 · 不会预设好感，发出第一句话后自动记录';
 
-    /* 有档案：直接弹出所有角色档案卡片，支持向下滑动查看全部人物；无档案：清晰提示未建立档案 */
-    const dossierFeedHtml = hasRoster
-      ? '<div class="mp-lcd-dossier-feed">' +
-          '<div class="mp-lcd-dossier-cue"><span>▼ 角色档案（' + names.length + ' 人）</span><span>向下滑或按 ▼ 查看更多</span></div>' +
-          names.map(function(name) {
-            const c = chars[name] || {};
-            const eV = Number(c.好感度) || 0;
-            const pV = Number(c.肉体值) || 0;
-            const rV = Number(c.阶段值) || 0;
-            const iV = Number(c.嫉妒值) || 0;
-            const stg = getRStageFromE(eV);
-            const present = !isCharAway(c);
-            const voice = String(c.心声 || '').trim();
-            const isFocus = name === selected;
-            return '<div class="mp-lcd-dossier-card' + (isFocus ? ' is-focus' : '') + '" data-dossier-name="' + lcdEscape(name) + '">' +
-              '<div class="mp-lcd-dossier-hd">' +
-                '<span class="mp-lcd-dossier-name">' + lcdEscape(lcdDisplayName(name)) +
-                  '<em class="mp-lcd-pres' + (present ? '' : ' off') + '">' + (present ? '在场' : '不在场') + '</em></span>' +
-                '<span class="mp-lcd-hearts">' + calcHearts(eV) + '</span>' +
-              '</div>' +
-              '<div class="mp-lcd-stat-grid">' +
-                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">好感</span>' + calcBar(eV + 100, 200) + '<span class="mp-rpg-stat-val">' + eV.toFixed(1) + '</span></div>' +
-                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">亲密</span>' + calcBar(pV, 100) + '<span class="mp-rpg-stat-val">' + pV.toFixed(1) + '</span></div>' +
-                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">关系</span>' + calcBar(rV, 5) + '<span class="mp-rpg-stat-val">' + rV + ' 级</span></div>' +
-                '<div class="mp-rpg-stat-row"><span class="mp-rpg-stat-label">醋意</span>' + calcBar(iV, 100) + '<span class="mp-rpg-stat-val">' + iV.toFixed(1) + '</span></div>' +
-              '</div>' +
-              (voice ? '<div class="mp-lcd-dossier-voice">「' + lcdEscape(voice) + '」</div>' : '') +
-              '<div class="mp-lcd-dossier-ft"><span>阶段：' + lcdEscape(stg.name) + ' · 心情：' + moodLabel(c.情绪) + '</span><span>' + (isFocus ? '★ 当前焦点' : '点选焦点') + '</span></div>' +
-            '</div>';
-          }).join('') +
-        '</div>'
-      : '<div class="mp-lcd-summary-box"><b>未建立档案</b><br>发出第一句话后，角色档案会自动出现在这里；在那之前不会预设好感。</div>';
-
-    const topRightBtn = activeMenuKey
-      ? '<button type="button" class="mp-lcd-head-btn on" id="moon-lcd-back-home" title="返回掌机主屏">◀ 返回</button>'
-      : '<button type="button" class="mp-lcd-head-btn" data-os-view="settings" title="打开屏内设置（难度/皮肤/屏色/系统）">⚙ 设置</button>';
-
-    return '<div class="mp-console-bezel"><span class="mp-power-led"><i></i>POWER</span><span class="mp-bezel-brand">MOON POCKET · DOT MATRIX</span><span>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</span></div>' +
-      '<div class="mp-lcd-screen' + (activeMenuKey ? ' is-subpage' : '') + '">' +
-      '<div class="mp-lcd-screen-head">' +
-        '<span>' + (activeMenuKey ? ('⚙ ' + lcdEscape(extras.subTitle || '功能')) : ('MOON POCKET · ' + (lcdPalette === 'pink' ? '暗樱' : '绿屏'))) + '</span>' +
-        '<div class="mp-lcd-head-acts">' +
-          '<button type="button" class="mp-lcd-head-btn" data-quick-gal="1" title="全屏看剧情">全屏</button>' +
-          '<button type="button" class="mp-lcd-head-btn" id="moon-phase-tutorial" title="打开新手说明书">说明</button>' +
-          topRightBtn +
-        '</div>' +
-      '</div>' +
-      (extras.modeSwitchHtml || '') +
-      '<div class="mp-lcd-viewport" id="moon-lcd-viewport">' +
-      '<div class="mp-lcd-home-wrap"' + (activeMenuKey ? ' style="display:none;"' : '') + '>' +
-      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="液晶屏直达页签">' +
+    return '<div class="mp-lcd-screen">' +
+      '<div class="mp-lcd-quick-tabs" role="tablist" aria-label="星盘左侧视图切换">' +
       shortLabels.map(function(lb, idx) {
         return '<button type="button" class="mp-lcd-quick-tab' + (activePage === idx ? ' active' : '') + '" data-lcd-tab="' + idx + '">' + lb + '</button>';
       }).join('') +
       '</div>' +
+      '<div class="mp-lcd-viewport" id="moon-lcd-viewport">' +
       '<div class="mp-lcd-pages" data-lcd-pages>' +
       '<section class="mp-lcd-page' + (activePage === 0 ? ' active' : '') + '" data-lcd-page="0" data-page-label="' + pageNames[0] + '">' +
-      wallpaperHtml +
-      '<div class="mp-lcd-top-strip"><span><span class="mp-lcd-world-time" style="border:0!important;padding:0!important;">世界时间　' + lcdEscape(world.时间 || '还没开始') + '</span></span>' +
-      '<span class="mp-lcd-diff-inline">' + renderPixelMoonIcon(mode) + '<strong>' + lcdEscape(modeMeta.name + '·' + modeMeta.title) + '</strong></span></div>' +
-      dossierFeedHtml +
-      (extras.guideHtml || '') +
-      (menuHomeHtml || '') + '</section>' +
-      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="单人详情">' +
-      '<div class="mp-lcd-character-head"><span>角色档案 / CHARACTER FILE</span>' +
-      (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
-      '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div></section>' +
+        renderTarotAstrolabeHtml(mode) +
+        '<div class="mp-astro-world-strip">' +
+          '<span class="mp-lcd-world-time">游戏时间：' + lcdEscape(world.时间 || '还没开始') + '</span>' +
+          '<span class="mp-astro-roster-note">' + lcdEscape(rosterLine) + '</span>' +
+        '</div>' +
+        (extras.guideHtml || '') +
+      '</section>' +
+      '<section class="mp-lcd-page' + (activePage === 1 ? ' active' : '') + '" data-lcd-page="1" data-page-label="角色档案">' +
+        '<div class="mp-lcd-character-head"><span>角色档案</span>' +
+        (names.length ? '<select class="mp-lcd-character-select" aria-label="选择角色档案">' + options + '</select>' : '') + '</div>' +
+        '<div class="mp-lcd-character-view">' + renderLcdCharacterDetails(ch, selected) + '</div>' +
+      '</section>' +
       '<section class="mp-lcd-page' + (activePage === 2 ? ' active' : '') + '" data-lcd-page="2" data-page-label="剧情指引">' +
-      '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div><div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div></section>' +
-      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="字数">' +
-      '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
-      '<div id="moon-token-box">点右边「刷新」开始算</div></section></div>' +
-      '<nav class="mp-lcd-page-nav" aria-label="显示屏翻页">' +
+        '<div class="mp-lcd-token-head"><span>事件导演 · 本局剧情</span><button type="button" id="moon-lcd-director" class="mp-lcd-small-btn" aria-pressed="' + moonDirectorEnabled() + '">' + (moonDirectorEnabled() ? '关闭导演' : '开启导演') + '</button></div>' +
+        '<div id="moon-event-status" class="mp-lcd-event-list">' + renderEventStatusCard() + '</div>' +
+      '</section>' +
+      '<section class="mp-lcd-page' + (activePage === 3 ? ' active' : '') + '" data-lcd-page="3" data-page-label="聊天字数">' +
+        '<div class="mp-lcd-token-head"><span>这个聊天占多少字</span><button type="button" class="mp-lcd-small-btn" id="moon-token-refresh">↻ 刷新</button></div>' +
+        '<div id="moon-token-box">点右边「刷新」开始算</div>' +
+      '</section>' +
+      '</div></div>' +
+      '<nav class="mp-lcd-page-nav" aria-label="星盘视图翻页">' +
       '<button type="button" data-lcd-page-step="-1" aria-label="上一页">' + lcdArrow('prev') + '</button>' +
       '<div class="mp-lcd-page-indicator"><b data-lcd-page-label>' + pageNames[activePage] + '</b><span data-lcd-page-count>' + String(activePage + 1).padStart(2, '0') + ' / 04</span></div>' +
       '<button type="button" data-lcd-page-step="1" aria-label="下一页">' + lcdArrow('next') + '</button></nav>' +
-      '<div class="mp-lcd-screen-foot">▲▼ 滑档案/选单 · ◀▶ 切屏幕 · A 进入 · B 返回 · 右上 ⚙ 设置</div>' +
-      '</div>' +
-      (extras.subpageHtml || '') +
-      '</div></div>';
+    '</div>';
   }
 
   function setLcdPage(panel, page) {

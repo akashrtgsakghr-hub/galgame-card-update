@@ -16,46 +16,47 @@ function wbUiEsc(v) { return escapeFeatureHtml(v == null ? '' : v); }
 
 function wbUiStyle() {
   return '<style id="moon-wb-style">' +
-    '.mpwb-mask{position:fixed;inset:0;z-index:2147483652;background:radial-gradient(circle at 50% 28%,rgba(30,22,36,.82) 0%,rgba(10,7,13,.93) 100%);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
-    '.mpwb-wrap{width:100%;max-width:800px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#201927 0%,#15111a 100%);color:#f2e9ef;border:1px solid rgba(212,131,178,.32);border-radius:16px;box-shadow:inset 0 1px 0 rgba(242,224,234,.11),0 28px 68px -16px rgba(9,6,12,.90);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
-    '.mpwb-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid rgba(212,131,178,.15);flex:0 0 auto;background:linear-gradient(180deg,rgba(36,28,44,.92) 0%,rgba(24,19,30,.96) 100%);}' +
-    '.mpwb-head b{font:600 14px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:#f5ebf1;letter-spacing:.02em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-    '.mpwb-head small{font:10.5px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#c7b4c0;font-weight:400;margin-left:8px;}' +
-    '.mpwb-x{width:34px;height:34px;flex:0 0 auto;border-radius:9px;border:1px solid rgba(212,131,178,.22);background:rgba(34,27,42,.85);color:#c7b4c0;font:500 13px/1 "PingFang SC",sans-serif;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;}' +
-    '.mpwb-x:hover{background:rgba(146,76,117,.36);color:#f8eef4;border-color:#d483b2;}' +
-    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:15px 18px 20px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
-    '.mpwb-sec{font:600 11px/1.2 "MP Fusion Pixel","Courier New",monospace;color:#ebd0df;letter-spacing:.10em;margin:16px 0 9px;display:flex;align-items:center;gap:8px;}' +
+    '.mpwb-mask{--wb-bg:#f3ece0;--wb-low:#ece3d3;--wb-mid:#e5dac6;--wb-ink:#2b2118;--wb-ink2:#5c4b3b;--wb-ink3:#85725e;--wb-pri:#4b382a;--wb-onpri:#f6efe4;--wb-brass:#7f5a30;--wb-line:#bfa98e;--wb-soft:#d6c6ad;--wb-warn:#943d2e;--wb-mask:rgba(28,22,16,.76);position:fixed;inset:0;z-index:2147483652;background:var(--wb-mask);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;-webkit-overflow-scrolling:touch;}' +
+    ':root[data-mp-parchment="night"] .mpwb-mask,.mpwb-mask[data-mp-theme="night"]{--wb-bg:#1e1813;--wb-low:#261e18;--wb-mid:#2f261e;--wb-ink:#ede3d2;--wb-ink2:#c5b59e;--wb-ink3:#968571;--wb-pri:#cfa666;--wb-onpri:#1e160e;--wb-brass:#d4ad6c;--wb-line:#5e4d3b;--wb-soft:#43372b;--wb-warn:#d26d54;--wb-mask:rgba(14,10,7,.84);}' +
+    '.mpwb-wrap{width:100%;max-width:820px;height:86dvh;max-height:86vh;display:flex;flex-direction:column;background:var(--wb-bg);color:var(--wb-ink);border:1px solid var(--wb-line);border-radius:6px;box-shadow:inset 0 0 0 6px var(--wb-bg),inset 0 0 0 7px var(--wb-soft),0 24px 60px rgba(18,13,9,.52);font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;overflow:hidden;box-sizing:border-box;}' +
+    '.mpwb-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--wb-soft);flex:0 0 auto;background:var(--wb-low);}' +
+    '.mpwb-head b{font:600 15px/1.3 "Songti SC","STSong","Noto Serif SC",Georgia,serif;color:var(--wb-ink);letter-spacing:.05em;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-head small{font:11px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--wb-ink3);font-weight:400;margin-left:8px;}' +
+    '.mpwb-x{width:32px;height:32px;flex:0 0 auto;border-radius:4px;border:1px solid var(--wb-line);background:var(--wb-bg);color:var(--wb-ink2);font:500 13px/1 "PingFang SC",sans-serif;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;}' +
+    '.mpwb-x:hover{background:var(--wb-pri);color:var(--wb-onpri);border-color:var(--wb-pri);}' +
+    '.mpwb-body{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;padding:16px 20px 22px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}' +
+    '.mpwb-sec{font:600 12px/1.3 "Songti SC","STSong","Noto Serif SC",Georgia,serif;color:var(--wb-brass);letter-spacing:.08em;margin:16px 0 9px;display:flex;align-items:center;gap:8px;}' +
     '.mpwb-sec:first-child{margin-top:2px;}' +
-    '.mpwb-sec i{flex:1;height:1px;background:linear-gradient(90deg,rgba(212,131,178,.32) 0%,transparent 100%);display:block;}' +
-    '.mpwb-row{display:flex;align-items:center;gap:10px;padding:11px 13px;background:rgba(28,22,34,.88);border:1px solid rgba(212,131,178,.16);border-left:3px solid rgba(212,131,178,.36);border-radius:11px;margin-bottom:9px;transition:border-color 140ms ease,background-color 140ms ease;}' +
-    '.mpwb-row:hover{border-color:rgba(212,131,178,.34);}' +
-    '.mpwb-row.on{border-color:rgba(212,131,178,.38);border-left-color:#d483b2;background:rgba(42,30,48,.92);}' +
+    '.mpwb-sec i{flex:1;height:1px;background:var(--wb-soft);display:block;}' +
+    '.mpwb-row{display:flex;align-items:center;gap:10px;padding:11px 14px;background:var(--wb-low);border:1px solid var(--wb-soft);border-left:2px solid var(--wb-line);border-radius:4px;margin-bottom:9px;transition:border-color 140ms ease,background-color 140ms ease;}' +
+    '.mpwb-row:hover{border-color:var(--wb-brass);background:var(--wb-mid);}' +
+    '.mpwb-row.on{border-color:var(--wb-brass);border-left-color:var(--wb-brass);background:var(--wb-mid);}' +
     '.mpwb-row .nm{flex:1;min-width:0;}' +
-    '.mpwb-row .nm b{display:block;font:600 13px/1.35 "PingFang SC","Microsoft YaHei",sans-serif;color:#f2e9ef;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-    '.mpwb-row .nm>span{display:block;font-size:11px;color:#b8a2b1;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.7;}' +
-    '.mpwb-bt{flex:0 0 auto;min-height:32px;padding:6px 11px;border-radius:8px;border:1px solid rgba(212,131,178,.22);background:#251d2e;color:#f2e9ef;font:600 11px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;transition:border-color 140ms ease,background-color 140ms ease;}' +
-    '.mpwb-bt:hover{border-color:#d483b2;background:#30253b;}' +
-    '.mpwb-bt.pri{border-color:rgba(212,131,178,.55);background:#924c75;color:#f8edf4;}' +
-    '.mpwb-bt.pri:hover{background:#a45684;}' +
-    '.mpwb-bt.warn{border-color:rgba(184,88,112,.45);background:rgba(184,88,112,.18);color:#f0c2ce;}' +
-    '.mpwb-bt.on{border-color:rgba(212,131,178,.55);background:rgba(146,76,117,.28);color:#ebd0df;}' +
-    '.mpwb-bt:disabled{opacity:.4;cursor:not-allowed;}' +
-    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;border:1px solid rgba(212,131,178,.22);background:#120e16;color:#f2e9ef;font-size:12.5px;font-family:inherit;line-height:1.6;}' +
-    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:#d483b2;box-shadow:0 0 0 3px rgba(212,131,178,.15);}' +
+    '.mpwb-row .nm b{display:block;font:600 13.5px/1.35 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--wb-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+    '.mpwb-row .nm>span{display:block;font-size:11.5px;color:var(--wb-ink2);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.6;}' +
+    '.mpwb-bt{flex:0 0 auto;min-height:32px;padding:6px 12px;border-radius:4px;border:1px solid var(--wb-line);background:var(--wb-bg);color:var(--wb-ink);font:600 11.5px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;transition:border-color 140ms ease,background-color 140ms ease;}' +
+    '.mpwb-bt:hover{border-color:var(--wb-brass);background:var(--wb-mid);}' +
+    '.mpwb-bt.pri{border-color:var(--wb-pri);background:var(--wb-pri);color:var(--wb-onpri);}' +
+    '.mpwb-bt.pri:hover{opacity:.9;}' +
+    '.mpwb-bt.warn{border-color:var(--wb-warn);background:transparent;color:var(--wb-warn);}' +
+    '.mpwb-bt.on{border-color:var(--wb-pri);background:var(--wb-pri);color:var(--wb-onpri);}' +
+    '.mpwb-bt:disabled{opacity:.42;cursor:not-allowed;}' +
+    '.mpwb-in,.mpwb-ta{width:100%;box-sizing:border-box;padding:9px 11px;border-radius:4px;border:1px solid var(--wb-line);background:var(--wb-bg);color:var(--wb-ink);font-size:12.5px;font-family:inherit;line-height:1.6;}' +
+    '.mpwb-in:focus,.mpwb-ta:focus{outline:none;border-color:var(--wb-brass);box-shadow:0 0 0 2px var(--wb-soft);}' +
     '.mpwb-ta{resize:vertical;min-height:120px;}' +
     '.mpwb-field{margin-bottom:12px;}' +
-    '.mpwb-field label{display:block;font:600 11px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:#ebd0df;margin-bottom:5px;}' +
-    '.mpwb-hint{font-size:11px;line-height:1.75;color:#c7b4c0;background:rgba(32,25,39,.88);border:1px solid rgba(212,131,178,.20);border-left:3px solid #d483b2;border-radius:10px;padding:10px 12px;margin-bottom:11px;}' +
-    '.mpwb-hint b{color:#ebd0df;}' +
-    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:8px;padding-top:8px;border-top:1px solid rgba(212,131,178,.12);}' +
-    '.mpwb-empty{padding:18px;text-align:center;font-size:11.5px;color:#978290;border:1px dashed rgba(212,131,178,.22);border-radius:10px;}' +
-    '.mpwb-tag{display:inline-block;font:600 9.5px/1.3 "PingFang SC",sans-serif;padding:2px 7px;margin-right:5px;border-radius:999px;border:1px solid rgba(212,131,178,.22);background:#241c2c;color:#c7b4c0;white-space:nowrap;flex:0 0 auto;}' +
-    '.mpwb-tag.moon{border-color:rgba(212,131,178,.45);background:rgba(146,76,117,.26);color:#ebd0df;}' +
-    '.mpwb-tag.st{border-color:rgba(139,121,168,.42);background:rgba(46,38,62,.85);color:#d6cce8;}' +
-    '.mpwb-tag.off{border-color:rgba(184,88,112,.45);color:#f0c2ce;}' +
-    '.mpwb-tag.warn{border-color:rgba(184,145,79,.45);color:#ebd29d;}' +
-    '.mpwb-kv{font-size:10.5px;color:#978290;line-height:1.7;margin-top:6px;word-break:break-all;}' +
-    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0;}.mpwb-body{padding:11px 12px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
+    '.mpwb-field label{display:block;font:600 11.5px/1.3 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--wb-ink2);margin-bottom:5px;}' +
+    '.mpwb-hint{font-size:11.5px;line-height:1.7;color:var(--wb-ink2);background:var(--wb-low);border:1px solid var(--wb-soft);border-left:2px solid var(--wb-brass);border-radius:4px;padding:10px 12px;margin-bottom:11px;}' +
+    '.mpwb-hint b{color:var(--wb-ink);}' +
+    '.mpwb-tools{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0;}.mpwb-acts{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:8px;padding-top:8px;border-top:1px solid var(--wb-soft);}' +
+    '.mpwb-empty{padding:18px;text-align:center;font-size:12px;color:var(--wb-ink3);border:1px dashed var(--wb-line);border-radius:4px;}' +
+    '.mpwb-tag{display:inline-block;font:600 10px/1.3 "PingFang SC",sans-serif;padding:2px 7px;margin-right:5px;border-radius:3px;border:1px solid var(--wb-soft);background:var(--wb-bg);color:var(--wb-ink2);white-space:nowrap;flex:0 0 auto;}' +
+    '.mpwb-tag.moon{border-color:var(--wb-brass);color:var(--wb-brass);}' +
+    '.mpwb-tag.st{border-color:var(--wb-line);color:var(--wb-ink2);}' +
+    '.mpwb-tag.off{border-color:var(--wb-warn);color:var(--wb-warn);}' +
+    '.mpwb-tag.warn{border-color:var(--wb-brass);color:var(--wb-brass);}' +
+    '.mpwb-kv{font-size:10.5px;color:var(--wb-ink3);line-height:1.7;margin-top:6px;word-break:break-all;}' +
+    '@media (max-width:640px){.mpwb-mask{padding:0;}.mpwb-wrap{max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0;box-shadow:none;}.mpwb-body{padding:11px 12px 22px;}.mpwb-in,.mpwb-ta{font-size:16px;}.mpwb-ta{min-height:38dvh;}}' +
     '</style>';
 }
 
