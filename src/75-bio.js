@@ -1257,18 +1257,18 @@ async function doAutoUpdate(remote) {
   if (okTH || okLS || okIDB) {
     _cachedUpdateInfo = null;
     toast('已更新至 v' + String(remote.version || '') + '，即将自动刷新页面…', 'success');
-    /* 定时器挂在宿主窗口 mainWin 上（不挂在脚本 iframe 上），防止酒馆助手重载脚本 iframe 时把刷新定时器一起清掉；
-       同时写好新版刷新闸门并清掉待刷标记，避免刷新后新版本再二次刷新。 */
-    try {
-      const lsDone = (mainWin && mainWin.localStorage) || localStorage;
-      if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
-      const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
-      if (ssDone && remote.version) ssDone.setItem('moon_phase_reload_gate_version_' + String(remote.version), '1');
-    } catch (e) {}
-    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
-      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
-      : setTimeout;
-    hostSetTimeout(function() {
+    /* 关键修复：不要在 reload() 真正执行前就删掉 AUTORELOAD_KEY 或提前锁死新版本的 sessionStorage 闸门！
+       酒馆助手覆盖脚本时会立刻销毁旧脚本 iframe，挂在旧 iframe 闭包里的 setTimeout 可能被浏览器静默取消；
+       保留 AUTORELOAD_KEY 直到 reload() 真正触发那一刻才清，这样就算旧 iframe 被提前销毁，
+       新版本脚本挂载后仍能在 A2-boot.js 里读到标记并稳稳自动补刷一次。 */
+    const targetVer = String(remote.version || '');
+    const doReloadNow = function() {
+      try {
+        const lsDone = (mainWin && mainWin.localStorage) || localStorage;
+        if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
+        const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
+        if (ssDone && targetVer) ssDone.setItem('moon_phase_reload_gate_version_' + targetVer, '1');
+      } catch (e) {}
       try {
         if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
           mainWin.top.location.reload();
@@ -1282,7 +1282,11 @@ async function doAutoUpdate(remote) {
         }
       } catch (e) {}
       try { location.reload(); } catch (e2) {}
-    }, 650);
+    };
+    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostSetTimeout(doReloadNow, 420);
     return;
   }
 

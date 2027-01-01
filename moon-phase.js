@@ -35,13 +35,12 @@
   const AI_MIGRATE_MODEL_PREF_KEY = 'moon_phase_ai_migrate_model_pref';
   const MIGRATED_FLAG = '_migrated_v3';
   const MOON_PLACEHOLDER = 's';
-  const MOON_FORMULA_VERSION = '5.22.1';
-  const MOON_FORMULA_CHANGELOG = "📢【v5.22.1 状态卡精修大升级 + 全部状态卡统一「单卡装全员」】\n" +
-    "这一版专门把几套原先偏简陋的楼内状态卡好好打磨了一轮，保持每套原来的风格不变，同时参考「晨昏票根」，把全部 7 套状态卡统一改成一张卡里展示同场所有角色，多人聊天不再在楼里刷出一大串独立卡片。老存档、世界书、星罗仪盘和卡带机全部原样兼容，不用重开。\n" +
-    "- **多人聊天只出 1 张卡，不再刷屏**：「月氏藏书票」「迷犬剧场」「文豪雅笺」「少女心绪」全部改成单张卡合一展示，同场有几个人都在同一张卡里按顺序排好，各自的四项数值、进度条和完整心声一个不少；「晨昏票根」「预言家日报」「朱丝栏邸报」保持原有的单卡多人版式。\n" +
-    "- **月氏藏书票重做质感**：去掉写死的窄框和粗糙加号角标，换成和纸纤维纹理、版画四角折线、淡淡月徽底纹和雕刻感朱印；正面标出同场人数，翻到背面就能看主角色和同场名册的四维进度条与完整心声，幽夜模式文字也调得更清楚好读。\n" +
-    "- **迷犬剧场与文豪雅笺精修**：迷犬剧场补上剧场暗幕层次、漫画网点、双轨绯红线和四维进度条，顶栏改单行不再换行挤按钮；文豪雅笺加上大正原稿纸竖纹、四角金线饰和振假名四维细尺，白昼宣纸模式下的古铜金数字也压深了，白天看不再发淡。\n" +
-    "- **朱丝栏邸报排版修复**：修好了右上角时辰天气条盖住「卷次编号」的问题，心声落款改为贴右对齐，四格奏折补上朱砂细尺和双框落印。\n" +
+  const MOON_FORMULA_VERSION = '5.22.2';
+  const MOON_FORMULA_CHANGELOG = "📢【v5.22.2 修复更新后自动刷新、魔棒入口消失与新人物顺手建档】\n" +
+    "这是一次专门针对更新体验和多人建档稳定性的修复更新，老存档、世界书、星罗仪盘、状态卡与卡带机全部原样兼容，直接更新即可。\n" +
+    "- **更新完成后稳稳自动刷新一次**：修好了先前「点一键更新后旧脚本提前清掉刷新标记、导致页面没自动刷只能手动刷」的竞态问题，写入完成后自动刷新一次生效，不会反复死循环。\n" +
+    "- **修复更新后魔棒菜单找不到「🌕 月相系统」**：修好了版本更新重启分支漏挂魔棒入口的问题，并给魔棒菜单加上了防丢自动补回守卫；就算手机端用了自定义魔棒图标或美化主题重绘菜单，点开也能立刻看到入口。\n" +
+    "- **初登场新人物顺手建档更稳、不再出现有名字没数值没心声**：放宽了「建档=」数字格式解析（主 AI 顺手写上「好感5 / 肉体0 / 5分」也能照常识别），并自动合并同一角色段里分行写的情绪与心声；同时加强了多人卡中途新人物出场的提醒，若某轮漏写建档，面板上会明确标出「等待下轮补齐初始建档」。\n" +
     "导入位置：酒馆助手 → 脚本库 → 全局 → 工具栏导入；已经装好的可在面板顶部点版本徽章直接一键更新。";
 
   // 默认更新源走国内反代：不挂梯子也能连上，缓存只有秒级——推完立刻能查到（实测 93ms）。
@@ -1548,6 +1547,15 @@
   const MOON_ORPHAN_FIELD_LINE_RE = /^(?:在场|出场|情绪|神情|心情|服饰|装束|衣着|穿着|心声|内心|内心话|判定|好感判定|肉体|欲望|肉体值|嫉妒|醋意|嫉妒值|建档|初始建档|事件|对玩家称呼|专属称呼|世界\s*[.．]\s*(?:时间|地点|天气|温度))\s*[=＝:：]/;
   const MOON_ORPHAN_DETECT_RE = /[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：][^\]\u3015\u3011\uff3d\r\n<]{1,24}[\]\u3015\u3011\uff3d][\s\S]{0,60}?(?:在场|情绪|心声|判定|建档|肉体|嫉妒|对玩家称呼|专属称呼)\s*[=＝:：]/;
 
+  /* 宽容解析建档数字项：支持纯数字（5 / -10 / +12.5）以及主 AI 常顺手带上的中文标签或单位
+     （如 好感5、初始好感=10、肉体:0、5分），避免写歪两字就整条建档和心声一起被丢掉。 */
+  function _parseBootNumToken(raw) {
+    const s = String(raw == null ? '' : raw).trim()
+      .replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
+    const m = s.match(/^(?:(?:初始|当前)?(?:好感度?|情感值?|肉体值?|欲望值?|亲密值?|E|P)\s*[=＝:：]?\s*)?([+\-]?\d+(?:\.\d+)?)\s*(?:分|点)?$/i);
+    return m ? parseFloat(m[1]) : null;
+  }
+
   function _parseMoonBlockBody(body, matchIndex, matchEnd, fullMatch, res) {
     const lines = String(body || '').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n').split(/\r?\n/);
     let curChar = null;
@@ -1557,8 +1565,8 @@
       const nums = []; const texts = [];
       for (let i = 0; i < parts.length; i++) {
         const pp = parts[i];
-        const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
-        if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
+        const parsedNum = (nums.length < 2) ? _parseBootNumToken(pp) : null;
+        if (parsedNum !== null && isFinite(parsedNum)) { nums.push(parsedNum); continue; }
         if (pp) texts.push(pp);
       }
       if (nums.length) {
@@ -1988,11 +1996,8 @@
     const texts = [];
     for (let i = 1; i < parts.length; i++) {
       const p = parts[i];
-      /* 全角符号归一：把「＋」换成「+」，其余的「－ − —」一律换成「-」。
-         v5.21.11 之前这里写反了（＋ 和 − — 一起变成 -，－ 反而变成 +），
-         全角加号的好感 15 会被读成 −15 —— 和 _parseMoonBlockBody 里的写法对齐。 */
-      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋') ? '+' : '-'; });
-      if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(num)) { nums.push(parseFloat(num)); continue; }
+      const parsedNum = (nums.length < 2) ? _parseBootNumToken(p) : null;
+      if (parsedNum !== null && isFinite(parsedNum)) { nums.push(parsedNum); continue; }
       texts.push(p);
     }
     /* 至少要有好感度；肉体值缺省按 0 */
@@ -3385,7 +3390,7 @@ async function _collectAllWorldbooks(includeDisabled) {
     }
     lines.push('[/MoonPhase]');
     if (plan.needsBoot && plan.done.length && !pending.length) {
-      lines.push('有未入档互动角色才在块内追加 [角色|角色正名] 段，另起一行写 建档=初始好感数字|初始肉体数字|情绪emoji|本人心声|关系事实依据。');
+      lines.push('【新人物顺手建档】若本轮有未入档的新人物首次出场并与玩家互动，必须在上方 [MoonPhase] 块内为其追加一段 [角色|角色正名] + 在场=是 + 建档=初始好感数字|初始肉体数字|情绪emoji|本人第一人称心声|关系事实依据（先据人设与已发生事实定关系档位，切勿只写姓名或跳过建档行直接写判定）；无新人物则忽略本条。');
     }
     if (!names.length && plan.done.length) lines.push('已建档者实际回到现场时才追加对应的 [角色|正名] 段，写 在场=是、情绪、心声和 判定=日常或重要或重大|好或平或差|正或负或无|轻微或普通或显著或极大|本轮依据。');
     lines.push('只写实际参与的角色，不写玩家、剧本名或占位名。刚离场者只写 在场=否。无人参与也保留世界两行和完整外框。');
@@ -8394,18 +8399,18 @@ async function doAutoUpdate(remote) {
   if (okTH || okLS || okIDB) {
     _cachedUpdateInfo = null;
     toast('已更新至 v' + String(remote.version || '') + '，即将自动刷新页面…', 'success');
-    /* 定时器挂在宿主窗口 mainWin 上（不挂在脚本 iframe 上），防止酒馆助手重载脚本 iframe 时把刷新定时器一起清掉；
-       同时写好新版刷新闸门并清掉待刷标记，避免刷新后新版本再二次刷新。 */
-    try {
-      const lsDone = (mainWin && mainWin.localStorage) || localStorage;
-      if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
-      const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
-      if (ssDone && remote.version) ssDone.setItem('moon_phase_reload_gate_version_' + String(remote.version), '1');
-    } catch (e) {}
-    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
-      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
-      : setTimeout;
-    hostSetTimeout(function() {
+    /* 关键修复：不要在 reload() 真正执行前就删掉 AUTORELOAD_KEY 或提前锁死新版本的 sessionStorage 闸门！
+       酒馆助手覆盖脚本时会立刻销毁旧脚本 iframe，挂在旧 iframe 闭包里的 setTimeout 可能被浏览器静默取消；
+       保留 AUTORELOAD_KEY 直到 reload() 真正触发那一刻才清，这样就算旧 iframe 被提前销毁，
+       新版本脚本挂载后仍能在 A2-boot.js 里读到标记并稳稳自动补刷一次。 */
+    const targetVer = String(remote.version || '');
+    const doReloadNow = function() {
+      try {
+        const lsDone = (mainWin && mainWin.localStorage) || localStorage;
+        if (lsDone) lsDone.removeItem(AUTORELOAD_KEY);
+        const ssDone = (mainWin && mainWin.sessionStorage) || sessionStorage;
+        if (ssDone && targetVer) ssDone.setItem('moon_phase_reload_gate_version_' + targetVer, '1');
+      } catch (e) {}
       try {
         if (mainWin && mainWin.top && mainWin.top.location && typeof mainWin.top.location.reload === 'function') {
           mainWin.top.location.reload();
@@ -8419,7 +8424,11 @@ async function doAutoUpdate(remote) {
         }
       } catch (e) {}
       try { location.reload(); } catch (e2) {}
-    }, 650);
+    };
+    const hostSetTimeout = (mainWin && typeof mainWin.setTimeout === 'function')
+      ? function(fn, ms) { return mainWin.setTimeout(fn, ms); }
+      : setTimeout;
+    hostSetTimeout(doReloadNow, 420);
     return;
   }
 
@@ -25390,13 +25399,17 @@ var worldData = (rawVars && rawVars['世界']) || {};
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
+    const waitingArchive = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+    const waitingHtml = waitingArchive
+      ? '<div style="margin:0 0 8px;padding:7px 9px;border:1px dashed var(--k-lcd-line);background:rgba(154,107,47,0.08);font-size:10.5px;line-height:1.55;color:var(--k-lcd-ink);"><b>⏳ 等待主 AI 补齐初始建档</b><br>上一轮仅记录了角色名，尚未收到有效的「建档=」初始数值与心声；下一轮正常聊天会自动提醒主 AI 补全，也可点面板「建档与搬档 → 一键建档」立刻生成。</div>'
+      : '';
     const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未检测到本轮同步');
     const voiceStatusHtml = '<div style="margin:2px 0 5px;font-size:10px;color:var(--k-lcd-muted);">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
     const playerAddress = String(ch.对玩家称呼 || '').trim();
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
     const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
       (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
+    return '<div class="mp-lcd-character-data">' + waitingHtml + '<div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
       '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
       '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
@@ -39957,41 +39970,75 @@ function openTimelineKeywordDialog(panel, onDone) {
     showAdaptiveStartDialog(charName || '(多人卡)');
   }
   /* ───────────────────────────────────────────────────────── */
+  const _mpBootToken = String(Date.now()) + '_' + Math.random().toString(36).slice(2, 7);
   function injectMenuEntry() {
     const tryInject = function() {
-      const menu = mainDoc.getElementById('extensionsMenu') || 
-                   mainDoc.getElementById('extensions_menu') || 
-                   mainDoc.querySelector('.extensionsMenu') || 
+      const menu = mainDoc.getElementById('extensionsMenu') ||
+                   mainDoc.getElementById('extensions_menu') ||
+                   mainDoc.querySelector('.extensionsMenu') ||
                    mainDoc.querySelector('#extension-settings');
       if (!menu) return false;
       const old = mainDoc.getElementById('moon-phase-menu-entry');
-      if (old && old.parentNode === menu) return true;
+      if (old && old.parentNode === menu && old.getAttribute('data-mp-boot') === _mpBootToken) return true;
       if (old) { try { old.remove(); } catch (e) {} }
       const div = mainDoc.createElement('div');
       div.id = 'moon-phase-menu-entry';
       div.className = 'list-group-item flex-container flexGap5 interactable';
+      div.setAttribute('data-mp-boot', _mpBootToken);
       div.tabIndex = 0;
       /* 魔棒菜单那一行用短名（SYSTEM_UI_NAME）：长标题留给面板抬头。
          菜单里塞二十多个字会被酒馆的菜单宽度挤成两行再截断，认不出是什么。 */
       div.innerHTML = '<span class="fa-fw extensionsMenuExtensionButton" style="font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;">🌕</span><span>' + SYSTEM_UI_NAME + '</span>';
-      div.addEventListener('click', function() { openPanel(); });
+      div.addEventListener('click', function() {
+        try {
+          if (mainWin && typeof mainWin.openMoonPhase === 'function') mainWin.openMoonPhase();
+          else openPanel();
+        } catch (e) { openPanel(); }
+      });
       menu.appendChild(div);
+      // 监听 #extensionsMenu 子节点变动（非 subtree，开销极低）：若其他扩展/主题重绘菜单把本入口清掉了，立刻补回。
+      try {
+        if (typeof MutationObserver === 'function' && menu._mpMenuObsTarget !== true) {
+          menu._mpMenuObsTarget = true;
+          const mo = new MutationObserver(function() {
+            try {
+              if (!mainDoc.getElementById('moon-phase-menu-entry') && typeof mainWin._mpEnsureMenuEntry === 'function') {
+                mainWin._mpEnsureMenuEntry();
+              }
+            } catch (e) {}
+          });
+          mo.observe(menu, { childList: true });
+        }
+      } catch (e) {}
       return true;
     };
+    try { mainWin._mpEnsureMenuEntry = tryInject; } catch (e) {}
     if (!tryInject()) {
       const interval = setInterval(function() { if (tryInject()) clearInterval(interval); }, 600);
       setTimeout(function() { clearInterval(interval); }, 90000);
     }
-    // Listen for click on ST wand buttons to immediately inject if menu was lazy-loaded
+    // 宿主文档级委托（跨热重载只绑一次，但永远调用最新的 mainWin._mpEnsureMenuEntry）：
+    // 兼容手机端美化主题自定义魔棒按钮（哪怕改了按钮 ID/类名）或延迟重建 #extensionsMenu，防止更新后入口消失。
     try {
-      const wandBtns = mainDoc.querySelectorAll('#extensionsMenuButton, #extensions_button, .extensionsMenuExtensionButton, #wand_button');
-      wandBtns.forEach(function(b) {
-        if (!b._mpHooked) {
-          b._mpHooked = true;
-          b.addEventListener('click', function() { setTimeout(tryInject, 100); setTimeout(tryInject, 400); });
-        }
-      });
-    } catch(e) {}
+      if (!mainDoc._mpWandDelegationBound) {
+        mainDoc._mpWandDelegationBound = true;
+        mainDoc.addEventListener('click', function(ev) {
+          const ensure = function() { try { if (typeof mainWin._mpEnsureMenuEntry === 'function') mainWin._mpEnsureMenuEntry(); } catch (e) {} };
+          const curEntry = mainDoc.getElementById('moon-phase-menu-entry');
+          if (!curEntry) {
+            ensure();
+            setTimeout(ensure, 100);
+            return;
+          }
+          const t = ev && ev.target;
+          if (!t || !t.closest) return;
+          if (t.closest('#extensionsMenuButton, #extensions_button, .extensionsMenuExtensionButton, #wand_button, [data-i18n="Extensions"], [title*="扩展"], [title*="Extensions"]')) {
+            setTimeout(ensure, 80);
+            setTimeout(ensure, 320);
+          }
+        }, true);
+      }
+    } catch (e) {}
     // 🎮 沉浸模式入口已经收进系统面板主菜单，不再往魔棒菜单里多塞一项
   }
 
@@ -40200,6 +40247,8 @@ function openTimelineKeywordDialog(panel, onDone) {
  * ========================================================= */
 injectStyle();
 setupListeners();
+// 无论首次导入、更新后重启还是常规启动，都在 0ms 立刻挂载魔棒菜单入口与重绘守卫，绝不漏挂。
+try { injectMenuEntry(); } catch (e) {}
 // 🎮 Galgame 沉浸层启动（样式 / 菜单 / 全局入口 / 恢复上次开关状态）
 try { galBoot(); } catch (e) {}
 
@@ -40227,11 +40276,23 @@ try {
   _isFirstBoot = (ls.getItem(FIRST_RUN_KEY) !== '1');
 } catch (e) { _isFirstBoot = true; }
 
-if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoReload !== false)) {
-  // 版本更新后最多自动刷新一次；普通挂载不再追加第二次刷新。
-  try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
-  setTimeout(function() { safeReloadOnce('version_' + MOON_FORMULA_VERSION); }, 650);
-} else if (_isFirstBoot) {
+let _reloadScheduled = false;
+if (_needAutoReload && (_fromAutoUpdate || (!_isFirstBoot && getSettings().autoReload !== false))) {
+  // 先立刻把魔棒入口挂上：万一页面被拦截未刷新、或还在刷新倒计时里，入口也不会消失。
+  injectMenuEntry();
+  const reloadTag = 'version_' + MOON_FORMULA_VERSION;
+  let alreadyReloaded = false;
+  try {
+    const ssCheck = mainWin.sessionStorage || sessionStorage;
+    alreadyReloaded = !!(ssCheck && ssCheck.getItem('moon_phase_reload_gate_' + reloadTag) === '1');
+  } catch (e) {}
+  if (!alreadyReloaded) {
+    _reloadScheduled = true;
+    try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
+    setTimeout(function() { safeReloadOnce(reloadTag); }, 420);
+  }
+}
+if (!_reloadScheduled && _isFirstBoot) {
   // 首次导入检测流程：同样先挂载魔棒菜单，避免初始化中断后按钮彻底丢失
   setTimeout(injectMenuEntry, 300);
   setTimeout(function() { try { reverseHudSync(); } catch (e) {} }, 1600);
@@ -40239,9 +40300,8 @@ if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoRe
   setTimeout(function() { try { reverseMigrateItemLibraryV2(); } catch (e) {} }, 2000);
   setTimeout(function() { runFirstBootSequence(); }, 1200);
   setTimeout(function() { try { warmMoonPanelOffscreen(); } catch (e) {} }, 3400);
-} else {
-  // 常规启动不强制刷新页面。此前 mount 闸门每个新页面会话都会触发一次，
-  // 首次导入/版本更新完成后的下一次加载又会命中不同闸门，造成连续两次刷新。
+} else if (!_reloadScheduled) {
+  // 常规启动（含更新后已完成刷新或跳过自动刷新）：确保魔棒菜单、挂件与更新公告全部到位。
   setTimeout(function() { checkAndPromptMigrate(); }, 2500);
   setTimeout(function() { checkAndPromptBackfill(); }, 4200);
   setTimeout(function() { checkAndPromptBioEnable(); }, 5200);
@@ -40268,7 +40328,7 @@ if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoRe
 // 不管走哪条分支，都排一次静默检查更新。
 // 以前只有「常规启动」才查：「首次导入」的人（本地还没写过任何状态）和版本变化后要刷新的
 // 那一轮都拿不到新版本提示，看起来就像「怎么重启都不更新」。
-if (!_needAutoReload) {
+if (!_reloadScheduled) {
   setTimeout(function() {
     try {
       const cfg = getUpdateConfig();

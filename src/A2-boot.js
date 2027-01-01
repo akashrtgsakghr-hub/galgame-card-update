@@ -1,38 +1,72 @@
+  const _mpBootToken = String(Date.now()) + '_' + Math.random().toString(36).slice(2, 7);
   function injectMenuEntry() {
     const tryInject = function() {
-      const menu = mainDoc.getElementById('extensionsMenu') || 
-                   mainDoc.getElementById('extensions_menu') || 
-                   mainDoc.querySelector('.extensionsMenu') || 
+      const menu = mainDoc.getElementById('extensionsMenu') ||
+                   mainDoc.getElementById('extensions_menu') ||
+                   mainDoc.querySelector('.extensionsMenu') ||
                    mainDoc.querySelector('#extension-settings');
       if (!menu) return false;
       const old = mainDoc.getElementById('moon-phase-menu-entry');
-      if (old && old.parentNode === menu) return true;
+      if (old && old.parentNode === menu && old.getAttribute('data-mp-boot') === _mpBootToken) return true;
       if (old) { try { old.remove(); } catch (e) {} }
       const div = mainDoc.createElement('div');
       div.id = 'moon-phase-menu-entry';
       div.className = 'list-group-item flex-container flexGap5 interactable';
+      div.setAttribute('data-mp-boot', _mpBootToken);
       div.tabIndex = 0;
       /* 魔棒菜单那一行用短名（SYSTEM_UI_NAME）：长标题留给面板抬头。
          菜单里塞二十多个字会被酒馆的菜单宽度挤成两行再截断，认不出是什么。 */
       div.innerHTML = '<span class="fa-fw extensionsMenuExtensionButton" style="font-size:15px;line-height:1;display:inline-flex;align-items:center;justify-content:center;">🌕</span><span>' + SYSTEM_UI_NAME + '</span>';
-      div.addEventListener('click', function() { openPanel(); });
+      div.addEventListener('click', function() {
+        try {
+          if (mainWin && typeof mainWin.openMoonPhase === 'function') mainWin.openMoonPhase();
+          else openPanel();
+        } catch (e) { openPanel(); }
+      });
       menu.appendChild(div);
+      // 监听 #extensionsMenu 子节点变动（非 subtree，开销极低）：若其他扩展/主题重绘菜单把本入口清掉了，立刻补回。
+      try {
+        if (typeof MutationObserver === 'function' && menu._mpMenuObsTarget !== true) {
+          menu._mpMenuObsTarget = true;
+          const mo = new MutationObserver(function() {
+            try {
+              if (!mainDoc.getElementById('moon-phase-menu-entry') && typeof mainWin._mpEnsureMenuEntry === 'function') {
+                mainWin._mpEnsureMenuEntry();
+              }
+            } catch (e) {}
+          });
+          mo.observe(menu, { childList: true });
+        }
+      } catch (e) {}
       return true;
     };
+    try { mainWin._mpEnsureMenuEntry = tryInject; } catch (e) {}
     if (!tryInject()) {
       const interval = setInterval(function() { if (tryInject()) clearInterval(interval); }, 600);
       setTimeout(function() { clearInterval(interval); }, 90000);
     }
-    // Listen for click on ST wand buttons to immediately inject if menu was lazy-loaded
+    // 宿主文档级委托（跨热重载只绑一次，但永远调用最新的 mainWin._mpEnsureMenuEntry）：
+    // 兼容手机端美化主题自定义魔棒按钮（哪怕改了按钮 ID/类名）或延迟重建 #extensionsMenu，防止更新后入口消失。
     try {
-      const wandBtns = mainDoc.querySelectorAll('#extensionsMenuButton, #extensions_button, .extensionsMenuExtensionButton, #wand_button');
-      wandBtns.forEach(function(b) {
-        if (!b._mpHooked) {
-          b._mpHooked = true;
-          b.addEventListener('click', function() { setTimeout(tryInject, 100); setTimeout(tryInject, 400); });
-        }
-      });
-    } catch(e) {}
+      if (!mainDoc._mpWandDelegationBound) {
+        mainDoc._mpWandDelegationBound = true;
+        mainDoc.addEventListener('click', function(ev) {
+          const ensure = function() { try { if (typeof mainWin._mpEnsureMenuEntry === 'function') mainWin._mpEnsureMenuEntry(); } catch (e) {} };
+          const curEntry = mainDoc.getElementById('moon-phase-menu-entry');
+          if (!curEntry) {
+            ensure();
+            setTimeout(ensure, 100);
+            return;
+          }
+          const t = ev && ev.target;
+          if (!t || !t.closest) return;
+          if (t.closest('#extensionsMenuButton, #extensions_button, .extensionsMenuExtensionButton, #wand_button, [data-i18n="Extensions"], [title*="扩展"], [title*="Extensions"]')) {
+            setTimeout(ensure, 80);
+            setTimeout(ensure, 320);
+          }
+        }, true);
+      }
+    } catch (e) {}
     // 🎮 沉浸模式入口已经收进系统面板主菜单，不再往魔棒菜单里多塞一项
   }
 
@@ -241,6 +275,8 @@
  * ========================================================= */
 injectStyle();
 setupListeners();
+// 无论首次导入、更新后重启还是常规启动，都在 0ms 立刻挂载魔棒菜单入口与重绘守卫，绝不漏挂。
+try { injectMenuEntry(); } catch (e) {}
 // 🎮 Galgame 沉浸层启动（样式 / 菜单 / 全局入口 / 恢复上次开关状态）
 try { galBoot(); } catch (e) {}
 
@@ -268,11 +304,23 @@ try {
   _isFirstBoot = (ls.getItem(FIRST_RUN_KEY) !== '1');
 } catch (e) { _isFirstBoot = true; }
 
-if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoReload !== false)) {
-  // 版本更新后最多自动刷新一次；普通挂载不再追加第二次刷新。
-  try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
-  setTimeout(function() { safeReloadOnce('version_' + MOON_FORMULA_VERSION); }, 650);
-} else if (_isFirstBoot) {
+let _reloadScheduled = false;
+if (_needAutoReload && (_fromAutoUpdate || (!_isFirstBoot && getSettings().autoReload !== false))) {
+  // 先立刻把魔棒入口挂上：万一页面被拦截未刷新、或还在刷新倒计时里，入口也不会消失。
+  injectMenuEntry();
+  const reloadTag = 'version_' + MOON_FORMULA_VERSION;
+  let alreadyReloaded = false;
+  try {
+    const ssCheck = mainWin.sessionStorage || sessionStorage;
+    alreadyReloaded = !!(ssCheck && ssCheck.getItem('moon_phase_reload_gate_' + reloadTag) === '1');
+  } catch (e) {}
+  if (!alreadyReloaded) {
+    _reloadScheduled = true;
+    try { toast('已更新至 v' + MOON_FORMULA_VERSION + '，正在自动刷新页面…', 'success'); } catch (e) {}
+    setTimeout(function() { safeReloadOnce(reloadTag); }, 420);
+  }
+}
+if (!_reloadScheduled && _isFirstBoot) {
   // 首次导入检测流程：同样先挂载魔棒菜单，避免初始化中断后按钮彻底丢失
   setTimeout(injectMenuEntry, 300);
   setTimeout(function() { try { reverseHudSync(); } catch (e) {} }, 1600);
@@ -280,9 +328,8 @@ if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoRe
   setTimeout(function() { try { reverseMigrateItemLibraryV2(); } catch (e) {} }, 2000);
   setTimeout(function() { runFirstBootSequence(); }, 1200);
   setTimeout(function() { try { warmMoonPanelOffscreen(); } catch (e) {} }, 3400);
-} else {
-  // 常规启动不强制刷新页面。此前 mount 闸门每个新页面会话都会触发一次，
-  // 首次导入/版本更新完成后的下一次加载又会命中不同闸门，造成连续两次刷新。
+} else if (!_reloadScheduled) {
+  // 常规启动（含更新后已完成刷新或跳过自动刷新）：确保魔棒菜单、挂件与更新公告全部到位。
   setTimeout(function() { checkAndPromptMigrate(); }, 2500);
   setTimeout(function() { checkAndPromptBackfill(); }, 4200);
   setTimeout(function() { checkAndPromptBioEnable(); }, 5200);
@@ -309,7 +356,7 @@ if (_needAutoReload && !_isFirstBoot && (_fromAutoUpdate || getSettings().autoRe
 // 不管走哪条分支，都排一次静默检查更新。
 // 以前只有「常规启动」才查：「首次导入」的人（本地还没写过任何状态）和版本变化后要刷新的
 // 那一轮都拿不到新版本提示，看起来就像「怎么重启都不更新」。
-if (!_needAutoReload) {
+if (!_reloadScheduled) {
   setTimeout(function() {
     try {
       const cfg = getUpdateConfig();

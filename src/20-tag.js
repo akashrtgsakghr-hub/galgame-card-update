@@ -94,6 +94,15 @@
   const MOON_ORPHAN_FIELD_LINE_RE = /^(?:在场|出场|情绪|神情|心情|服饰|装束|衣着|穿着|心声|内心|内心话|判定|好感判定|肉体|欲望|肉体值|嫉妒|醋意|嫉妒值|建档|初始建档|事件|对玩家称呼|专属称呼|世界\s*[.．]\s*(?:时间|地点|天气|温度))\s*[=＝:：]/;
   const MOON_ORPHAN_DETECT_RE = /[\[\u3014\u3010\uff3b]\s*(?:角色|人物)\s*[|｜\u4e28\u2223:：][^\]\u3015\u3011\uff3d\r\n<]{1,24}[\]\u3015\u3011\uff3d][\s\S]{0,60}?(?:在场|情绪|心声|判定|建档|肉体|嫉妒|对玩家称呼|专属称呼)\s*[=＝:：]/;
 
+  /* 宽容解析建档数字项：支持纯数字（5 / -10 / +12.5）以及主 AI 常顺手带上的中文标签或单位
+     （如 好感5、初始好感=10、肉体:0、5分），避免写歪两字就整条建档和心声一起被丢掉。 */
+  function _parseBootNumToken(raw) {
+    const s = String(raw == null ? '' : raw).trim()
+      .replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
+    const m = s.match(/^(?:(?:初始|当前)?(?:好感度?|情感值?|肉体值?|欲望值?|亲密值?|E|P)\s*[=＝:：]?\s*)?([+\-]?\d+(?:\.\d+)?)\s*(?:分|点)?$/i);
+    return m ? parseFloat(m[1]) : null;
+  }
+
   function _parseMoonBlockBody(body, matchIndex, matchEnd, fullMatch, res) {
     const lines = String(body || '').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>\s*<p[^>]*>/gi,'\n').split(/\r?\n/);
     let curChar = null;
@@ -103,8 +112,8 @@
       const nums = []; const texts = [];
       for (let i = 0; i < parts.length; i++) {
         const pp = parts[i];
-        const nm = pp.replace(/[＋－−—]/g, function(c) { return (c === '＋') ? '+' : '-'; });
-        if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(nm)) { nums.push(parseFloat(nm)); continue; }
+        const parsedNum = (nums.length < 2) ? _parseBootNumToken(pp) : null;
+        if (parsedNum !== null && isFinite(parsedNum)) { nums.push(parsedNum); continue; }
         if (pp) texts.push(pp);
       }
       if (nums.length) {
@@ -534,11 +543,8 @@
     const texts = [];
     for (let i = 1; i < parts.length; i++) {
       const p = parts[i];
-      /* 全角符号归一：把「＋」换成「+」，其余的「－ − —」一律换成「-」。
-         v5.21.11 之前这里写反了（＋ 和 − — 一起变成 -，－ 反而变成 +），
-         全角加号的好感 15 会被读成 −15 —— 和 _parseMoonBlockBody 里的写法对齐。 */
-      const num = p.replace(/[＋－−—]/g, function (c) { return (c === '＋') ? '+' : '-'; });
-      if (nums.length < 2 && /^[+\-]?\d+(?:\.\d+)?$/.test(num)) { nums.push(parseFloat(num)); continue; }
+      const parsedNum = (nums.length < 2) ? _parseBootNumToken(p) : null;
+      if (parsedNum !== null && isFinite(parsedNum)) { nums.push(parsedNum); continue; }
       texts.push(p);
     }
     /* 至少要有好感度；肉体值缺省按 0 */

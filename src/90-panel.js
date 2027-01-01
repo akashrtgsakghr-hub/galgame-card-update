@@ -112,13 +112,17 @@
     const imp = String(ch.重要度 || '主要');
     const voice = String(ch.心声 || '').trim();
     const stateQuota = ch._quota || {};
+    const waitingArchive = (typeof moonWaitingForArchive === 'function') && moonWaitingForArchive(ch);
+    const waitingHtml = waitingArchive
+      ? '<div style="margin:0 0 8px;padding:7px 9px;border:1px dashed var(--k-lcd-line);background:rgba(154,107,47,0.08);font-size:10.5px;line-height:1.55;color:var(--k-lcd-ink);"><b>⏳ 等待主 AI 补齐初始建档</b><br>上一轮仅记录了角色名，尚未收到有效的「建档=」初始数值与心声；下一轮正常聊天会自动提醒主 AI 补全，也可点面板「建档与搬档 → 一键建档」立刻生成。</div>'
+      : '';
     const voiceSyncStatus = String(stateQuota._心声同步状态 || '尚未检测到本轮同步');
     const voiceStatusHtml = '<div style="margin:2px 0 5px;font-size:10px;color:var(--k-lcd-muted);">本轮心声同步：' + lcdEscape(voiceSyncStatus) + (voiceSyncStatus === '本轮重复' ? '（模型重复了上一轮，未更新）' : '') + '</div>';
     const playerAddress = String(ch.对玩家称呼 || '').trim();
     const chatPlayerNickname = getChatPlayerIdentity().nickname;
     const playerAddressHtml = (chatPlayerNickname ? '<div class="mp-lcd-identity-chip mp-lcd-player-name">本聊天玩家昵称 <b>' + lcdEscape(chatPlayerNickname) + '</b></div>' : '') +
       (playerAddress ? '<div class="mp-lcd-identity-chip mp-lcd-character-name">Ta 对你的专属称呼 <b>' + lcdEscape(playerAddress) + '</b></div>' : '');
-    return '<div class="mp-lcd-character-data"><div class="mp-lcd-stats">' +
+    return '<div class="mp-lcd-character-data">' + waitingHtml + '<div class="mp-lcd-stats">' +
       '<span>好感 <b>' + lcdEscape(ch.好感度 ?? 0) + '</b></span><span>欲望 <b>' + lcdEscape(ch.肉体值 ?? 0) + '</b></span>' +
       '<span>阶段 <b>' + lcdEscape(getRStageFromE(Number(ch.好感度) || 0).name) + '</b></span><span>嫉妒 <b>' + lcdEscape(ch.嫉妒值 ?? 0) + '</b></span></div>' +
       '<div class="mp-lcd-mood-row" style="gap:8px;flex-wrap:wrap;"><span style="padding:1px 6px;border:1px solid var(--k-lcd-line);color:var(--k-lcd-ink);font-weight:600;">◆ ' + lcdEscape(imp) + '</span>' +
